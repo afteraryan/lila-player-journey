@@ -1,0 +1,68 @@
+"""The cleaned Feb 2026 sample, checked against the numbers in LILA's README
+and the quirks found by hand. Skipped when the zip is not present."""
+
+from pathlib import Path
+
+import pytest
+
+from pipeline.config import REPO_DIR, load_config
+from pipeline.extract import read_source
+from pipeline.transform import transform
+from pipeline.validate import check
+
+ZIP = REPO_DIR / "data" / "raw" / "player_data.zip"
+pytestmark = pytest.mark.skipif(not ZIP.exists(), reason="data/raw/player_data.zip not present")
+
+
+@pytest.fixture(scope="module")
+def clean():
+    cfg = load_config()
+    result = transform(read_source(Path(ZIP)), cfg)
+    assert check(result, cfg) == []
+    return result
+
+
+def test_matches_the_readme_quick_stats(clean):
+    assert clean.report["files_read"] == 1243
+    assert clean.report["raw_rows"] == 89104  # README: "~89,000"
+    assert len(clean.matches) == 796
+    assert clean.journeys["user_id"].nunique() == 339
+    assert clean.matches["map_id"].value_counts().to_dict() == {"AmbroseValley": 566, "Lockdown": 171, "GrandRift": 59}
+
+
+def test_time_is_read_as_seconds(clean):
+    m = clean.matches
+    assert clean.report["timestamp_unit_detected"] == "seconds"
+    assert str(m["started_at"].min().date()) == "2026-02-09"  # one match starts 2 minutes before midnight
+    assert str(m["ended_at"].max().date()) == "2026-02-14"
+    assert sorted(str(d) for d in m["day"].unique()) == ["2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13", "2026-02-14"]
+    assert 13 <= m["duration_s"].min() and m["duration_s"].max() < 15 * 60
+
+
+def test_duplicate_file_is_loaded_once(clean):
+    assert len(clean.report["duplicate_files_dropped"]) == 1
+    assert len(clean.journeys) == 1242
+
+
+def test_humans_and_bots(clean):
+    j = clean.journeys
+    assert int((~j["is_bot"]).sum()) == 781
+    assert int(j["is_bot"].sum()) == 461
+    # numeric ids whose files contain human-style events
+    assert int(j["mixed_signals"].sum()) == 17
+    assert clean.report["mixed_signal_user_ids"] == ["1379", "1402", "1429"]
+
+
+def test_no_event_is_lost(clean):
+    counts = clean.events.groupby("kind")["n"].sum().to_dict()
+    # raw counts minus the 88 rows of the duplicate file (6 Loot, 3 BotKill, 1 BotKilled among them)
+    assert counts["Kill"] == 3 and counts["Killed"] == 3
+    assert counts["KilledByStorm"] == 39
+    assert sum(counts.values()) == clean.report["event_rows_represented"]
+    positions_kept = len(clean.positions)
+    assert positions_kept + clean.report["repeated_position_rows_dropped"] + sum(counts.values()) + clean.report["duplicate_file_rows_dropped"] == 89104
+
+
+def test_everything_lands_on_the_map(clean):
+    for table in (clean.positions, clean.events):
+        assert table["u"].between(0, 1).all() and table["v"].between(0, 1).all()

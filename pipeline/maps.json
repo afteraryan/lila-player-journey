@@ -1,0 +1,33 @@
+{
+  "heatGrid": 256,
+  "imageSize": 2048,
+  "maps": [
+    {
+      "id": "AmbroseValley",
+      "name": "Ambrose Valley",
+      "scale": 900,
+      "originX": -370,
+      "originZ": -473,
+      "sourceImage": "AmbroseValley_Minimap.png",
+      "image": "/maps/AmbroseValley.webp"
+    },
+    {
+      "id": "GrandRift",
+      "name": "Grand Rift",
+      "scale": 581,
+      "originX": -290,
+      "originZ": -290,
+      "sourceImage": "GrandRift_Minimap.png",
+      "image": "/maps/GrandRift.webp"
+    },
+    {
+      "id": "Lockdown",
+      "name": "Lockdown",
+      "scale": 1000,
+      "originX": -500,
+      "originZ": -500,
+      "sourceImage": "Lockdown_Minimap.jpg",
+      "image": "/maps/Lockdown.webp"
+    }
+  ]
+}

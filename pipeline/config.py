@@ -1,0 +1,71 @@
+"""Shared constants and the map configuration.
+
+Everything that is a fact about the game or the dataset lives here, so the
+other modules contain logic only.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+PIPELINE_DIR = Path(__file__).resolve().parent
+REPO_DIR = PIPELINE_DIR.parent
+
+# Movement samples. Humans and bots are logged under different event names.
+HUMAN_POSITION = "Position"
+BOT_POSITION = "BotPosition"
+POSITION_EVENTS = {HUMAN_POSITION, BOT_POSITION}
+
+# Events that only a human-controlled character produces in this dataset.
+HUMAN_ONLY_EVENTS = {HUMAN_POSITION, "Loot", "Kill", "Killed", "KilledByStorm"}
+
+# Discrete events, grouped the way a level designer reads them.
+KILL_EVENTS = {"Kill", "BotKill"}
+DEATH_EVENTS = {"Killed", "BotKilled", "KilledByStorm"}
+STORM_EVENTS = {"KilledByStorm"}
+LOOT_EVENTS = {"Loot"}
+KNOWN_EVENTS = POSITION_EVENTS | KILL_EVENTS | DEATH_EVENTS | LOOT_EVENTS
+
+# Every match id in the raw data ends with the game server instance name.
+MATCH_ID_SUFFIX = ".nakama-0"
+
+# When two movement samples of one player are further apart in time than this,
+# we do not assume the player walked the straight line between them.
+MAX_GAP_SECONDS = 60
+
+
+@dataclass(frozen=True)
+class MapConfig:
+    id: str
+    name: str
+    scale: float
+    origin_x: float
+    origin_z: float
+    source_image: str
+    image: str
+
+
+@dataclass(frozen=True)
+class Config:
+    heat_grid: int
+    image_size: int
+    maps: dict[str, MapConfig]
+
+
+def load_config(path: Path | None = None) -> Config:
+    raw = json.loads((path or PIPELINE_DIR / "maps.json").read_text(encoding="utf-8"))
+    maps = {
+        m["id"]: MapConfig(
+            id=m["id"],
+            name=m["name"],
+            scale=float(m["scale"]),
+            origin_x=float(m["originX"]),
+            origin_z=float(m["originZ"]),
+            source_image=m["sourceImage"],
+            image=m["image"],
+        )
+        for m in raw["maps"]
+    }
+    return Config(heat_grid=int(raw["heatGrid"]), image_size=int(raw["imageSize"]), maps=maps)

@@ -1,0 +1,204 @@
+# LILA assignment: phases, status and what was learned
+
+One document for the whole project. Updated as work happens.
+
+- Assignment: "Player Journey Visualization Tool" for the LILA Games Product Engineer role.
+- Received: 25 Nov 2026. Deadline we work to: 30 Nov 2026 (the brief says 5 days, the email says 7).
+- Submit: one public GitHub repo link (code, live URL, README, ARCHITECTURE.md, INSIGHTS.md).
+- Decided so far: 5 phases; repo under GitHub account afteraryan; hosting on Vercel.
+- Decided 26 Nov 2026 (Aryan): build it the way LILA would run it for real, not the way that merely fits this small sample. The data lives on a server in a database. It is converted once when it arrives. The browser never downloads everything, it asks the server for the slice it needs.
+- Proposed, waiting for Aryan's yes: Python ingest script, Postgres database on Neon (free), server code and React website in one Next.js project on Vercel.
+
+## Architecture direction and why
+
+The sample is 89,000 rows from 5 days of a tech launch. A live game produces millions of rows a day. Three rules follow from that:
+
+1. Raw files never go to the browser.
+2. The browser asks small questions and gets small answers (for example "deaths heatmap, Lockdown, 10 to 12 Feb" returns a small grid of counts, not the rows).
+3. Heavy counting happens once, when data arrives, not every time someone looks (a pre-counted heatmap table).
+
+| Part | What it does | Choice |
+|---|---|---|
+| Ingest script | Reads new parquet files, fixes every quirk, loads the database. Safe to rerun, works one day folder at a time. | Python |
+| Database | Holds matches, journeys, events and pre-counted heatmap cells. | Postgres on Neon free plan |
+| Server code (API) | Answers the website's questions: list matches, one match for playback, heatmap grid, markers. | Next.js route handlers on Vercel |
+| Website | Draws the map, paths, markers, heatmaps and playback. | React (Next.js) on Vercel |
+
+Options rejected: plain static files with no server (simplest and fastest for this sample, but does not show how it would scale); Supabase (free projects are paused after a week of little activity, a risk when a reviewer opens the link late); Render (free servers sleep after 15 minutes).
+
+Costs accepted: more parts that can fail, about 3 to 4 extra hours, and the free Neon database sleeps after 5 minutes idle and wakes on the next request (softened by caching the server's answers, since the data is fixed).
+
+## Status at a glance
+
+| Phase | What it delivers | Status | Dates |
+|---|---|---|---|
+| 0 | Understand the brief and the data | Done | 26 Nov 2026 |
+| 1 | Data pipeline: raw files cleaned and loaded into the database, server code that answers questions about them | Not started (waiting on Aryan's yes and a Neon account) | |
+| 2 | Map viewer: paths on the right map, humans vs bots, event markers, filters | Not started | |
+| 3 | Timeline playback: watch one match unfold | Not started | |
+| 4 | Heatmaps: kill zones, death zones, busy areas | Not started | |
+| 5 | Go live and write up: deploy, README, ARCHITECTURE.md, INSIGHTS.md, final polish | Not started | |
+
+Rule: finish and polish one phase before going deep into the next.
+
+## What LILA asked for (the checklist we are graded against)
+
+Must-have features:
+
+1. Load and parse the parquet data they gave.
+2. Draw player journeys on the correct minimap, with game coordinates correctly converted to image pixels.
+3. Make humans and bots look different.
+4. Show kills, deaths, loot and storm deaths as different markers.
+5. Filter by map, date and match.
+6. Timeline or playback to watch a match unfold.
+7. Heatmaps for kill zones, death zones and high-traffic areas.
+8. Hosted at a link anyone can open.
+
+Documents:
+
+- README: tech stack, setup steps, environment variables, live URL.
+- ARCHITECTURE.md (one page): what was used and why, how data flows from parquet to screen, how coordinates were mapped, assumptions, trade-offs table.
+- INSIGHTS.md: three things learned about the game using the tool, each with evidence, an action and why a level designer should care.
+- Their checklist also says "Walkthrough covers all major features". The brief does not say what form. Plan: a short walkthrough section in the README (see backlog).
+
+What they grade: system design, attention to detail, end-to-end execution, product thinking, code quality, communication.
+
+---
+
+## Phase 0: understand the brief and the data (done, 26 Nov 2026)
+
+### What had to be done
+
+- Read the brief (Google Doc), the HR email and the README inside the data zip.
+- Open every data file and check whether the README's description is true.
+- Draw a rough test picture of every map to prove the coordinate formula works.
+
+### What was done
+
+- All 1,243 files were read straight from the zip (the zip stays zipped). No file was broken.
+- Test pictures are in `exploration/` (one per map). Paths follow the roads and loot sits inside buildings on all three maps, so the README's coordinate formula is correct.
+
+### What the data is
+
+- One file = one player in one match. One row = one moment: who, which match, which map, where (x, y, z), when, and what happened.
+- 89,104 rows, 796 matches, 339 player IDs, 3 maps, 5 days (10 to 14 Feb 2026).
+- Maps by number of matches: AmbroseValley 566, Lockdown 171, GrandRift 59.
+- Event counts: Position 51,347; BotPosition 21,712; Loot 12,885; BotKill 2,415; BotKilled 700; KilledByStorm 39; Kill 3; Killed 3.
+
+### Quirks found (the brief says getting these right is part of the test)
+
+| # | What the README says or implies | What the data really shows | What we will do |
+|---|---|---|---|
+| 1 | Time is "milliseconds elapsed within the match" | The stored number is really the real-world clock in whole seconds (Unix time). Read as milliseconds, a 10 minute match looks 0.6 seconds long and every date shows as 21 Jan 1970. Proof: read as seconds, the dates land exactly on 10 to 14 Feb 2026 and players move about 2.5 units per second, a normal running speed. | Read the number as seconds. Time inside a match = the row's time minus the match's first row. |
+| 2 | Minimap images are 1024 x 1024 pixels | They are 4320 x 4320, 2160 x 2158 and 9000 x 9000 (30 MB in total). | Convert coordinates to a 0 to 1 fraction of the image, not to fixed pixels, and ship smaller copies of the images. |
+| 3 | UUID id = human, numeric id = bot | True for almost all files, but 17 files from numeric ids 1379, 1402 and 1429 contain human-style events (Position and Loot, which bots never have elsewhere). Id 1429 also appears as a normal bot in other matches. | Open decision for Phase 1. Leaning: follow the README (numeric = bot), flag these 17 journeys in the tool and note it in ARCHITECTURE.md. |
+| 4 | The event column is stored as bytes | True. Reading it as text without decoding gives `b'Position'` style values. | Decode to text in the pipeline. |
+| 5 | 1,243 files | One file is included twice with identical content (in both the February_10 and February_11 folders). 1,242 are unique. | Keep one copy. |
+| 6 | Nothing | 1,417 rows are exact repeats of another row in the same file. Mostly Loot (the same player, same second, same spot, up to 7 times), plus 147 Position rows and 34 BotKill rows. For Loot this may be real (several items picked up in one second), so it is not safe to call it an error. | Remove repeated Position rows (they carry no information). Keep repeated Loot and kill rows as a count on one marker. |
+| 7 | "A match with 10 humans and 40 bots produces 50 files" | 779 of 796 matches contain exactly one human file. Only 52 matches have any bot paths at all (4 to 15 bots each). 1 match has two humans. | Design the tool so a match with one path still looks useful, and make "all matches on this map" the default view, not a single match. |
+| 8 | Kill and Killed are human vs human | There are only 3 of each in the whole dataset, and each pair sits in the same player's file at the same second and spot. Almost all combat is human vs bot. | Group markers as "kills" and "deaths" so the 3 rare events do not get their own empty category. |
+| 9 | Nothing about extraction | There is no "extracted" event. 535 of 781 human journeys simply end with a Position row and no death. | The last position of a journey with no death can be shown as "last seen (likely extracted or left)". It is an inference and must be labelled as one. |
+| 10 | Folder name = date | The folder is the UTC date. 4 matches cross midnight. | Use the match start time for the date filter. |
+| 11 | Nothing | Storm deaths (39) all happen in the last seconds of long matches, between 11 and 15 minutes in. Matches last from 13 seconds to just under 15 minutes. | Worth a look for INSIGHTS.md. |
+| 12 | Nothing | Positions are sampled every 5 seconds, with some gaps (10, 15, 20 seconds and a few much longer). Every event's coordinates are the position of the player who owns the file. | Playback fills the space between samples by moving the dot in a straight line. |
+
+### What this means for the build
+
+- The dataset is small: under 90,000 rows. It does not need a database or a server.
+- A level designer will mostly look at many matches layered on one map, because a single match is usually one human path.
+- The game is in tech launch in the Philippines (from the HR email), so times may be more readable in Philippine time (UTC+8).
+
+---
+
+## Phase 1: data pipeline (not started)
+
+Goal: the 1,243 raw files are cleaned once and live in a database, with every quirk above handled in one place, and the server can answer the website's questions.
+
+Started 27 Nov 2026. Blocked on one click: Aryan accepts Neon's terms in Vercel so the free database can be created.
+
+To do:
+
+- [x] Aryan confirms the stack (27 Nov: logged in to Vercel and approved the free Neon database in Singapore).
+- [x] Project skeleton (Next.js 16), git repository, Vercel project `lila-player-journey` created and linked.
+- [x] Decide quirk 3: numeric id = bot, as LILA's README says. The 17 odd journeys are marked `mixed_signals` so the tool can show them.
+- [x] Ingest script: read files from the zip, decode events, fix time, remove the duplicate file and repeated rows (`pipeline/`).
+- [x] Convert coordinates to map fractions (0 to 1), tested against the worked example in LILA's README.
+- [x] Database tables designed: maps, matches, journeys, positions, events, heat_cells, ingest_runs (`pipeline/schema.sql`).
+- [x] Checks that stop the load if the data cannot be trusted (`pipeline/validate.py`) and 12 automated tests (`pipeline/tests/`), all passing.
+- [x] Smaller copies of the map images (2048 px WebP, about 175 KB each, in `public/maps/`).
+- [x] Server endpoints written and type-checked: meta, matches, one match, heatmap, events, paths (`src/app/api/`).
+- [ ] Aryan accepts Neon's terms: https://vercel.com/afteraryans-projects/~/integrations/accept-terms/neon?source=cli
+- [ ] Create the Neon database and load the data into it.
+- [ ] Test every endpoint against the real database, locally and on Vercel.
+- [ ] Create the public GitHub repo and push.
+
+What was learned so far (the full from-zero report comes when the phase is done):
+
+- Cleaning result: 89,104 raw rows became 72,849 movement samples and 14,750 events (standing for 16,020 raw event rows), in 796 matches and 1,242 journeys (781 human, 461 bot). Every raw row is accounted for: kept, merged into a count, or dropped as a known repeat. The script proves this sum on every run.
+- New quirk 13, found by the script's own check: a match's files are not always in the folder of its date. 7 files from 2 matches that ended minutes before midnight UTC on 10 Feb sit in the February_11 folder, and one of those matches has its human file in February_10 and its bot files in February_11. So a folder cannot be loaded on its own without risking half a match. Decision: a match's date is the UTC date it ended (this agrees with the folder for all but those 7 files), and the script always loads whole deliveries.
+- Quirk 3 evidence: all 94 numeric ids fall in one narrow band (1379 to 1482), and the three odd ids (1379, 1402, 1429) are inside it. So they are bot slots that were logged with human-style events, not humans who happen to have numeric ids.
+- The time fix is defensive: if LILA later corrects the export to real milliseconds, the script detects the bigger numbers and still works.
+- Heatmaps are counted once at load time into 256 x 256 cells per map, day, layer and human or bot (160,588 small rows). "Traffic" counts how many players crossed a cell, and fills the straight line between two 5-second samples so fast runners do not leave holes. Samples more than 60 seconds apart are not joined.
+
+## Phase 2: map viewer (not started)
+
+Goal: open the site, pick a map, see paths and markers in the right place.
+
+To do:
+
+- [ ] Map view with pan and zoom.
+- [ ] Paths, humans and bots drawn differently.
+- [ ] Markers for kills, deaths, loot and storm deaths.
+- [ ] Filters: map, date, match.
+- [ ] Legend and hover details.
+
+What was learned: (filled in when the phase is done)
+
+## Phase 3: timeline playback (not started)
+
+Goal: pick a match and watch it unfold.
+
+To do:
+
+- [ ] Play, pause, speed and a scrubber.
+- [ ] Players move between samples; events appear at their moment.
+
+What was learned: (filled in when the phase is done)
+
+## Phase 4: heatmaps (not started)
+
+Goal: see at a glance where kills, deaths and traffic concentrate.
+
+To do:
+
+- [ ] Kill zones, death zones and traffic heatmaps.
+- [ ] Heatmaps respect the map and date filters.
+
+What was learned: (filled in when the phase is done)
+
+## Phase 5: go live and write up (not started)
+
+Goal: everything LILA needs is in the public repo and the link works without help.
+
+To do:
+
+- [ ] Public GitHub repo under afteraryan.
+- [ ] Deploy on Vercel.
+- [ ] README, ARCHITECTURE.md (one page), INSIGHTS.md (three insights).
+- [ ] Walkthrough of all major features.
+- [ ] Run LILA's own checklist against the live site.
+- [ ] Submit through the link in the HR email (Aryan does this).
+
+What was learned: (filled in when the phase is done)
+
+---
+
+## Unphased backlog
+
+Things we know about but have not put in a phase.
+
+- Walkthrough format: README section with screenshots, or also a short screen recording.
+- "Last seen (likely extracted or left)" markers and heatmap (from quirk 9).
+- Show times in Philippine time.
+- Compare two dates or two groups side by side.
+- Decide whether `exploration/` test pictures go in the public repo.
