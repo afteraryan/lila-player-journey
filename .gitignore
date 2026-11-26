@@ -45,8 +45,8 @@ next-env.d.ts
 __pycache__/
 *.pyc
 
-# raw data from LILA (not ours to republish; see README for where to put it)
-/data/raw/
+# personal study pages, not part of the submission
+/learn/
 
 .vercel
 .env*

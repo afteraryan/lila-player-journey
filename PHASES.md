@@ -115,7 +115,7 @@ What they grade: system design, attention to detail, end-to-end execution, produ
 Goal: the 1,243 raw files are cleaned once and live in a database, with every quirk handled in one place, and the server can answer the website's questions.
 
 Live: https://lila-player-journey-phi.vercel.app (the home page is still the default placeholder, the API under `/api/` is real).
-Repo: https://github.com/afteraryan/lila-player-journey
+Repo: https://github.com/afteraryan/lila-player-journey (private for now)
 
 ### What was built, in the order the data travels
 
@@ -160,11 +160,13 @@ Repo: https://github.com/afteraryan/lila-player-journey
 ### Left open
 
 - Vercel is not connected to the GitHub repo for automatic deploys (Vercel's GitHub app has no access to the new repo). Deploys are done with one command from this machine. See backlog.
-- The raw zip is not in the public repo (it is LILA's data and the README says where to put it). The `exploration/` test pictures are not in the repo either. Aryan to confirm both.
+- Decided 27 Nov 2026 (Aryan): the repo is private for now, and LILA's raw zip is kept in the repo at `data/raw/player_data.zip`. The `exploration/` test pictures stay out.
 
 ## Phase 2: map viewer (not started)
 
 Goal: open the site, pick a map, see paths and markers in the right place.
+
+Before any screen is designed (Aryan, 27 Nov 2026): a separate research agent (Opus) studies in depth how existing tools show this kind of data (game telemetry and heatmap viewers, replay tools, map analytics), across as many real examples as possible, and comes back with the different layouts that are possible for LILA's requirements, as text or ASCII sketches. Aryan picks from those. This starts only after Aryan has understood Phase 1.
 
 To do:
 
@@ -223,7 +225,7 @@ Things we know about but have not put in a phase.
 - "Last seen (likely extracted or left)" markers and heatmap (from quirk 9).
 - Show times in Philippine time.
 - Compare two dates or two groups side by side.
-- Decide whether `exploration/` test pictures and the raw zip go in the public repo (currently neither does).
+- Make the repo public (or share it with LILA) before submitting. It is private since 27 Nov 2026.
 - Connect Vercel to the GitHub repo so every push deploys by itself (needs Vercel's GitHub app to be given access to the repo).
 - Bigger map pictures (4096 px) if zooming in looks blurry.
 - Load one day at a time (needs loading keyed by match, because of quirk 13).

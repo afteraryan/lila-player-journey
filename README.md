@@ -46,7 +46,7 @@ python -m venv .venv
 cp .env.example .env.local      # then fill in the database address
 ```
 
-Put the zip from LILA at `data/raw/player_data.zip`. It is not in this repo. It can stay zipped: the scripts read it in place.
+The data LILA provided is in this repo at `data/raw/player_data.zip`, exactly as delivered (parquet files, minimaps and LILA's README). It stays zipped: the scripts read it in place.
 
 ```bash
 # 4. load the data (use .venv/bin/python on macOS and Linux)
@@ -106,5 +106,6 @@ scripts/
 src/app/api/      the API routes
 src/lib/          shared code (event grouping, database access, request checks)
 public/maps/      web-sized minimap pictures
+data/raw/         the zip LILA provided, untouched
 PHASES.md         the build log: what was done in each phase and what was learned
 ```
