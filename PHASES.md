@@ -97,7 +97,7 @@ What they grade: system design, attention to detail, end-to-end execution, produ
 | 6 | Nothing | 1,417 rows are exact repeats of another row in the same file. Mostly Loot (the same player, same second, same spot, up to 7 times), plus 147 Position rows and 34 BotKill rows. For Loot this may be real (several items picked up in one second), so it is not safe to call it an error. | Remove repeated Position rows (they carry no information). Keep repeated Loot and kill rows as a count on one marker. |
 | 7 | "A match with 10 humans and 40 bots produces 50 files" | 779 of 796 matches contain exactly one human file. Only 52 matches have any bot paths at all (4 to 15 bots each). 1 match has two humans. | Design the tool so a match with one path still looks useful, and make "all matches on this map" the default view, not a single match. |
 | 8 | Kill and Killed are human vs human | There are only 3 of each in the whole dataset, and each pair sits in the same player's file at the same second and spot. Almost all combat is human vs bot. | Group markers as "kills" and "deaths" so the 3 rare events do not get their own empty category. |
-| 9 | Nothing about extraction | There is no "extracted" event. 535 of 781 human journeys simply end with a Position row and no death. | The last position of a journey with no death can be shown as "last seen (likely extracted or left)". It is an inference and must be labelled as one. |
+| 9 | Nothing about extraction | There is no "extracted" event. 339 of 781 human journeys have no death row at all (400 were killed by a bot, 39 by the storm, 3 by a human). | The last position of a journey with no death can be shown as "last seen (likely extracted or left)". It is an inference and must be labelled as one. |
 | 10 | Folder name = date | The folder is the UTC date. 4 matches cross midnight. | Use the match start time for the date filter. |
 | 11 | Nothing | Storm deaths (39) all happen in the last seconds of long matches, between 11 and 15 minutes in. Matches last from 13 seconds to just under 15 minutes. | Worth a look for INSIGHTS.md. |
 | 12 | Nothing | Positions are sampled every 5 seconds, with some gaps (10, 15, 20 seconds and a few much longer). Every event's coordinates are the position of the player who owns the file. | Playback fills the space between samples by moving the dot in a straight line. |
@@ -156,6 +156,10 @@ Repo: https://github.com/afteraryan/lila-player-journey (private for now)
 - **Answers are cached.** The data only changes when the ingest runs, so Vercel keeps each answer for an hour. On the live site the second request for the same thing is served from the cache without touching the server or the database (measured: `cache HIT`). This also hides the free database's wake-up delay from most visitors.
 - **Free plan confirmed.** Vercel reports the database's plan as `free_v3`, "no credit card required". Neon does not bill extra on this plan: at a limit it pauses or blocks writes. We use 39 MB of 1 GB.
 - **A build tool gotcha.** Next.js decides at build time which pages can be prepared in advance, and signals "not this one" by throwing an error. Our error handler caught that signal and logged it as a failure. Fixed by passing Next.js's own signals through untouched (`unstable_rethrow`).
+
+### Learning page
+
+A page that teaches Phase 1 from zero is at `learn/phase-1.html` (open it in a browser, it is not part of the submission and is not in the repo). Aryan reads it before Phase 2 starts.
 
 ### Left open
 
