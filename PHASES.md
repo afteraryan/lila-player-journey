@@ -7,7 +7,7 @@ One document for the whole project. Updated as work happens.
 - Submit: one public GitHub repo link (code, live URL, README, ARCHITECTURE.md, INSIGHTS.md).
 - Decided so far: 5 phases; repo under GitHub account afteraryan; hosting on Vercel.
 - Decided 26 Nov 2026 (Aryan): build it the way LILA would run it for real, not the way that merely fits this small sample. The data lives on a server in a database. It is converted once when it arrives. The browser never downloads everything, it asks the server for the slice it needs.
-- Proposed, waiting for Aryan's yes: Python ingest script, Postgres database on Neon (free), server code and React website in one Next.js project on Vercel.
+- Decided 27 Nov 2026 (Aryan): Python ingest script, Postgres database on Neon (free plan, created through Vercel), server code and React website in one Next.js project on Vercel.
 
 ## Architecture direction and why
 
@@ -33,7 +33,7 @@ Costs accepted: more parts that can fail, about 3 to 4 extra hours, and the free
 | Phase | What it delivers | Status | Dates |
 |---|---|---|---|
 | 0 | Understand the brief and the data | Done | 26 Nov 2026 |
-| 1 | Data pipeline: raw files cleaned and loaded into the database, server code that answers questions about them | Not started (waiting on Aryan's yes and a Neon account) | |
+| 1 | Data pipeline, database and API: raw files cleaned and loaded, server code that answers questions about them | Done | 27 Nov 2026 |
 | 2 | Map viewer: paths on the right map, humans vs bots, event markers, filters | Not started | |
 | 3 | Timeline playback: watch one match unfold | Not started | |
 | 4 | Heatmaps: kill zones, death zones, busy areas | Not started | |
@@ -110,35 +110,57 @@ What they grade: system design, attention to detail, end-to-end execution, produ
 
 ---
 
-## Phase 1: data pipeline (not started)
+## Phase 1: data pipeline, database and API (done, 27 Nov 2026)
 
-Goal: the 1,243 raw files are cleaned once and live in a database, with every quirk above handled in one place, and the server can answer the website's questions.
+Goal: the 1,243 raw files are cleaned once and live in a database, with every quirk handled in one place, and the server can answer the website's questions.
 
-Started 27 Nov 2026. Blocked on one click: Aryan accepts Neon's terms in Vercel so the free database can be created.
+Live: https://lila-player-journey-phi.vercel.app (the home page is still the default placeholder, the API under `/api/` is real).
+Repo: https://github.com/afteraryan/lila-player-journey
 
-To do:
+### What was built, in the order the data travels
 
-- [x] Aryan confirms the stack (27 Nov: logged in to Vercel and approved the free Neon database in Singapore).
-- [x] Project skeleton (Next.js 16), git repository, Vercel project `lila-player-journey` created and linked.
-- [x] Decide quirk 3: numeric id = bot, as LILA's README says. The 17 odd journeys are marked `mixed_signals` so the tool can show them.
-- [x] Ingest script: read files from the zip, decode events, fix time, remove the duplicate file and repeated rows (`pipeline/`).
-- [x] Convert coordinates to map fractions (0 to 1), tested against the worked example in LILA's README.
-- [x] Database tables designed: maps, matches, journeys, positions, events, heat_cells, ingest_runs (`pipeline/schema.sql`).
-- [x] Checks that stop the load if the data cannot be trusted (`pipeline/validate.py`) and 12 automated tests (`pipeline/tests/`), all passing.
-- [x] Smaller copies of the map images (2048 px WebP, about 175 KB each, in `public/maps/`).
-- [x] Server endpoints written and type-checked: meta, matches, one match, heatmap, events, paths (`src/app/api/`).
-- [ ] Aryan accepts Neon's terms: https://vercel.com/afteraryans-projects/~/integrations/accept-terms/neon?source=cli
-- [ ] Create the Neon database and load the data into it.
-- [ ] Test every endpoint against the real database, locally and on Vercel.
-- [ ] Create the public GitHub repo and push.
+1. **Ingest script** (`pipeline/`, Python). One command: `python -m pipeline.ingest --source data/raw/player_data.zip`. It has four steps, one file each:
+   - `extract.py` reads every file straight out of the zip.
+   - `transform.py` fixes the quirks. Each quirk has its own small function with a note saying what the raw data does and what we decided.
+   - `validate.py` runs checks and refuses to load if any fails.
+   - `load.py` writes everything to the database in one all-or-nothing step. Running it twice gives the same result as running it once.
+2. **Database** (Postgres 18 on Neon, free plan `free_v3`, Singapore, created inside the Vercel account). Seven tables, defined in `pipeline/schema.sql`: maps, matches, journeys (one player in one match), positions (movement samples), events, heat_cells (heatmaps already counted) and ingest_runs (a log of every load). The data takes 39 MB of the 1 GB allowed.
+3. **API** (`src/app/api/`, Next.js on Vercel, also in Singapore). Six addresses the website will call: maps and dates, match list, one match for playback, heatmap, event markers, paths. Each checks its input and answers with a clear error if the input is wrong.
+4. **Map pictures** (`public/maps/`). Shrunk from 30 MB in total to about 175 KB each.
 
-What was learned so far (the full from-zero report comes when the phase is done):
+### How we know it is correct
 
-- Cleaning result: 89,104 raw rows became 72,849 movement samples and 14,750 events (standing for 16,020 raw event rows), in 796 matches and 1,242 journeys (781 human, 461 bot). Every raw row is accounted for: kept, merged into a count, or dropped as a known repeat. The script proves this sum on every run.
-- New quirk 13, found by the script's own check: a match's files are not always in the folder of its date. 7 files from 2 matches that ended minutes before midnight UTC on 10 Feb sit in the February_11 folder, and one of those matches has its human file in February_10 and its bot files in February_11. So a folder cannot be loaded on its own without risking half a match. Decision: a match's date is the UTC date it ended (this agrees with the folder for all but those 7 files), and the script always loads whole deliveries.
-- Quirk 3 evidence: all 94 numeric ids fall in one narrow band (1379 to 1482), and the three odd ids (1379, 1402, 1429) are inside it. So they are bot slots that were logged with human-style events, not humans who happen to have numeric ids.
-- The time fix is defensive: if LILA later corrects the export to real milliseconds, the script detects the bigger numbers and still works.
-- Heatmaps are counted once at load time into 256 x 256 cells per map, day, layer and human or bot (160,588 small rows). "Traffic" counts how many players crossed a cell, and fills the straight line between two 5-second samples so fast runners do not leave holes. Samples more than 60 seconds apart are not joined.
+- `validate.py` proves on every run that no raw row vanished: kept + merged into a count + dropped as a known repeat = rows read (89,104).
+- 12 automated tests (`python -m pytest pipeline`). One checks the coordinate conversion against the worked example in LILA's own README (it must land on pixel 78, 890). Others check the cleaned numbers against LILA's README (796 matches, 339 players, the three maps).
+- `scripts/check_api.py` asks the live site every kind of question for every map and compares each answer with what the cleaning script produced. All 53 comparisons pass on the live site.
+
+### Numbers
+
+| What | Count |
+|---|---|
+| Raw rows read | 89,104 in 1,243 files |
+| Matches | 796 |
+| Journeys | 1,242 (781 human, 461 bot) |
+| Movement samples kept | 72,849 |
+| Events kept | 14,750 (standing for 16,020 raw rows, repeats merged into a count) |
+| Heatmap cells | 160,588 |
+| Time to clean and load everything | about 20 seconds |
+
+### What was learned
+
+- **Quirk 13 (new): a match's files are not always in the folder for its date.** The script's own check caught it. Two matches ended a few minutes before midnight UTC on 10 Feb, yet 7 of their files sit in the February_11 folder. One of those matches has its human file in one folder and its bot files in the other. So the folder is roughly "when the file was saved", not "when the match was played". Decision: a match's date is the UTC date it ended (this agrees with the folder for all but those 7 files), and the script loads whole deliveries, never one folder alone, because one folder could hold half a match.
+- **Quirk 3 decided: numeric id = bot, as LILA's README says.** Evidence: all 94 numeric ids fall in one narrow band (1379 to 1482) and the three odd ids (1379, 1402, 1429) are inside it. So they are bot slots that got logged with human-style events, not humans who happen to have numeric ids. The 17 journeys are marked `mixed_signals` so the tool can point them out.
+- **The time fix is defensive.** If LILA later corrects the export to real milliseconds, the numbers become 1000 times bigger. The script notices and converts, instead of silently breaking.
+- **Heatmaps are counted once, at load time.** The map is cut into 256 x 256 cells. For every map, day, layer and human or bot, we store how many things happened in each cell. A heatmap for any date range is then a sum of small rows, so it costs the same for 5 days or 5 months. "Traffic" counts how many players crossed a cell. Because samples are 5 seconds apart, a runner can skip over cells, so the straight line between two samples is filled in. Samples more than 60 seconds apart are not joined, so we never invent a route nobody recorded.
+- **Positions are stored as fractions of the picture (0 to 1), not pixels.** The README says the pictures are 1024 px but they are 4320, 2160 and 9000. Fractions work at any size, so the website just multiplies by whatever size it draws at.
+- **Answers are cached.** The data only changes when the ingest runs, so Vercel keeps each answer for an hour. On the live site the second request for the same thing is served from the cache without touching the server or the database (measured: `cache HIT`). This also hides the free database's wake-up delay from most visitors.
+- **Free plan confirmed.** Vercel reports the database's plan as `free_v3`, "no credit card required". Neon does not bill extra on this plan: at a limit it pauses or blocks writes. We use 39 MB of 1 GB.
+- **A build tool gotcha.** Next.js decides at build time which pages can be prepared in advance, and signals "not this one" by throwing an error. Our error handler caught that signal and logged it as a failure. Fixed by passing Next.js's own signals through untouched (`unstable_rethrow`).
+
+### Left open
+
+- Vercel is not connected to the GitHub repo for automatic deploys (Vercel's GitHub app has no access to the new repo). Deploys are done with one command from this machine. See backlog.
+- The raw zip is not in the public repo (it is LILA's data and the README says where to put it). The `exploration/` test pictures are not in the repo either. Aryan to confirm both.
 
 ## Phase 2: map viewer (not started)
 
@@ -201,4 +223,7 @@ Things we know about but have not put in a phase.
 - "Last seen (likely extracted or left)" markers and heatmap (from quirk 9).
 - Show times in Philippine time.
 - Compare two dates or two groups side by side.
-- Decide whether `exploration/` test pictures go in the public repo.
+- Decide whether `exploration/` test pictures and the raw zip go in the public repo (currently neither does).
+- Connect Vercel to the GitHub repo so every push deploys by itself (needs Vercel's GitHub app to be given access to the repo).
+- Bigger map pictures (4096 px) if zooming in looks blurry.
+- Load one day at a time (needs loading keyed by match, because of quirk 13).
