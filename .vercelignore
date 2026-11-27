@@ -1,0 +1,8 @@
+# not needed to build or run the website
+data
+pipeline
+scripts
+learn
+exploration
+.venv
+PHASES.md

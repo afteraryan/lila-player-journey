@@ -94,7 +94,7 @@ What they grade: system design, attention to detail, end-to-end execution, produ
 | 3 | UUID id = human, numeric id = bot | True for almost all files, but 17 files from numeric ids 1379, 1402 and 1429 contain human-style events (Position and Loot, which bots never have elsewhere). Id 1429 also appears as a normal bot in other matches. | Open decision for Phase 1. Leaning: follow the README (numeric = bot), flag these 17 journeys in the tool and note it in ARCHITECTURE.md. |
 | 4 | The event column is stored as bytes | True. Reading it as text without decoding gives `b'Position'` style values. | Decode to text in the pipeline. |
 | 5 | 1,243 files | One file is included twice with identical content (in both the February_10 and February_11 folders). 1,242 are unique. | Keep one copy. |
-| 6 | Nothing | 1,417 rows are exact repeats of another row in the same file. Mostly Loot (the same player, same second, same spot, up to 7 times), plus 147 Position rows and 34 BotKill rows. For Loot this may be real (several items picked up in one second), so it is not safe to call it an error. | Remove repeated Position rows (they carry no information). Keep repeated Loot and kill rows as a count on one marker. |
+| 6 | Nothing | Rows repeat in 3 ways. (a) One file is delivered twice (quirk 5). (b) 3 files contain their whole content twice, back to back: rows 1 to n, then the same n rows again, so time jumps back in the middle of the file (190 extra rows). This was found on 27 Nov, see quirk 14. (c) In normal files a Loot or BotKill row is sometimes repeated back to back, up to 7 times (1,227 extra rows). Movement rows never repeat outside the 3 doubled files. | (b) Keep the first half. (c) Keep as one row with a count, because several pickups in one second can be real. |
 | 7 | "A match with 10 humans and 40 bots produces 50 files" | 779 of 796 matches contain exactly one human file. Only 52 matches have any bot paths at all (4 to 15 bots each). 1 match has two humans. | Design the tool so a match with one path still looks useful, and make "all matches on this map" the default view, not a single match. |
 | 8 | Kill and Killed are human vs human | There are only 3 of each in the whole dataset, and each pair sits in the same player's file at the same second and spot. Almost all combat is human vs bot. | Group markers as "kills" and "deaths" so the 3 rare events do not get their own empty category. |
 | 9 | Nothing about extraction | There is no "extracted" event. 339 of 781 human journeys have no death row at all (400 were killed by a bot, 39 by the storm, 3 by a human). | The last position of a journey with no death can be shown as "last seen (likely extracted or left)". It is an inference and must be labelled as one. |
@@ -130,8 +130,8 @@ Repo: https://github.com/afteraryan/lila-player-journey (private for now)
 
 ### How we know it is correct
 
-- `validate.py` proves on every run that no raw row vanished: kept + merged into a count + dropped as a known repeat = rows read (89,104).
-- 12 automated tests (`python -m pytest pipeline`). One checks the coordinate conversion against the worked example in LILA's own README (it must land on pixel 78, 890). Others check the cleaned numbers against LILA's README (796 matches, 339 players, the three maps).
+- `validate.py` proves on every run that no raw row vanished: 72,849 movement rows kept + 15,977 action rows kept + 190 rows removed from the 3 doubled files + 88 rows of the file delivered twice = 89,104 rows read.
+- 13 automated tests (`python -m pytest pipeline`). One checks the coordinate conversion against the worked example in LILA's own README (it must land on pixel 78, 890). Others check the cleaned numbers against LILA's README (796 matches, 339 players, the three maps).
 - `scripts/check_api.py` asks the live site every kind of question for every map and compares each answer with what the cleaning script produced. All 53 comparisons pass on the live site.
 
 ### Numbers
@@ -141,14 +141,15 @@ Repo: https://github.com/afteraryan/lila-player-journey (private for now)
 | Raw rows read | 89,104 in 1,243 files |
 | Matches | 796 |
 | Journeys | 1,242 (781 human, 461 bot) |
-| Movement samples kept | 72,849 |
-| Events kept | 14,750 (standing for 16,020 raw rows, repeats merged into a count) |
+| Movement rows kept | 72,849 |
+| Action rows kept | 14,750 (standing for 15,977 raw rows, back-to-back repeats merged into a count) |
 | Heatmap cells | 160,588 |
 | Time to clean and load everything | about 20 seconds |
 
 ### What was learned
 
 - **Quirk 13 (new): a match's files are not always in the folder for its date.** The script's own check caught it. Two matches ended a few minutes before midnight UTC on 10 Feb, yet 7 of their files sit in the February_11 folder. One of those matches has its human file in one folder and its bot files in the other. So the folder is roughly "when the file was saved", not "when the match was played". Decision: a match's date is the UTC date it ended (this agrees with the folder for all but those 7 files), and the script loads whole deliveries, never one folder alone, because one folder could hold half a match.
+- **Quirk 14 (found 27 Nov, after Phase 1 was first reported done): 3 files contain their whole content twice.** Found while collecting real rows for the learning page: a repeated Loot row turned out to be 148 rows away from its copy, not next to it. The 3 files (8, 78 and 294 rows) hold rows 1 to n and then the same n rows again. The tell is that time runs forward, jumps back to the start in the middle of the file, and runs forward again. Before the fix, every pickup and kill in those 3 files was counted double (43 action rows too many), and the 147 "repeated Position rows" reported earlier were all from these files. Fixed in `transform.py` (`drop_content_written_twice`), covered by a new test, and the database was reloaded. Lesson: an exact-duplicate count is not enough, you also have to look at where the copies sit.
 - **Quirk 3 decided: numeric id = bot, as LILA's README says.** Evidence: all 94 numeric ids fall in one narrow band (1379 to 1482) and the three odd ids (1379, 1402, 1429) are inside it. So they are bot slots that got logged with human-style events, not humans who happen to have numeric ids. The 17 journeys are marked `mixed_signals` so the tool can point them out.
 - **The time fix is defensive.** If LILA later corrects the export to real milliseconds, the numbers become 1000 times bigger. The script notices and converts, instead of silently breaking.
 - **Heatmaps are counted once, at load time.** The map is cut into 256 x 256 cells. For every map, day, layer and human or bot, we store how many things happened in each cell. A heatmap for any date range is then a sum of small rows, so it costs the same for 5 days or 5 months. "Traffic" counts how many players crossed a cell. Because samples are 5 seconds apart, a runner can skip over cells, so the straight line between two samples is filled in. Samples more than 60 seconds apart are not joined, so we never invent a route nobody recorded.
@@ -159,7 +160,7 @@ Repo: https://github.com/afteraryan/lila-player-journey (private for now)
 
 ### Learning page
 
-A page that teaches Phase 1 from zero is at `learn/phase-1.html` (open it in a browser, it is not part of the submission and is not in the repo). Aryan reads it before Phase 2 starts.
+A page that teaches Phase 1 from zero (rebuilt 27 Nov to show the raw rows behind every point) is at `learn/phase-1.html` (open it in a browser, it is not part of the submission and is not in the repo). Aryan reads it before Phase 2 starts.
 
 ### Left open
 

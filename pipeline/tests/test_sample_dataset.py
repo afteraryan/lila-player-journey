@@ -60,7 +60,16 @@ def test_no_event_is_lost(clean):
     assert counts["KilledByStorm"] == 39
     assert sum(counts.values()) == clean.report["event_rows_represented"]
     positions_kept = len(clean.positions)
-    assert positions_kept + clean.report["repeated_position_rows_dropped"] + sum(counts.values()) + clean.report["duplicate_file_rows_dropped"] == 89104
+    r = clean.report
+    assert positions_kept + r["repeated_position_rows_dropped"] + sum(counts.values()) + r["duplicate_file_rows_dropped"] + r["rows_dropped_from_content_written_twice"] == 89104
+
+
+def test_content_written_twice_is_kept_once(clean):
+    # 3 files hold their whole content twice, back to back
+    assert len(clean.report["files_with_content_written_twice"]) == 3
+    assert clean.report["rows_dropped_from_content_written_twice"] == 190
+    # once those are handled, no movement row repeats anywhere: only pickups and kills do
+    assert clean.report["repeated_position_rows_dropped"] == 0
 
 
 def test_everything_lands_on_the_map(clean):

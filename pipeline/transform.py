@@ -64,6 +64,36 @@ def drop_duplicate_files(rows: pd.DataFrame, report: dict) -> pd.DataFrame:
     return rows.reset_index(drop=True)
 
 
+# --- quirk: a file that contains its whole content twice ---------------------------
+
+
+def drop_content_written_twice(rows: pd.DataFrame, report: dict) -> pd.DataFrame:
+    """A few files hold their rows twice, back to back: rows 1 to n, then the very
+    same n rows again. The tell is that time runs forward, jumps back to the
+    start in the middle of the file, and runs forward again.
+
+    This is a logging mistake, not play, so the second half is dropped. It has to
+    happen before repeated rows are looked at, otherwise every pickup and every
+    kill in these files would be counted twice."""
+    compare = ["user_id", "match_id", "map_id", "x", "y", "z", "ts_raw", "event"]
+    drop_labels: list = []
+    found: list[str] = []
+    for (folder, name), q in rows.groupby(["folder", "file"], sort=False):
+        n = len(q)
+        if n < 2 or n % 2:
+            continue
+        q = q.sort_values("row_in_file")
+        half = n // 2
+        first = q.iloc[:half][compare].reset_index(drop=True)
+        second = q.iloc[half:][compare].reset_index(drop=True)
+        if first.equals(second):
+            drop_labels.extend(q.index[half:])
+            found.append(f"{folder}/{name}")
+    report["files_with_content_written_twice"] = found
+    report["rows_dropped_from_content_written_twice"] = len(drop_labels)
+    return rows.drop(index=drop_labels).reset_index(drop=True)
+
+
 # --- quirk: time is labelled milliseconds but holds Unix seconds ------------------
 
 
@@ -253,6 +283,7 @@ def transform(raw: RawData, cfg: C.Config) -> Clean:
 
     rows = drop_duplicate_files(rows, report)
     report["duplicate_file_rows_dropped"] = report["raw_rows"] - len(rows)
+    rows = drop_content_written_twice(rows, report)
 
     if not rows["match_id"].str.endswith(C.MATCH_ID_SUFFIX).all():
         raise ValueError(f"a match_id does not end with {C.MATCH_ID_SUFFIX}")

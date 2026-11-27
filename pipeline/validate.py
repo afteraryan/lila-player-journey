@@ -26,7 +26,13 @@ def check(clean: Clean, cfg: C.Config) -> list[str]:
     require(not r["unreadable_files"], f"{len(r['unreadable_files'])} files could not be read: {r['unreadable_files'][:3]}")
 
     # no raw row may disappear without being accounted for
-    accounted = len(p) + r["repeated_position_rows_dropped"] + int(e["n"].sum()) + r["duplicate_file_rows_dropped"]
+    accounted = (
+        len(p)
+        + r["repeated_position_rows_dropped"]
+        + int(e["n"].sum())
+        + r["duplicate_file_rows_dropped"]
+        + r["rows_dropped_from_content_written_twice"]
+    )
     require(accounted == r["raw_rows"], f"row count does not add up: {accounted} accounted for, {r['raw_rows']} read")
 
     # every point must land on the minimap picture
