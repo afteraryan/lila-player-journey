@@ -8,6 +8,8 @@ One document for the whole project. Updated as work happens.
 - Decided so far: 5 phases; repo under GitHub account afteraryan; hosting on Vercel.
 - Decided 26 Nov 2026 (Aryan): build it the way LILA would run it for real, not the way that merely fits this small sample. The data lives on a server in a database. It is converted once when it arrives. The browser never downloads everything, it asks the server for the slice it needs.
 - Decided 27 Nov 2026 (Aryan): Python ingest script, Postgres database on Neon (free plan, created through Vercel), server code and React website in one Next.js project on Vercel.
+- Decided 28 Nov 2026 (Aryan): the map viewer built as the selection Artifact (v45) moves into the Next.js app now, with its data as it is: prebuilt JSON files in `public/data`, not the API. Moving the viewer onto the database comes later. The repo stays private; Aryan connects it to Vercel himself so pushes deploy and work can run in several worktrees.
+- Decided 28 Nov 2026 (Aryan): INSIGHTS.md holds as many insights as we find, not a fixed three.
 
 ## Architecture direction and why
 
@@ -34,9 +36,9 @@ Costs accepted: more parts that can fail, about 3 to 4 extra hours, and the free
 |---|---|---|---|
 | 0 | Understand the brief and the data | Done | 26 Nov 2026 |
 | 1 | Data pipeline, database and API: raw files cleaned and loaded, server code that answers questions about them | Done | 27 Nov 2026 |
-| 2 | Map viewer: paths on the right map, humans vs bots, event markers, filters | Not started | |
-| 3 | Timeline playback: watch one match unfold | Not started | |
-| 4 | Heatmaps: kill zones, death zones, busy areas | Not started | |
+| 2 | Map viewer: paths on the right map, humans vs bots, event markers, filters | Built as the selection Artifact, moved into the Next.js app on 28 Nov (reads static JSON, not the API yet) | 27 to 28 Nov 2026 |
+| 3 | Timeline playback: watch one match unfold | Five mockups made, design not chosen | |
+| 4 | Heatmaps: kill zones, death zones, busy areas | Built in the viewer; human and bot toggles pending | 28 Nov 2026 |
 | 5 | Go live and write up: deploy, README, ARCHITECTURE.md, INSIGHTS.md, final polish | Not started | |
 
 Rule: finish and polish one phase before going deep into the next.
@@ -225,6 +227,10 @@ What was learned: (filled in when the phase is done)
 ## Unphased backlog
 
 Things we know about but have not put in a phase.
+
+- Heatmap: a Humans and Bots toggle under each heat (traffic, kill zones, death zones), like the normal and storm death toggles, so a viewer can see bot kill zones, human kill zones or both (Aryan, 28 Nov 2026). Replaces the open questions about bots in the heat.
+- Move the viewer from the static JSON files onto the API and database.
+- Rewrite the viewer (`src/viewer/viewer.js`, plain DOM and canvas code moved as it is) into React components, if time allows.
 
 - Walkthrough format: README section with screenshots, or also a short screen recording.
 - "Last seen (likely extracted or left)" markers and heatmap (from quirk 9).

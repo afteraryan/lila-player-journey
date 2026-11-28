@@ -54,3 +54,6 @@ __pycache__/
 
 # first-look test pictures made while exploring the data
 /exploration/
+
+# LILA visuals collected for design reference (their copyright, keep out of the public repo)
+/reference/
