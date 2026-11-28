@@ -1,0 +1,504 @@
+{
+ "AmbroseValley": {
+  "humans_total": 554,
+  "bots_total": 268,
+  "spawns": [
+   {
+    "type": "human",
+    "starts": 86,
+    "world_x": 267.3,
+    "world_z": -47.6,
+    "px": 725,
+    "py": 540,
+    "died": 49,
+    "died_first_3_min": 14,
+    "reached_exit": 35,
+    "disappeared": 2,
+    "id": "H1"
+   },
+   {
+    "type": "human",
+    "starts": 84,
+    "world_x": 235.1,
+    "world_z": 218.7,
+    "px": 688,
+    "py": 237,
+    "died": 47,
+    "died_first_3_min": 15,
+    "reached_exit": 28,
+    "disappeared": 9,
+    "id": "H2"
+   },
+   {
+    "type": "human",
+    "starts": 79,
+    "world_x": -317.4,
+    "world_z": 0.6,
+    "px": 60,
+    "py": 485,
+    "died": 40,
+    "died_first_3_min": 8,
+    "reached_exit": 29,
+    "disappeared": 10,
+    "id": "H3"
+   },
+   {
+    "type": "human",
+    "starts": 77,
+    "world_x": -105.1,
+    "world_z": -366.1,
+    "px": 301,
+    "py": 902,
+    "died": 42,
+    "died_first_3_min": 6,
+    "reached_exit": 27,
+    "disappeared": 8,
+    "id": "H4"
+   },
+   {
+    "type": "human",
+    "starts": 75,
+    "world_x": -171.9,
+    "world_z": 335.7,
+    "px": 225,
+    "py": 104,
+    "died": 44,
+    "died_first_3_min": 10,
+    "reached_exit": 28,
+    "disappeared": 3,
+    "id": "H5"
+   },
+   {
+    "type": "human",
+    "starts": 71,
+    "world_x": -143.0,
+    "world_z": -191.9,
+    "px": 258,
+    "py": 704,
+    "died": 44,
+    "died_first_3_min": 27,
+    "reached_exit": 23,
+    "disappeared": 4,
+    "id": "H6"
+   },
+   {
+    "type": "human",
+    "starts": 67,
+    "world_x": -296.8,
+    "world_z": -348.5,
+    "px": 83,
+    "py": 882,
+    "died": 38,
+    "died_first_3_min": 8,
+    "reached_exit": 26,
+    "disappeared": 3,
+    "id": "H7"
+   },
+   {
+    "type": "human",
+    "starts": 15,
+    "world_x": -278.5,
+    "world_z": -361.2,
+    "px": 104,
+    "py": 897,
+    "died": 11,
+    "died_first_3_min": 0,
+    "reached_exit": 3,
+    "disappeared": 1,
+    "id": "H8"
+   },
+   {
+    "type": "bot",
+    "starts": 47,
+    "world_x": -165.2,
+    "world_z": 318.5,
+    "px": 233,
+    "py": 123,
+    "id": "B1"
+   },
+   {
+    "type": "bot",
+    "starts": 46,
+    "world_x": -278.0,
+    "world_z": -338.6,
+    "px": 105,
+    "py": 871,
+    "id": "B2"
+   },
+   {
+    "type": "bot",
+    "starts": 43,
+    "world_x": 221.2,
+    "world_z": 206.9,
+    "px": 673,
+    "py": 250,
+    "id": "B3"
+   },
+   {
+    "type": "bot",
+    "starts": 42,
+    "world_x": -98.2,
+    "world_z": -353.5,
+    "px": 309,
+    "py": 888,
+    "id": "B4"
+   },
+   {
+    "type": "bot",
+    "starts": 32,
+    "world_x": 251.9,
+    "world_z": -52.1,
+    "px": 708,
+    "py": 545,
+    "id": "B5"
+   },
+   {
+    "type": "bot",
+    "starts": 27,
+    "world_x": -304.7,
+    "world_z": 14.7,
+    "px": 74,
+    "py": 469,
+    "id": "B6"
+   },
+   {
+    "type": "bot",
+    "starts": 26,
+    "world_x": -135.9,
+    "world_z": -185.7,
+    "px": 266,
+    "py": 697,
+    "id": "B7"
+   },
+   {
+    "type": "bot",
+    "starts": 3,
+    "world_x": -156.4,
+    "world_z": -207.5,
+    "px": 243,
+    "py": 722,
+    "id": "B8"
+   }
+  ]
+ },
+ "GrandRift": {
+  "humans_total": 57,
+  "bots_total": 52,
+  "spawns": [
+   {
+    "type": "human",
+    "starts": 15,
+    "world_x": -224.2,
+    "world_z": 39.3,
+    "px": 116,
+    "py": 444,
+    "died": 9,
+    "died_first_3_min": 2,
+    "reached_exit": 6,
+    "disappeared": 0,
+    "id": "H1"
+   },
+   {
+    "type": "human",
+    "starts": 14,
+    "world_x": 165.6,
+    "world_z": 157.2,
+    "px": 803,
+    "py": 236,
+    "died": 9,
+    "died_first_3_min": 0,
+    "reached_exit": 5,
+    "disappeared": 0,
+    "id": "H2"
+   },
+   {
+    "type": "human",
+    "starts": 11,
+    "world_x": -108.4,
+    "world_z": 68.8,
+    "px": 320,
+    "py": 392,
+    "died": 7,
+    "died_first_3_min": 2,
+    "reached_exit": 3,
+    "disappeared": 1,
+    "id": "H3"
+   },
+   {
+    "type": "human",
+    "starts": 9,
+    "world_x": -84.1,
+    "world_z": -177.0,
+    "px": 363,
+    "py": 825,
+    "died": 3,
+    "died_first_3_min": 3,
+    "reached_exit": 3,
+    "disappeared": 3,
+    "id": "H4"
+   },
+   {
+    "type": "human",
+    "starts": 8,
+    "world_x": 248.9,
+    "world_z": -44.4,
+    "px": 950,
+    "py": 591,
+    "died": 2,
+    "died_first_3_min": 1,
+    "reached_exit": 5,
+    "disappeared": 1,
+    "id": "H5"
+   },
+   {
+    "type": "bot",
+    "starts": 13,
+    "world_x": 230.5,
+    "world_z": -45.3,
+    "px": 917,
+    "py": 593,
+    "id": "B1"
+   },
+   {
+    "type": "bot",
+    "starts": 12,
+    "world_x": -205.9,
+    "world_z": 36.5,
+    "px": 148,
+    "py": 449,
+    "id": "B2"
+   },
+   {
+    "type": "bot",
+    "starts": 12,
+    "world_x": -68.5,
+    "world_z": -168.9,
+    "px": 390,
+    "py": 811,
+    "id": "B3"
+   },
+   {
+    "type": "bot",
+    "starts": 8,
+    "world_x": 160.7,
+    "world_z": 144.9,
+    "px": 794,
+    "py": 257,
+    "id": "B4"
+   },
+   {
+    "type": "bot",
+    "starts": 4,
+    "world_x": -99.6,
+    "world_z": 55.9,
+    "px": 336,
+    "py": 414,
+    "id": "B5"
+   },
+   {
+    "type": "bot",
+    "starts": 3,
+    "world_x": -101.5,
+    "world_z": 83.2,
+    "px": 332,
+    "py": 366,
+    "id": "B6"
+   }
+  ]
+ },
+ "Lockdown": {
+  "humans_total": 170,
+  "bots_total": 124,
+  "spawns": [
+   {
+    "type": "human",
+    "starts": 27,
+    "world_x": -85.8,
+    "world_z": 217.4,
+    "px": 424,
+    "py": 289,
+    "died": 14,
+    "died_first_3_min": 4,
+    "reached_exit": 10,
+    "disappeared": 3,
+    "id": "H1"
+   },
+   {
+    "type": "human",
+    "starts": 25,
+    "world_x": -354.9,
+    "world_z": -125.4,
+    "px": 149,
+    "py": 640,
+    "died": 7,
+    "died_first_3_min": 1,
+    "reached_exit": 13,
+    "disappeared": 5,
+    "id": "H2"
+   },
+   {
+    "type": "human",
+    "starts": 24,
+    "world_x": -347.9,
+    "world_z": 134.8,
+    "px": 156,
+    "py": 374,
+    "died": 11,
+    "died_first_3_min": 4,
+    "reached_exit": 9,
+    "disappeared": 4,
+    "id": "H3"
+   },
+   {
+    "type": "human",
+    "starts": 19,
+    "world_x": 212.0,
+    "world_z": 216.6,
+    "px": 729,
+    "py": 290,
+    "died": 13,
+    "died_first_3_min": 3,
+    "reached_exit": 4,
+    "disappeared": 2,
+    "id": "H4"
+   },
+   {
+    "type": "human",
+    "starts": 19,
+    "world_x": 137.6,
+    "world_z": 315.6,
+    "px": 653,
+    "py": 189,
+    "died": 14,
+    "died_first_3_min": 1,
+    "reached_exit": 5,
+    "disappeared": 0,
+    "id": "H5"
+   },
+   {
+    "type": "human",
+    "starts": 17,
+    "world_x": -122.0,
+    "world_z": 86.0,
+    "px": 387,
+    "py": 424,
+    "died": 14,
+    "died_first_3_min": 10,
+    "reached_exit": 3,
+    "disappeared": 0,
+    "id": "H6"
+   },
+   {
+    "type": "human",
+    "starts": 14,
+    "world_x": 283.5,
+    "world_z": -41.9,
+    "px": 802,
+    "py": 555,
+    "died": 8,
+    "died_first_3_min": 2,
+    "reached_exit": 5,
+    "disappeared": 1,
+    "id": "H7"
+   },
+   {
+    "type": "human",
+    "starts": 13,
+    "world_x": -232.6,
+    "world_z": 189.4,
+    "px": 274,
+    "py": 318,
+    "died": 9,
+    "died_first_3_min": 6,
+    "reached_exit": 3,
+    "disappeared": 1,
+    "id": "H8"
+   },
+   {
+    "type": "human",
+    "starts": 12,
+    "world_x": -175.7,
+    "world_z": -256.1,
+    "px": 332,
+    "py": 774,
+    "died": 7,
+    "died_first_3_min": 2,
+    "reached_exit": 4,
+    "disappeared": 1,
+    "id": "H9"
+   },
+   {
+    "type": "bot",
+    "starts": 21,
+    "world_x": 211.1,
+    "world_z": 202.9,
+    "px": 728,
+    "py": 304,
+    "id": "B1"
+   },
+   {
+    "type": "bot",
+    "starts": 20,
+    "world_x": -329.6,
+    "world_z": 126.8,
+    "px": 174,
+    "py": 382,
+    "id": "B2"
+   },
+   {
+    "type": "bot",
+    "starts": 19,
+    "world_x": 275.2,
+    "world_z": -47.2,
+    "px": 794,
+    "py": 560,
+    "id": "B3"
+   },
+   {
+    "type": "bot",
+    "starts": 15,
+    "world_x": -337.8,
+    "world_z": -118.8,
+    "px": 166,
+    "py": 634,
+    "id": "B4"
+   },
+   {
+    "type": "bot",
+    "starts": 15,
+    "world_x": -225.3,
+    "world_z": 178.2,
+    "px": 281,
+    "py": 329,
+    "id": "B5"
+   },
+   {
+    "type": "bot",
+    "starts": 14,
+    "world_x": -176.0,
+    "world_z": -246.2,
+    "px": 332,
+    "py": 764,
+    "id": "B6"
+   },
+   {
+    "type": "bot",
+    "starts": 10,
+    "world_x": 129.2,
+    "world_z": 307.0,
+    "px": 644,
+    "py": 198,
+    "id": "B7"
+   },
+   {
+    "type": "bot",
+    "starts": 6,
+    "world_x": 344.0,
+    "world_z": 114.0,
+    "px": 864,
+    "py": 395,
+    "id": "B8"
+   }
+  ]
+ }
+}
