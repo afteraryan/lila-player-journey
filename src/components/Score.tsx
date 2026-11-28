@@ -13,7 +13,7 @@ export function Tip({ tip, children, className }: { tip: ReactNode; children: Re
   const show = () => {
     const r = ref.current?.getBoundingClientRect();
     if (!r) return;
-    const W = 360;
+    const W = 300;
     setAt({ x: Math.max(12, Math.min(r.left, window.innerWidth - W - 12)), y: r.bottom + 8 });
   };
   return (
@@ -32,11 +32,9 @@ export function Tip({ tip, children, className }: { tip: ReactNode; children: Re
 export function ScoreHow() {
   return (
     <>
-      <b className="tiptitle">Match Data Score: how much of a full match is in the data</b>
-      <span className="formula">
-        75% × (player files ÷ {FULL_MATCH_FILES}) + 25% × (fights logged by both sides ÷ all fights)
-      </span>
-      <span>100% = all {FULL_MATCH_FILES} players have a file and every fight is logged by both sides.</span>
+      <b className="tiptitle">How much of a full match is in the data</b>
+      <span className="formula">75% × files ÷ {FULL_MATCH_FILES} + 25% × share of fights seen by both sides</span>
+      <span>100% = {FULL_MATCH_FILES} files, every fight seen by both sides</span>
     </>
   );
 }

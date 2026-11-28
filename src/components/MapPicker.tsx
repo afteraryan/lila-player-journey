@@ -300,11 +300,13 @@ export function DateField({ days, counts, onChange }: { days: boolean[]; counts:
               const pa = anchor !== null && hov !== null ? Math.min(anchor, hov) : null;
               const pb = anchor !== null && hov !== null ? Math.max(anchor, hov) : null;
               const on = pa !== null && pb !== null ? d >= pa && d <= pb : days[d] && !allOn;
-              const end = pa !== null && pb !== null ? d === pa || d === pb : on && (d === lo || d === hi);
+              const a = pa !== null ? pa : lo,
+                b = pb !== null ? pb : hi;
+              const end = on && (d === a || d === b);
               return (
                 <button
                   key={date}
-                  className={`cal-day${end ? " end" : on ? " in" : ""}${anchor === d ? " first" : ""}`}
+                  className={`cal-day${on ? " in" : ""}${end ? " end" : ""}${on && d === a ? " lo" : ""}${on && d === b ? " hi" : ""}${anchor === d ? " first" : ""}`}
                   aria-pressed={on}
                   aria-label={`${dayLabel(d)}, ${counts[d]} matches`}
                   onClick={() => click(d)}
@@ -317,7 +319,6 @@ export function DateField({ days, counts, onChange }: { days: boolean[]; counts:
               );
             })}
           </div>
-          <p className="cal-hint">{anchor !== null ? "Pick an end day, or the same day again for one day." : "Pick one day, or a first and last day. The small number is matches."}</p>
           <button
             className={`cal-all${allOn ? " on" : ""}`}
             aria-pressed={allOn}
