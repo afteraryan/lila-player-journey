@@ -4,6 +4,7 @@
  * The same shapes are used on the map, in lists, in legends and on buttons.
  */
 import type { Group } from "./data";
+import type { MapView } from "./mapview";
 
 export const LG = {
   kill: "M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 0 0 0-19zm0 3.4a6.1 6.1 0 1 1 0 12.2a6.1 6.1 0 0 1 0-12.2z M10.6 0h2.8v7h-2.8z M10.6 17h2.8v7h-2.8z M0 10.6h7v2.8H0z M17 10.6h7v2.8h-7z M12 10a2 2 0 1 0 0 4a2 2 0 0 0 0-4z",
@@ -75,6 +76,21 @@ export function sprite(k: GlyphKey | Group, who?: Who): HTMLCanvasElement {
 }
 /** size a marker is stamped at on the map, in CSS pixels (the glyph itself is three quarters of it) */
 export const MARK = 26;
+
+// Icon size that follows the map. Zoomed out, an icon is a readable MARK_FAR pixels. Zoomed in, it is
+// true to the map: MARK_METRES across, never under MARK_MIN or over MARK_MAX pixels, so it stays
+// smaller than a building. Between the two zoom levels it shrinks smoothly.
+const MARK_FAR = 22;
+const MARK_METRES = 6;
+const MARK_MIN = 12;
+const MARK_MAX = 40;
+const FAR_ZOOM = 1.5; // up to this zoom the icon is MARK_FAR
+const REAL_ZOOM = 3; // from this zoom the icon is true to the map
+export function markSize(m: MapView): number {
+  const real = Math.min(MARK_MAX, Math.max(MARK_MIN, ((MARK_METRES * 10000) / m.metres) * m.k));
+  const f = Math.min(1, Math.max(0, (m.zoom - FAR_ZOOM) / (REAL_ZOOM - FAR_ZOOM)));
+  return MARK_FAR + (real - MARK_FAR) * f * f * (3 - 2 * f);
+}
 export function stamp(ctx: CanvasRenderingContext2D, k: GlyphKey | Group, x: number, y: number, size = MARK, who?: Who) {
   ctx.drawImage(sprite(k, who), x - size / 2, y - size / 2, size, size);
 }

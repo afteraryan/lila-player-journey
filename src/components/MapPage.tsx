@@ -2,8 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { clockPHT, dayLabel, mmss, shortId, type Ev, type Journey } from "@/lib/data";
-import { COLOR, MARK, sprite, stamp, whoOf } from "@/lib/markers";
+import { clockPHT, dayLabel, loadSpawns, mmss, shortId, type Ev, type Journey, type MapId, type SpawnArea } from "@/lib/data";
+import { COLOR, markSize, sprite, whoOf } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
 import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
 import { MapCard } from "./MapPicker";
@@ -13,7 +13,24 @@ import { CheckRow, Field, LayerIcon, useMapData, useMeta } from "./ui";
 const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
 const GROUPS = ["Kills", "Deaths", "Loot"] as const;
 const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "killH", "storm"];
+/** A thing on the map that can be pointed at: an event, a spawn, a last position or a spawn area. */
+interface Hit {
+  u: number;
+  v: number;
+  title: string;
+  /** the match and the second to open on a click; a spawn area has none */
+  m?: number;
+  t?: number;
+  j?: number;
+  note?: string;
+}
 const WHAT: Record<LayerId, string> = {
+  spawnH: "Human spawn (first position logged)",
+  spawnB: "Bot spawn (first position logged)",
+  areaH: "Human spawn area",
+  areaB: "Bot spawn area",
+  lastH: "Human last seen, no death logged",
+  lastB: "Bot last seen, no death logged",
   routeH: "Human route",
   routeB: "Bot route",
   killH: "Kill by a human",
@@ -24,6 +41,9 @@ const WHAT: Record<LayerId, string> = {
   lootH: "Loot picked up by a human",
   lootB: "Loot picked up by a bot",
 };
+
+/** where a route begins: its first position sample */
+const startOf = (j: Journey): [number, number] | null => (j.segs[0] ? [j.segs[0][0], j.segs[0][1]] : null);
 
 function routePath(js: Journey[]) {
   const p = new Path2D();
@@ -44,7 +64,20 @@ export default function MapPage() {
   const info = meta?.mapById[scope.map];
   const [canvasRef, mv] = useMapView(meta ? scope.map : null, info?.scale ?? 1000);
   const [q, setQ] = useState("");
-  const [tip, setTip] = useState<{ x: number; y: number; e: Ev } | null>(null);
+  const [tip, setTip] = useState<{ x: number; y: number; h: Hit } | null>(null);
+  const [spawns, setSpawns] = useState<Record<MapId, SpawnArea[]> | null>(null);
+  useEffect(() => {
+    if (!meta) return;
+    let live = true;
+    loadSpawns(Object.fromEntries(meta.maps.map((m) => [m.id, m.scale])) as Record<MapId, number>).then(
+      (d) => live && setSpawns(d),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [meta]);
+  const areas = useMemo(() => spawns?.[scope.map] || [], [spawns, scope.map]);
 
   const c = useMemo(() => (meta && data ? cut(meta, data, scope) : null), [meta, data, scope]);
   const parts = useMemo(() => {
@@ -58,10 +91,17 @@ export default function MapPage() {
     }
     const humans = c.journeys.filter((j) => !j.bot),
       bots = c.journeys.filter((j) => j.bot);
-    count.routeH = humans.length;
-    count.routeB = bots.length;
-    return { ev, count, humans, bots, pathH: routePath(humans), pathB: routePath(bots) };
-  }, [c]);
+    count.routeH = count.spawnH = humans.length;
+    count.routeB = count.spawnB = bots.length;
+    // a route with no death ends at its last position sample
+    const lastH = humans.filter((j) => !j.died),
+      lastB = bots.filter((j) => !j.died);
+    count.lastH = lastH.length;
+    count.lastB = lastB.length;
+    count.areaH = areas.filter((a) => !a.bot).length;
+    count.areaB = areas.filter((a) => a.bot).length;
+    return { ev, count, humans, bots, lastH, lastB, pathH: routePath(humans), pathB: routePath(bots) };
+  }, [c, areas]);
 
   useEffect(() => {
     if (!mv) return;
@@ -73,6 +113,29 @@ export default function MapPage() {
       ctx.scale(m.k, m.k);
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
+      // spawn areas lie on the ground, under everything: humans first, bots on top with a dashed edge
+      const shownAreas = areas.filter((a) => (a.bot ? on.areaB : on.areaH)).sort((a, b) => Number(a.bot) - Number(b.bot));
+      for (const a of shownAreas) {
+        ctx.beginPath();
+        ctx.arc(a.u, a.v, a.r, 0, 6.3);
+        ctx.globalAlpha = a.bot ? 0.3 : 0.2;
+        ctx.fillStyle = a.bot ? COLOR.bot : COLOR.human;
+        ctx.fill();
+      }
+      for (const a of shownAreas) {
+        ctx.beginPath();
+        ctx.arc(a.u, a.v, a.r, 0, 6.3);
+        ctx.setLineDash(a.bot ? [5 / m.k, 3 / m.k] : []);
+        ctx.globalAlpha = 0.35;
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 2.6 / m.k;
+        ctx.stroke();
+        ctx.globalAlpha = 0.9;
+        ctx.strokeStyle = a.bot ? COLOR.bot : COLOR.human;
+        ctx.lineWidth = 1.4 / m.k;
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
       if (on.routeB) {
         ctx.strokeStyle = COLOR.bot;
         ctx.globalAlpha = few ? 0.9 : 0.5;
@@ -88,64 +151,101 @@ export default function MapPage() {
         ctx.stroke(parts.pathH);
       }
       ctx.restore();
-      if (few) {
-        // where each shown route starts
-        for (const j of [...(on.routeB ? parts.bots : []), ...(on.routeH ? parts.humans : [])]) {
-          const s = j.segs[0];
-          if (!s) continue;
-          stamp(ctx, "first", m.X(s[0]), m.Y(s[1]) - 10);
-        }
-      }
+      ctx.globalAlpha = 1;
       const vis = m.visible();
-      const pad = 12 / m.k;
+      // icons follow the map the same way players do on a match's Live Map
+      const size = markSize(m);
+      const pad = size / m.k;
       const labels = m.zoom >= 3;
+      const off = (u: number, v: number) => u < vis.u0 - pad || u > vis.u1 + pad || v < vis.v0 - pad || v > vis.v1 + pad;
       ctx.font = "600 10px Inter, system-ui, sans-serif";
       ctx.textBaseline = "middle";
+      // the name of a spawn area (H1, B3), once there is room for it
+      if (m.zoom >= 2) {
+        ctx.textAlign = "center";
+        for (const a of shownAreas) {
+          const x = m.X(a.u),
+            y = m.Y(a.v) - a.r * m.k - 8;
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(0,0,0,0.8)";
+          ctx.strokeText(a.id, x, y);
+          ctx.fillStyle = a.bot ? COLOR.bot : COLOR.human;
+          ctx.fillText(a.id, x, y);
+        }
+      }
       ctx.textAlign = "left";
+      // last positions and spawns: bots under humans
+      const ends: [LayerId, Journey[], "first" | "last"][] = [
+        ["lastB", parts.lastB, "last"],
+        ["lastH", parts.lastH, "last"],
+        ["spawnB", parts.bots, "first"],
+        ["spawnH", parts.humans, "first"],
+      ];
+      for (const [id, list, g] of ends) {
+        if (!on[id]) continue;
+        const sp = sprite(g, id.endsWith("B") ? "b" : "h");
+        for (const j of list) {
+          const p = g === "first" ? startOf(j) : [j.endU, j.endV];
+          if (!p || off(p[0], p[1])) continue;
+          ctx.drawImage(sp, m.X(p[0]) - size / 2, m.Y(p[1]) - size / 2, size, size);
+        }
+      }
       for (const id of DRAW_ORDER) {
         if (!on[id]) continue;
         const list = parts.ev[id];
         if (!list.length) continue;
         const sp = sprite(list[0].g, id === "storm" ? undefined : whoOf(list[0].bot));
-        const h = MARK / 2;
+        const h = size / 2;
         for (const e of list) {
-          if (e.u < vis.u0 - pad || e.u > vis.u1 + pad || e.v < vis.v0 - pad || e.v > vis.v1 + pad) continue;
+          if (off(e.u, e.v)) continue;
           const x = m.X(e.u),
             y = m.Y(e.v);
-          ctx.drawImage(sp, x - h, y - h, MARK, MARK);
+          ctx.drawImage(sp, x - h, y - h, size, size);
           if (labels && e.n > 1) {
             const t = `×${e.n}`;
             ctx.lineWidth = 3;
             ctx.strokeStyle = "rgba(0,0,0,0.8)";
-            ctx.strokeText(t, x + 13, y);
+            ctx.strokeText(t, x + h, y);
             ctx.fillStyle = "#fff";
-            ctx.fillText(t, x + 13, y);
+            ctx.fillText(t, x + h, y);
           }
         }
       }
     };
-    const near = (u: number, v: number) => {
-      let best: Ev | null = null,
-        bd = 10 / mv.k;
-      if (parts)
-        for (const id of DRAW_ORDER) {
-          if (!on[id]) continue;
-          for (const e of parts.ev[id]) {
-            const d = Math.hypot(e.u - u, e.v - v);
-            if (d <= bd) {
-              bd = d;
-              best = e;
-            }
-          }
+    const near = (u: number, v: number): Hit | null => {
+      let best: Hit | null = null,
+        bd = Math.max(8, markSize(mv) * 0.45) / mv.k;
+      if (!parts) return null;
+      const tryAt = (pu: number, pv: number, make: () => Hit) => {
+        const d = Math.hypot(pu - u, pv - v);
+        if (d <= bd) {
+          bd = d;
+          best = make();
         }
-      return best as Ev | null;
+      };
+      for (const id of DRAW_ORDER) {
+        if (!on[id]) continue;
+        for (const e of parts.ev[id]) tryAt(e.u, e.v, () => ({ u: e.u, v: e.v, title: WHAT[id] + (e.n > 1 ? ` ×${e.n}` : ""), m: e.m, t: e.t, j: e.j }));
+      }
+      for (const j of [...(on.spawnH ? parts.humans : []), ...(on.spawnB ? parts.bots : [])]) {
+        const p = startOf(j);
+        if (p) tryAt(p[0], p[1], () => ({ u: p[0], v: p[1], title: WHAT[j.bot ? "spawnB" : "spawnH"], m: j.m, t: j.firstT, j: j.j }));
+      }
+      for (const j of [...(on.lastH ? parts.lastH : []), ...(on.lastB ? parts.lastB : [])])
+        tryAt(j.endU, j.endV, () => ({ u: j.endU, v: j.endV, title: WHAT[j.bot ? "lastB" : "lastH"], m: j.m, t: j.lastT, j: j.j }));
+      if (best) return best;
+      // no icon under the mouse: a spawn area, the smallest one that holds the point
+      let ar: SpawnArea | null = null;
+      for (const a of areas) if ((a.bot ? on.areaB : on.areaH) && Math.hypot(a.u - u, a.v - v) <= a.r && (!ar || a.r < ar.r)) ar = a;
+      const a = ar as SpawnArea | null;
+      return a ? { u: a.u, v: a.v - a.r, title: `${WHAT[a.bot ? "areaB" : "areaH"]} ${a.id}`, note: `${a.starts} ${a.bot ? "bot" : "human"} routes began here · all 5 days, not filtered` } : null;
     };
     mv.on({
       draw,
       onHover: (u, v) => {
         const best = near(u, v);
-        mv.setHot(!!best);
-        setTip((old) => (best ? { x: mv.X(best.u), y: mv.Y(best.v), e: best } : old ? null : old));
+        mv.setHot(!!best && best.m != null);
+        setTip((old) => (best ? { x: mv.X(best.u), y: mv.Y(best.v), h: best } : old ? null : old));
       },
       onLeave: () => {
         mv.setHot(false);
@@ -153,10 +253,10 @@ export default function MapPage() {
       },
       onClick: (u, v) => {
         const best = near(u, v);
-        if (best && info) router.push(`/matches/${info.matches[best.m].id}/live-map?t=${Math.max(0, best.t - 3)}&p=${best.j}`);
+        if (best && best.m != null && info) router.push(`/matches/${info.matches[best.m].id}/live-map?t=${Math.max(0, (best.t ?? 0) - 3)}&p=${best.j}`);
       },
     });
-  }, [mv, parts, on, c, info, router]);
+  }, [mv, parts, on, c, info, router, areas]);
 
   const rowsFor = (a: Area): AreaRow[] => {
     if (!parts) return [];
@@ -178,7 +278,8 @@ export default function MapPage() {
   const s = q.trim().toLowerCase();
   const shown = EVENT_LAYERS.filter((l) => !s || l.name.toLowerCase().includes(s));
   const anyOn = EVENT_IDS.some((id) => on[id]);
-  const tipMatch = tip && info ? info.matches[tip.e.m] : null;
+  const tipMatch = tip && info && tip.h.m != null ? info.matches[tip.h.m] : null;
+  const group = (g: string) => LAYERS.filter((l) => l.group === g);
 
   return (
     <main className="split">
@@ -187,8 +288,8 @@ export default function MapPage() {
         <MapCard meta={meta} />
         <div className="panel-scroll">
           <fieldset className="fs">
-            <legend>Routes</legend>
-            {LAYERS.filter((l) => l.group === "Routes").map((l) => (
+            <legend>Spawn</legend>
+            {group("Spawn").map((l) => (
               <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
             ))}
           </fieldset>
@@ -213,27 +314,23 @@ export default function MapPage() {
             ) : null;
           })}
           {!shown.length ? <p className="empty-note">No event layer has that name.</p> : null}
-          <p className="whokey">
-            <i style={{ background: COLOR.human }} />
-            Yellow edge: logged by a human
-            <br />
-            <i style={{ background: COLOR.bot }} />
-            Purple edge: logged by a bot
-          </p>
+          {["Last seen", "Routes"].map((g) => (
+            <fieldset className="fs" key={g}>
+              <legend>{g}</legend>
+              {group(g).map((l) => (
+                <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
+              ))}
+            </fieldset>
+          ))}
         </div>
       </div>
       <div className="stage">
         <canvas ref={canvasRef} aria-label="Map" />
         {!c ? <div className="stage-msg">Loading the map data</div> : null}
-        {tip && tipMatch ? (
+        {tip ? (
           <div className="maptip" style={{ left: tip.x, top: tip.y }}>
-            <p className="t14">
-              {WHAT[layerOf(tip.e)]}
-              {tip.e.n > 1 ? ` ×${tip.e.n}` : ""}
-            </p>
-            <p className="t12">
-              Match {shortId(tipMatch.id)} at {mmss(tip.e.t)} · {dayLabel(tipMatch.day)} {clockPHT(tipMatch.start)}
-            </p>
+            <p className="t14">{tip.h.title}</p>
+            <p className="t12">{tipMatch ? `Match ${shortId(tipMatch.id)} at ${mmss(tip.h.t ?? 0)} · ${dayLabel(tipMatch.day)} ${clockPHT(tipMatch.start)}` : tip.h.note}</p>
           </div>
         ) : null}
         <MapTools mv={mv} firstCol="Event" valueCol="Count" rowsFor={rowsFor} />

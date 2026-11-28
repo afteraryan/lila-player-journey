@@ -5,7 +5,7 @@ import { CheckIcon as Check16 } from "@heroicons/react/16/solid";
 import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { ChevronDownIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { loadMap, loadMeta, type MapData, type MapId, type Meta } from "@/lib/data";
-import type { GlyphKey } from "@/lib/markers";
+import { COLOR, type GlyphKey } from "@/lib/markers";
 import { Glyph } from "./Glyph";
 import type { LayerId } from "@/lib/store";
 
@@ -48,8 +48,17 @@ export function useMapData(id: MapId | null): MapData | null {
 /* ---------- small parts ---------- */
 
 /** the icon of a map layer: the same glyph the map stamps */
-const LAYER_GLYPH: Record<LayerId, GlyphKey> = { routeH: "h", routeB: "b", killH: "kill", killB: "kill", deathH: "death", deathB: "death", storm: "storm", lootH: "loot", lootB: "loot" };
+const LAYER_GLYPH: Record<LayerId, GlyphKey> = { spawnH: "first", spawnB: "first", areaH: "first", areaB: "first", lastH: "last", lastB: "last", routeH: "h", routeB: "b", killH: "kill", killB: "kill", deathH: "death", deathB: "death", storm: "storm", lootH: "loot", lootB: "loot" };
 export function LayerIcon({ id, size }: { id: LayerId; size: number }) {
+  if (id === "areaH" || id === "areaB") {
+    // a spawn area is drawn as a see-through disc: solid edge for humans, dashed for bots
+    const c = id === "areaB" ? COLOR.bot : COLOR.human;
+    return (
+      <svg viewBox="0 0 24 24" width={size} height={size} className="mk" style={{ flexShrink: 0 }} aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" fill={c} fillOpacity={0.3} stroke={c} strokeWidth={1.6} strokeDasharray={id === "areaB" ? "3.4 2.4" : undefined} />
+      </svg>
+    );
+  }
   const who = id === "storm" || id === "routeH" || id === "routeB" ? undefined : id.endsWith("B") ? "b" : "h";
   return <Glyph k={LAYER_GLYPH[id]} who={who} size={size} className="mk" style={{ flexShrink: 0 }} />;
 }

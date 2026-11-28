@@ -66,8 +66,10 @@ export function scopeLine(info: MapInfo | undefined, s: Scope): string {
 }
 
 export const LAYERS = [
-  { id: "routeH", name: "Human routes", group: "Routes" },
-  { id: "routeB", name: "Bot routes", group: "Routes" },
+  { id: "spawnH", name: "Human spawns", group: "Spawn" },
+  { id: "spawnB", name: "Bot spawns", group: "Spawn" },
+  { id: "areaH", name: "Human spawn areas", group: "Spawn" },
+  { id: "areaB", name: "Bot spawn areas", group: "Spawn" },
   { id: "killH", name: "Kills by humans", group: "Kills" },
   { id: "killB", name: "Kills by bots", group: "Kills" },
   { id: "deathH", name: "Human deaths", group: "Deaths" },
@@ -75,9 +77,13 @@ export const LAYERS = [
   { id: "storm", name: "Storm deaths", group: "Deaths" },
   { id: "lootH", name: "Loot by humans", group: "Loot" },
   { id: "lootB", name: "Loot by bots", group: "Loot" },
+  { id: "lastH", name: "Humans last seen", group: "Last seen" },
+  { id: "lastB", name: "Bots last seen", group: "Last seen" },
+  { id: "routeH", name: "Human routes", group: "Routes" },
+  { id: "routeB", name: "Bot routes", group: "Routes" },
 ] as const;
 export type LayerId = (typeof LAYERS)[number]["id"];
-export const EVENT_LAYERS = LAYERS.filter((l) => l.group !== "Routes");
+export const EVENT_LAYERS = LAYERS.filter((l) => l.group === "Kills" || l.group === "Deaths" || l.group === "Loot");
 
 export function layerOf(e: Ev): LayerId {
   if (e.g === "storm") return "storm";
@@ -94,13 +100,13 @@ interface State {
 
 const DEFAULT: State = {
   scope: defaultScope("AmbroseValley"),
-  on: { routeH: true, routeB: false, killH: true, killB: false, deathH: true, deathB: false, storm: true, lootH: false, lootB: false },
+  on: { spawnH: true, spawnB: true, areaH: true, areaB: true, lastH: false, lastB: false, routeH: false, routeB: false, killH: true, killB: false, deathH: true, deathB: false, storm: true, lootH: false, lootB: false },
   rail: true,
 };
 let state: State = DEFAULT;
 let loaded = false;
 const subs = new Set<() => void>();
-const KEY = "lila-view-2";
+const KEY = "lila-view-3";
 
 function emit() {
   try {

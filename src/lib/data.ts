@@ -207,6 +207,53 @@ function build(raw: { p: RawPath[]; e: RawEv[] }): MapData {
   return { journeys, events, byMatch };
 }
 
+/* ---------- spawn areas ---------- */
+
+/**
+ * A place where many journeys began, found by grouping the first positions of all 5 days.
+ * It does not follow the match filters. u, v are map units; r is the radius in map units.
+ */
+export interface SpawnArea {
+  id: string;
+  bot: boolean;
+  starts: number;
+  u: number;
+  v: number;
+  r: number;
+}
+type RawSpawn = { type: "human" | "bot"; starts: number; px: number; py: number; id: string };
+let spawnP: Promise<Record<MapId, SpawnArea[]>> | null = null;
+export function loadSpawns(scales: Record<MapId, number>): Promise<Record<MapId, SpawnArea[]>> {
+  if (!spawnP) {
+    spawnP = fetch("/data/spawn_points.json")
+      .then((r) => {
+        if (!r.ok) throw new Error("spawn_points.json " + r.status);
+        return r.json();
+      })
+      .then((raw: Record<MapId, { spawns: RawSpawn[] }>) => {
+        const out = {} as Record<MapId, SpawnArea[]>;
+        for (const id of MAP_IDS) {
+          const list = raw[id]?.spawns || [];
+          const most = Math.max(1, ...list.map((s) => s.starts));
+          // 20 to 25 metres, a little larger where more journeys began; positions are on a 1024 grid
+          out[id] = list.map((s) => ({
+            id: s.id,
+            bot: s.type === "bot",
+            starts: s.starts,
+            u: (s.px * 10000) / 1024,
+            v: (s.py * 10000) / 1024,
+            r: ((20 + 5 * Math.sqrt(s.starts / most)) * 10000) / (scales[id] || 900),
+          }));
+        }
+        return out;
+      });
+    spawnP.catch(() => {
+      spawnP = null;
+    });
+  }
+  return spawnP;
+}
+
 /* ---------- formatting ---------- */
 
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

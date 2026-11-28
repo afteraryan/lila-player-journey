@@ -5,7 +5,7 @@ import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpDownIcon, ClockI
 import { MinusIcon, PlusIcon } from "@heroicons/react/16/solid";
 import { Cog6ToothIcon } from "@heroicons/react/24/outline";
 import { mmss, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
-import { COLOR, MARK, stamp, whoOf, type GlyphKey } from "@/lib/markers";
+import { COLOR, MARK, markSize, stamp, whoOf, type GlyphKey } from "@/lib/markers";
 import { posAt, routeLength, trailTo, type At } from "@/lib/playback";
 import type { MapView } from "@/lib/mapview";
 import { Glyph } from "./Glyph";
@@ -16,24 +16,9 @@ const SPEEDS = [0.5, 1, 2, 4, 8, 16];
 const speedLabel = (s: number) => `${s}×`;
 const MARK_SECONDS = 20; // how long an event marker stays on the live map
 const FEED_SECONDS = 12; // how long a kill stays in the kill feed
-// Player icon size. Zoomed out, a player is a readable PLAYER_FAR pixels. Zoomed in (and Track player
-// zooms in), it is true to the map: PLAYER_METRES across, never under PLAYER_MIN or over PLAYER_MAX
-// pixels, so it stays smaller than a building. Between the two zoom levels it shrinks smoothly.
-const PLAYER_FAR = 22;
-const PLAYER_METRES = 6;
-const PLAYER_MIN = 12;
-const PLAYER_MAX = 40;
-const FAR_ZOOM = 1.5; // up to this zoom the icon is PLAYER_FAR
-const REAL_ZOOM = 3; // from this zoom the icon is true to the map
 const NAME_ZOOM = 1.5; // with more of the map in view than this, only humans and the selected player keep their name
 const SHOT_SECONDS = 2; // match seconds a shooting line stays after a kill
 const SHOT_REAL = 0.7; // and never less than this many real seconds, so it is seen at high speed
-const playerSize = (m: MapView) => {
-  const real = Math.min(PLAYER_MAX, Math.max(PLAYER_MIN, ((PLAYER_METRES * 10000) / m.metres) * m.k));
-  const f = Math.min(1, Math.max(0, (m.zoom - FAR_ZOOM) / (REAL_ZOOM - FAR_ZOOM)));
-  return PLAYER_FAR + (real - PLAYER_FAR) * f * f * (3 - 2 * f);
-};
-
 /** One kill: where the shooter stood, and where the victim died when the victim has a file of its own. */
 interface Shot {
   t: number;
@@ -156,7 +141,7 @@ export default function LiveMap({
     if (!mv) return;
     const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
       const now = tRef.current;
-      const size = playerSize(m);
+      const size = markSize(m);
       // shooting lines that are live now, with how far each has faded (1 fresh, 0 gone)
       const life = Math.max(SHOT_SECONDS, SHOT_REAL * speed);
       const live: { s: Shot; a: number }[] = [];
@@ -299,7 +284,7 @@ export default function LiveMap({
     };
     const near = (u: number, v: number): Journey | null => {
       let best: Journey | null = null,
-        bd = Math.max(12, playerSize(mv) * 0.5) / mv.k;
+        bd = Math.max(12, markSize(mv) * 0.5) / mv.k;
       for (const j of players) {
         const s = posAt(j, tRef.current);
         if (!s) continue;
