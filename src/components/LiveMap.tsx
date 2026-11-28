@@ -5,7 +5,7 @@ import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpDownIcon, ClockI
 import { MinusIcon, PlusIcon } from "@heroicons/react/16/solid";
 import { Cog6ToothIcon } from "@heroicons/react/24/outline";
 import { mmss, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
-import { COLOR, MARK, markSize, stamp, whoOf, type GlyphKey } from "@/lib/markers";
+import { COLOR, MARK, markSize, stamp, VIEW_MID, VIEW_NEAR, whoOf, type GlyphKey } from "@/lib/markers";
 import { posAt, routeLength, trailTo, type At } from "@/lib/playback";
 import type { MapView } from "@/lib/mapview";
 import { Glyph } from "./Glyph";
@@ -17,7 +17,6 @@ const speedLabel = (s: number) => `${s}×`;
 const MARK_SECONDS = 20; // how long an event marker stays on the live map
 const FEED_SECONDS = 12; // how long a kill stays in the kill feed
 const JUMP_SECONDS = 5; // how far the back and forward buttons move the match time
-const NAME_ZOOM = 1.5; // with more of the map in view than this, only humans and the selected player keep their name
 const SHOT_SECONDS = 2; // match seconds a shooting line stays after a kill
 const SHOT_REAL = 0.7; // and never less than this many real seconds, so it is seen at high speed
 /** One kill: where the shooter stood, and where the victim died when the victim has a file of its own. */
@@ -226,7 +225,7 @@ export default function LiveMap({
         }
         // a player is the person or robot icon; after a death, the death or storm icon at that spot
         stamp(ctx, s.state === "dead" ? (j.died === 2 ? "storm" : "death") : j.bot ? "b" : "h", x, y, size);
-        if (set.names && (!gone || on) && (on || !j.bot || m.zoom >= NAME_ZOOM)) {
+        if (set.names && (!gone || on) && (on || !j.bot || m.zoom >= VIEW_MID)) {
           ctx.lineWidth = 3;
           ctx.strokeStyle = "rgba(0,0,0,0.85)";
           ctx.strokeText(j.name, x, y - lift);
@@ -332,7 +331,7 @@ export default function LiveMap({
     setSet({ ...set, follow: v });
     if (!v) return;
     following.current = true;
-    if (mv && mv.zoom < 3) mv.zoomBy(4 / mv.zoom);
+    if (mv && mv.zoom < VIEW_NEAR) mv.zoomBy(VIEW_NEAR / mv.zoom);
   };
   const step = useCallback(
     (d: number) => {
