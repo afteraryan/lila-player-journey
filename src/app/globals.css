@@ -2979,3 +2979,10 @@ button.cal-day.first {
   padding: 8px 12px;
   border-bottom: 0.8px solid var(--w10);
 }
+
+.sidecard dl.outrow {
+  border-top: 0.8px solid var(--w10);
+}
+.sidecard dl.outrow dt {
+  color: var(--txt);
+}

@@ -193,8 +193,10 @@ export default function LiveMap({
         const j = near(u, v);
         if (j) onSelect(j.j);
       },
+      // dragging the map by hand ends tracking, and the switch shows it
       onUserMove: () => {
         following.current = false;
+        setSet((v) => (v.follow ? { ...v, follow: false } : v));
       },
     });
   }, [mv, md, players, tracked, picked, selected, set, onSelect]);
@@ -311,7 +313,7 @@ export default function LiveMap({
         ? { cls: "", text: "No more data" }
         : { cls: "green", text: "Alive" };
   const death = sel ? mine.find((e) => e.g === "death" || e.g === "storm") : undefined;
-  const outcome = !sel ? "" : sel.died === 2 ? `Died in the storm at ${mmss(sel.endT)}` : sel.died ? `${death ? what(death) : "Killed"} at ${mmss(sel.endT)}` : `No death logged, last seen ${mmss(sel.lastT)}`;
+  const outcome = !sel ? "" : sel.died === 2 ? "Died in the storm" : sel.died ? (death ? what(death) : "Killed") : "Last seen, no death logged";
   const walked = sel ? trailTo(sel, t).reduce((a, sg) => a + routeLength({ ...sel, segs: [sg] }, info.scale), 0) : 0;
   const lastMine = mine.reduce((a, e, i) => (e.t <= t ? i : a), -1);
 
@@ -391,7 +393,7 @@ export default function LiveMap({
               </span>
             </header>
             <div className="trackrow">
-              <Switch on={set.follow} onChange={track} title="Track player" text="The camera follows this player" />
+              <Switch on={set.follow} onChange={track} title="Track player" />
             </div>
             <dl>
               <div>
@@ -427,10 +429,15 @@ export default function LiveMap({
                 <dd>{walked >= 1000 ? `${(walked / 1000).toFixed(2)}km` : `${Math.round(walked)}m`}</dd>
               </div>
             </dl>
-            <p className="out">
-              <Glyph k={sel.died === 2 ? "storm" : sel.died ? "death" : "last"} size={16} />
-              {outcome}
-            </p>
+            <dl className="outrow">
+              <div>
+                <dt>
+                  <Glyph k={sel.died === 2 ? "storm" : sel.died ? "death" : "last"} size={16} />
+                  {outcome}
+                </dt>
+                <dd>{mmss(sel.died ? sel.endT : sel.lastT)}</dd>
+              </div>
+            </dl>
             <p className="sub-head">
               <span>Events</span>
               <span>{mine.length}</span>

@@ -220,12 +220,12 @@ export function CloseButton({ onClick, big }: { onClick: () => void; big?: boole
   );
 }
 
-export function Switch({ on, onChange, title, text }: { on: boolean; onChange: (v: boolean) => void; title: string; text: string }) {
+export function Switch({ on, onChange, title, text }: { on: boolean; onChange: (v: boolean) => void; title: string; text?: string }) {
   return (
     <label className="toggle">
       <div>
         <p>{title}</p>
-        <p>{text}</p>
+        {text ? <p>{text}</p> : null}
       </div>
       <button type="button" role="switch" aria-checked={on} aria-label={title} className="sw" onClick={() => onChange(!on)} />
     </label>

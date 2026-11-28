@@ -549,7 +549,6 @@ export class MapView {
     const f = e.ctrlKey ? Math.exp(-dy * 0.01) : Math.pow(WHEEL_STEP, -Math.max(-12, Math.min(12, dy / 100)));
     this.vx = this.vy = 0;
     this.zoomBy(f, p.x, p.y);
-    this.onUserMove();
   };
 
   private onDown = (e: PointerEvent) => {
