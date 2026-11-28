@@ -421,23 +421,18 @@ main.split {
 }
 /* a category heading with a checkbox that turns the whole category on or off */
 .cathead {
-  height: 24px;
-  margin-bottom: 4px;
+  height: 36px;
   padding: 0 12px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   width: fit-content;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  letter-spacing: 0.03px;
-  color: var(--gray11);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--txt);
   cursor: pointer;
   user-select: none;
-}
-.cathead:hover {
-  color: var(--txt);
 }
 .cathead input {
   position: absolute;
@@ -445,15 +440,7 @@ main.split {
   pointer-events: none;
 }
 .cathead .cb {
-  width: 16px;
-  height: 16px;
-  margin: 0 2px;
-  border-radius: 5px;
   position: relative;
-}
-.cathead .cb svg {
-  width: 12px;
-  height: 12px;
 }
 .cathead input:checked + .cb,
 .cathead.some .cb {
@@ -465,7 +452,7 @@ main.split {
 }
 .cathead.some .cb::after {
   content: "";
-  width: 8px;
+  width: 10px;
   height: 2px;
   border-radius: 1px;
   background: #fff;
@@ -720,6 +707,18 @@ main.split {
 .zoomer svg {
   width: 14px;
   height: 14px;
+}
+.zoomer .zlevel {
+  width: 28px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 10px;
+  font-weight: 600;
+  color: var(--txt2);
+  font-variant-numeric: tabular-nums;
 }
 .datanote {
   position: absolute;

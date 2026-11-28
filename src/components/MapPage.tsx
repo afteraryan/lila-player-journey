@@ -16,15 +16,15 @@ const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
 const GROUPS = ["Kills", "Deaths", "Loot"] as const;
 const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "killH", "storm"];
 // Kills, deaths and loot are grouped in two stages, so a busy place is one icon with a count.
-// Zoomed out, everything within WIDE_RADIUS pixels is one group. From WIDE_ZOOM on, only events that
-// would sit on top of each other (within CLOSE_RADIUS pixels) are grouped. From SINGLE_ZOOM on,
-// every event has its own marker.
+// Below WIDE_ZOOM everything within WIDE_RADIUS pixels is one group. From WIDE_ZOOM to SINGLE_ZOOM
+// only events within CLOSE_RADIUS pixels of each other are grouped. From SINGLE_ZOOM on nothing is
+// grouped: every event has its own marker at its true size on the map.
 const WIDE_ZOOM = 3;
-const SINGLE_ZOOM = 10;
+const SINGLE_ZOOM = 4;
 const WIDE_RADIUS = 52;
-const CLOSE_RADIUS = 34;
+const CLOSE_RADIUS = 30;
 /** a grouped icon is drawn larger than a single marker, so a group is told apart at a glance */
-const groupSize = (size: number) => Math.max(26, size * 1.3);
+const groupSize = (size: number, wide: boolean) => (wide ? Math.max(26, size * 1.3) : Math.max(18, size * 1.4));
 /** groups of different event types often share a spot, so each type leans a little its own way */
 const LEAN: Record<string, [number, number]> = { kill: [-8, -5], death: [8, -5], loot: [0, 9] };
 /** one grouped icon; x and y are pixels from the map's top left corner */
@@ -143,7 +143,7 @@ export default function MapPage() {
       if (old && old.key === key && old.src === parts) return old.items;
       const wide = m.zoom < WIDE_ZOOM;
       const R = wide ? WIDE_RADIUS : CLOSE_RADIUS;
-      const big = groupSize(size);
+      const big = groupSize(size, wide);
       const items: GroupIcon[] = [];
       for (const id of ids) {
         const list = parts.ev[id];
@@ -258,7 +258,7 @@ export default function MapPage() {
       if (groups) {
         const ox = m.X(0),
           oy = m.Y(0),
-          far = groupSize(size) + 40;
+          far = groupSize(size, true) + 40;
         const seen = groups.filter((a) => {
           const x = ox + a.x,
             y = oy + a.y;
@@ -389,8 +389,8 @@ export default function MapPage() {
   const tipMatch = tip && info && tip.h.m != null ? info.matches[tip.h.m] : null;
   const group = (g: string) => LAYERS.filter((l) => l.group === g);
   /** one category: its heading with the checkbox for all of it, then its layers */
-  const category = (g: string, sub = false) => (
-    <fieldset className={`fs${sub ? " sub" : ""}`} key={g} aria-label={g}>
+  const category = (g: string) => (
+    <fieldset className="fs" key={g} aria-label={g}>
       {catHead(g, group(g))}
       {group(g).map((l) => (
         <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
@@ -426,10 +426,7 @@ export default function MapPage() {
         <MapCard meta={meta} />
         <div className="panel-scroll">
           {category("Spawn")}
-          <div className="fs-head">
-            <h2>Events</h2>
-          </div>
-          {GROUPS.map((g) => category(g, true))}
+          {GROUPS.map((g) => category(g))}
           {category("Last seen")}
           {category("Routes")}
         </div>
