@@ -1,5 +1,6 @@
 "use client";
 
+import { CheckIcon } from "@heroicons/react/16/solid";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clockPHT, dayLabel, loadSpawns, mmss, shortId, type Ev, type Journey, type MapId, type SpawnArea } from "@/lib/data";
@@ -382,6 +383,27 @@ export default function MapPage() {
   const anyOn = EVENT_IDS.some((id) => on[id]);
   const tipMatch = tip && info && tip.h.m != null ? info.matches[tip.h.m] : null;
   const group = (g: string) => LAYERS.filter((l) => l.group === g);
+  /** the heading of a category with one checkbox for all of its layers: ticked when all are on, a dash when some are */
+  const catHead = (name: string, list: readonly { id: LayerId }[]) => {
+    const ids = list.map((l) => l.id);
+    const all = ids.every((id) => on[id]),
+      some = !all && ids.some((id) => on[id]);
+    return (
+      <label className={`cathead${some ? " some" : ""}`} title={all ? `Hide all of ${name}` : `Show all of ${name}`}>
+        <input
+          type="checkbox"
+          checked={all}
+          aria-checked={some ? "mixed" : all}
+          aria-label={`All of ${name}`}
+          onChange={() => setLayers(ids, !all)}
+        />
+        <span className="cb">
+          <CheckIcon />
+        </span>
+        <span>{name}</span>
+      </label>
+    );
+  };
 
   return (
     <main className="split">
@@ -389,8 +411,8 @@ export default function MapPage() {
         <h3>Map</h3>
         <MapCard meta={meta} />
         <div className="panel-scroll">
-          <fieldset className="fs">
-            <legend>Spawn</legend>
+          <fieldset className="fs" aria-label="Spawn">
+            {catHead("Spawn", group("Spawn"))}
             {group("Spawn").map((l) => (
               <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
             ))}
@@ -407,8 +429,8 @@ export default function MapPage() {
           {GROUPS.map((g) => {
             const list = shown.filter((l) => l.group === g);
             return list.length ? (
-              <fieldset className="fs sub" key={g}>
-                <legend>{g}</legend>
+              <fieldset className="fs sub" key={g} aria-label={g}>
+                {catHead(g, group(g))}
                 {list.map((l) => (
                   <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
                 ))}
@@ -417,8 +439,8 @@ export default function MapPage() {
           })}
           {!shown.length ? <p className="empty-note">No event layer has that name.</p> : null}
           {["Last seen", "Routes"].map((g) => (
-            <fieldset className="fs" key={g}>
-              <legend>{g}</legend>
+            <fieldset className="fs" key={g} aria-label={g}>
+              {catHead(g, group(g))}
               {group(g).map((l) => (
                 <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
               ))}
