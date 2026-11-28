@@ -5,8 +5,10 @@ const DAYN=['10/02 Tue','11/02 Wed','12/02 Thu','13/02 Fri','14/02 Sat'];
 const DAYS=['10/02','11/02','12/02','13/02','14/02'];
 const DAYW=['Tue','Wed','Thu','Fri','Sat'];
 const NMAX=20;
-const S={map:'AmbroseValley',days:[1,1,1,1,1],hum:[0,NMAX],bot:[0,NMAX],dur:[0,900],excl:new Set(),L:{h:1,b:1,kill:1,death:1,storm:1,loot:0,first:0,last:0},LH:{h:0,b:0,kill:0,death:0,storm:0,loot:0,first:0,last:0},view:'routes',heat:'traffic',hd:{death:1,storm:1},hj:null,lj:null,mh:null,sort:{k:'date',dir:1},hover:null,hl:null,calAnchor:null};
+const S={map:'AmbroseValley',days:[1,1,1,1,1],hum:[0,NMAX],bot:[0,NMAX],dur:[0,900],excl:new Set(),L:{h:1,b:1,kill:1,death:1,storm:1,loot:0,first:0,last:0,sh:0,sb:0},LH:{h:0,b:0,kill:0,death:0,storm:0,loot:0,first:0,last:0},view:'routes',heat:'traffic',hd:{death:1,storm:1},hj:null,lj:null,mh:null,sort:{k:'date',dir:1},hover:null,hl:null,calAnchor:null};
 const M={}; let MAPS=[];
+/* spawn points per map, from all 5 days; they do not follow the match filters */
+let SP=null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
@@ -220,19 +222,27 @@ function paintMarks(mp,on,hf,pf,inF,d){
   ctx.setTransform(d,0,0,d,0,0);
   const W=cv.width/d,H=cv.height/d,X=u=>V.x+u*V.k,Y=v=>V.y+v*V.k;
   const r=Math.min(8,Math.max(2.6,2.6*Math.sqrt(V.k/V.fk)));
-  const K=()=>({kill:[],death:[],storm:[],loot:[],first:[],last:[]});const L=K(),B=K();
+  /* first and last seen are kept apart for humans (first, last) and bots (first_b, last_b), so each keeps its colour */
+  const KS=['kill','death','storm','loot','first','last','first_b','last_b'];
+  const K=()=>Object.fromEntries(KS.map(k=>[k,[]]));const L=K(),B=K();
   const inView=(x,y)=>x>-8&&y>-8&&x<W+8&&y<H+8;
-  MK_DOTS=V.k/V.fk<1.3;LABS=new Set();const NOMERGE=V.k/V.fk>=4;const cell=MK_DOTS?7:Math.max(8,r*2.6),seen={kill:new Map(),death:new Map(),storm:new Map(),loot:new Map(),first:new Map(),last:new Map()};
-  const add=(k,x,y,h,bg)=>{if(!inView(x,y))return;if(bg){B[k].push([x,y]);return}
-    const key=Math.round((x-V.x)/cell)*100000+Math.round((y-V.y)/cell);const o=NOMERGE?null:seen[k].get(key);if(o){o.n++;o.a[3]=o.n;o.a[2]=1+Math.min(.6,Math.log2(o.n)*.15);return}
-    h.x=x;h.y=y;h.k=k;h.n=1;h.a=[x,y,1,1];seen[k].set(key,h);L[k].push(h.a);HIT.push(h)};
+  MK_DOTS=V.k/V.fk<1.3;LABS=[];const NOMERGE=V.k/V.fk>=4;const cell=MK_DOTS?7:Math.max(8,r*2.6),seen=Object.fromEntries(KS.map(k=>[k,new Map()]));
+  /* merge a marker into the nearest group within one cell (searching the 9 grid buckets around it), so a tight
+     cluster is not split in two just because it sits on a grid line. A group sits at the average of its markers. */
+  const add=(k,x,y,h,bg,dk)=>{dk=dk||k;if(!inView(x,y))return;if(bg){B[dk].push([x,y]);return}
+    const gx=Math.floor((x-V.x)/cell),gy=Math.floor((y-V.y)/cell),sk=seen[dk];let o=null,od=cell*cell;
+    if(!NOMERGE)for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=sk.get((gx+i)*100000+gy+j);if(a)for(const g of a){const dd=(g.x-x)**2+(g.y-y)**2;if(dd<=od){od=dd;o=g}}}
+    if(o){o.n++;o.sx+=x;o.sy+=y;o.x=o.a[0]=o.sx/o.n;o.y=o.a[1]=o.sy/o.n;o.a[3]=o.n;o.a[2]=1+Math.min(.6,Math.log2(o.n)*.15);return}
+    h.x=h.sx=x;h.y=h.sy=y;h.k=k;h.n=1;h.a=[x,y,1,1];const key=gx*100000+gy;if(!sk.has(key))sk.set(key,[]);sk.get(key).push(h);L[dk].push(h.a);HIT.push(h)};
+  if(S.view==='routes')paintSpawns(X,Y,r);
   const mine=(m,j)=>!pf||(m===pf.k&&(pf.j==null||j===pf.j));
   if(mp.ev)for(const e of mp.ev){if(!on[e[0]])continue;const k=GK[e[2]],bg=!mine(e[0],e[7]);if(bg||!pf?LY()[k]:PON(k))add(k,X(e[5]),Y(e[6]),{e},bg)}
-  for(const p of mp.paths){if(!on[p.m])continue;const bg=!mine(p.m,p.j);
-    if(LY().first&&(bg||!pf))add('first',X(p.f[1]),Y(p.f[2]),{p},bg);
-    if(LY().last&&!p.died&&(bg||!pf))add('last',X(p.e[1]),Y(p.e[2]),{p},bg);}
+  for(const p of mp.paths){if(!on[p.m])continue;const bg=!mine(p.m,p.j),sfx=p.bot?'_b':'';
+    if(LY().first&&(bg||!pf))add('first',X(p.f[1]),Y(p.f[2]),{p},bg,'first'+sfx);
+    if(LY().last&&!p.died&&(bg||!pf))add('last',X(p.e[1]),Y(p.e[2]),{p},bg,'last'+sfx);}
   const draw6=(G,al,big,c)=>{const f=big||1;
-    fillMarks('loot',G.loot,r*.75*f,al,c);fillMarks('first',G.first,r*.85*f,al,c);fillMarks('last',G.last,r*.85*f,al,c);
+    fillMarks('loot',G.loot,r*.75*f,al,c);
+    for(const k of ['first','first_b','last','last_b'])fillMarks(k,G[k],r*.85*f,al,c);
     fillMarks('kill',G.kill,r*f,al,c);fillMarks('death',G.death,r*f,al,c);fillMarks('storm',G.storm,r*1.1*f,al,c)};
   if(pf){const lay=LAYER||(LAYER=document.createElement('canvas'));lay.width=cv.width;lay.height=cv.height;const lc=lay.getContext('2d');
     lc.setTransform(d,0,0,d,0,0);draw6(B,1,1,lc);
@@ -240,16 +250,29 @@ function paintMarks(mp,on,hf,pf,inF,d){
   else draw6(L,1,1);
   return()=>{ctx.setTransform(d,0,0,d,0,0);MK_DOTS=false;if(pf)draw6(L,1,1.15);
   const ends=pf?[pf]:[];const PE={first:PON('first'),last:PON('last')};
-  if(ends.length){const F={first:[],last:[],death:[],storm:[]};
-    for(const p of mp.paths){if(!ends.some(f=>inF(f,p)))continue;if(S.view!=='heat'&&!PON(p.bot?'b':'h'))continue;
-      const fx=X(p.f[1]),fy=Y(p.f[2]),lx=X(p.e[1]),ly=Y(p.e[2]);if(PE.first){F.first.push([fx,fy]);HIT.unshift({x:fx,y:fy,k:'first',p,n:1})}
-      const ek=p.died===2?'storm':p.died?'death':'last';if(ek!=='last'||PE.last){F[ek].push([lx,ly]);HIT.unshift({x:lx,y:ly,k:ek==='last'?'last':'end',p,n:1})}}
-    for(const k of ['first','last','death','storm'])fillMarks(k,F[k],r*1.3)}
+  if(ends.length){const F={first:[],last:[],first_b:[],last_b:[],death:[],storm:[]};
+    for(const p of mp.paths){if(!ends.some(f=>inF(f,p)))continue;if(S.view!=='heat'&&!PON(p.bot?'b':'h'))continue;const sfx=p.bot?'_b':'';
+      const fx=X(p.f[1]),fy=Y(p.f[2]),lx=X(p.e[1]),ly=Y(p.e[2]);if(PE.first){F['first'+sfx].push([fx,fy]);HIT.unshift({x:fx,y:fy,k:'first',p,n:1})}
+      const ek=p.died===2?'storm':p.died?'death':'last';if(ek!=='last'||PE.last){F[ek==='last'?'last'+sfx:ek].push([lx,ly]);HIT.unshift({x:lx,y:ly,k:ek==='last'?'last':'end',p,n:1})}}
+    for(const k of ['first','first_b','last','last_b','death','storm'])fillMarks(k,F[k],r*1.3)}
+  /* a spawn point under the mouse: a white ring around it */
+  if(S.mh&&S.mh.k==='spawn'){const h=S.mh;ctx.beginPath();ctx.arc(h.x,h.y,h.rad+4,0,Math.PI*2);ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.stroke()}
   /* the marker under the mouse: a ring and a slightly bigger icon, drawn last */
-  if(S.mh&&S.mh.k&&S.mh.k!=='route'){const h=S.mh;const q=h.e?[h.e[5],h.e[6]]:h.k==='first'?[h.p.f[1],h.p.f[2]]:[h.p.e[1],h.p.e[2]];const x=X(q[0]),y=Y(q[1]);
-    const k=h.k==='end'?(h.p.died===2?'storm':'death'):h.k,sz=r*(k==='loot'?.75:1)*(h.k==='end'||(pf&&h.k!=='kill'&&h.k!=='loot')?1.3:1.08),rr=sz*1.62;
+  if(S.mh&&S.mh.k&&S.mh.k!=='route'&&S.mh.k!=='spawn'){const h=S.mh;const q=h.e?[h.e[5],h.e[6]]:h.k==='first'?[h.p.f[1],h.p.f[2]]:[h.p.e[1],h.p.e[2]];const x=X(q[0]),y=Y(q[1]);
+    const k=h.k==='end'?(h.p.died===2?'storm':'death'):(h.k==='first'||h.k==='last')&&h.p.bot?h.k+'_b':h.k,sz=r*(k==='loot'?.75:1)*(h.k==='end'||(pf&&h.k!=='kill'&&h.k!=='loot')?1.3:1.08),rr=sz*1.62;
     fillMarks(k,[[x,y,1,1]],sz);ctx.beginPath();ctx.arc(x,y,rr,0,Math.PI*2);ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.stroke()}}}
 let LAYER=null;
+/* spawn points: a ring with a dot in the middle, sized by how many journeys began there */
+function paintSpawns(X,Y,r){const sp=SP&&SP[S.map];if(!sp||(!S.L.sh&&!S.L.sb))return;
+  const mx=Math.max(1,...sp.spawns.map(s=>s.starts)),named=V.k/V.fk>=2;
+  for(const s of sp.spawns){const k=s.type==='human'?'sh':'sb';if(!S.L[k])continue;
+    const x=X(s.px*10000/1024),y=Y(s.py*10000/1024),rad=r*(1.5+1.2*Math.sqrt(s.starts/mx)),col=LCOL[k];
+    ctx.beginPath();ctx.arc(x,y,rad,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fill();
+    ctx.lineWidth=Math.max(2,rad*.3)+2.4;ctx.strokeStyle='rgba(0,0,0,.9)';ctx.stroke();ctx.lineWidth=Math.max(2,rad*.3);ctx.strokeStyle=col;ctx.stroke();
+    ctx.beginPath();ctx.arc(x,y,Math.max(1.5,rad*.28),0,Math.PI*2);ctx.fillStyle=col;ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='rgba(0,0,0,.9)';ctx.stroke();
+    HIT.push({x,y,k:'spawn',s,n:1,rad});
+    if(named){ctx.font='600 11px Barlow,sans-serif';ctx.textBaseline='middle';ctx.lineJoin='round';const tx=x+rad+4,w=ctx.measureText(s.id).width;
+      ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.9)';ctx.fillStyle=col;ctx.strokeText(s.id,tx,y);ctx.fillText(s.id,tx,y);LABS.push([tx-1,y-6,w+2,12])}}}
 function fitSel(){const mp=M[S.map];if(!mp||!mp.paths||!S.hl)return;const m=mp.matches.find(x=>x.id===S.hl);if(!m)return;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(u,v)=>{if(u<x0)x0=u;if(v<y0)y0=v;if(u>x1)x1=u;if(v>y1)y1=v};
   for(const p of mp.paths){if(p.m!==m.k||(S.lj!=null&&p.j!==S.lj))continue;for(const sg of p.segs)for(let i=0;i<sg.length;i+=2)add(sg[i],sg[i+1]);add(p.e[1],p.e[2])}
@@ -270,12 +293,16 @@ function updateKey(){const mp=M[S.map];const c={h:0,b:0,kill:0,death:0,storm:0,l
   for(const i of document.querySelectorAll('#keybody [data-l]'))i.checked=PON(i.dataset.l);
   for(const k in c){const n=document.getElementById('c_'+k);if(!n)continue;const t=mp&&mp.paths?c[k].toLocaleString('en-US'):'';
     n.innerHTML=sc?`<b class="sel">${sc[k].toLocaleString('en-US')}</b><span class="tot"> / ${t}</span>`:t}
+  /* spawn points ignore the match filters and the picked match, so their count is always the plain total */
+  const sp=SP&&mp&&SP[mp.id];for(const k of ['sh','sb']){const n=document.getElementById('c_'+k);if(n)n.textContent=sp?String(sp.spawns.filter(s=>s.type===(k==='sh'?'human':'bot')).length):''}
   if(S.view==='heat'&&mp&&mp.paths){const on=onMask(mp);const hc={traffic:0,kill:0,death:0};for(const p of mp.paths)if(on[p.m]&&!p.bot)hc.traffic++;
     const hd={death:0,storm:0};for(const e of mp.ev)if(on[e[0]]&&!e[4]){if(e[2]===0)hc.kill++;else if(e[2]===1)hd.death++;else if(e[2]===2)hd.storm++}
     hc.death=(S.hd.death?hd.death:0)+(S.hd.storm?hd.storm:0);
     for(const k in hc){const n=document.getElementById('hc_'+k);if(n)n.textContent=hc[k].toLocaleString('en-US')}
     for(const k in hd){const n=document.getElementById('hd_'+k);if(n)n.textContent=hd[k].toLocaleString('en-US')}}}
-const KEYTIP={h:'Route of a human player',b:'Route of a bot',kill:'Where the killer stood',death:'Where the player died',storm:'Where the storm killed the player',loot:'Where loot was picked up',first:'First recorded position of a route',last:'Last recorded position of a route with no death. Routes that end in a death show the death or storm marker there instead.'};
+const KEYTIP={h:'Route of a human player',b:'Route of a bot',kill:'Where the killer stood',death:'Where the player died',storm:'Where the storm killed the player',loot:'Where loot was picked up',first:'First recorded position of a route',last:'Last recorded position of a route with no death. Routes that end in a death show the death or storm marker there instead.',
+  sh:'Where human journeys began. All 5 days, not filtered.',sb:'Where bot journeys began. All 5 days, not filtered.'};
+function spawnIcon(c){return`<circle cx="12" cy="6" r="4.6" fill="rgba(0,0,0,.35)" stroke="#000" stroke-width="4"/><circle cx="12" cy="6" r="4.6" fill="none" stroke="${c}" stroke-width="1.8"/><circle cx="12" cy="6" r="1.6" fill="${c}" stroke="#000" stroke-width=".6"/>`}
 const KEYROWS=[['Paths'],['h','Humans','<line x1="1" y1="6" x2="23" y2="6" stroke="#fdff3b" stroke-width="2.5" stroke-linecap="round"/>'],
   ['b','Bots','<line x1="1" y1="6" x2="23" y2="6" stroke="#a9a5f3" stroke-width="2" stroke-dasharray="4 3"/>'],
   ['Events'],['kill','Kills','<path d="M12 1.5L16.5 6L12 10.5L7.5 6Z" fill="#ff5c5c" stroke="#000" stroke-width=".8"/>'],
@@ -283,7 +310,8 @@ const KEYROWS=[['Paths'],['h','Humans','<line x1="1" y1="6" x2="23" y2="6" strok
   ['storm','Storm deaths','<path d="M12 1.5L16.5 10H7.5Z" fill="#5cc8ff" stroke="#000" stroke-width=".8"/>'],
   ['loot','Loot','<rect x="9.5" y="3.5" width="5" height="5" fill="#7ee08f" stroke="#000" stroke-width=".6"/>'],
   ['Route ends'],['first','First seen','<circle cx="12" cy="6" r="3.2" fill="#fff" stroke="#000" stroke-width=".8"/>'],
-  ['last','Last seen','<circle cx="12" cy="6" r="3.2" fill="none" stroke="#fff" stroke-width="1.5"/>']];
+  ['last','Last seen','<circle cx="12" cy="6" r="3.2" fill="none" stroke="#fff" stroke-width="1.5"/>'],
+  ['Spawn points'],['sh','Humans',spawnIcon('#fdff3b')],['sb','Bots',spawnIcon('#a9a5f3')]];
 const HEATS=[['traffic','Traffic'],['kill','Kill zones'],['death','Death zones']];
 const HTIP={traffic:'Where human players went. Each route counts once. Hatched ground: some route in some match reached it (bots included), but no human route in this selection did.',kill:'Where human players stood when they got a kill',death:'Where human players died. Pick normal deaths, storm deaths or both.'};
 const HDTIP={death:'Human killed by a player or a bot',storm:'Human killed by the storm'};
@@ -291,7 +319,7 @@ function buildKey(){const b=$('#keybody');
   if(S.view==='heat'){b.innerHTML=`<p class="kh">Heat</p>`+HEATS.map(([k,n])=>`<label data-tip="${HTIP[k]}"><input type="radio" name="heat" data-heat="${k}"${S.heat===k?' checked':''}><span></span>${n}<small id="hc_${k}"></small></label>`+
       (k==='death'&&S.heat==='death'?[['death','Normal deaths'],['storm','Storm deaths']].map(([t,tn])=>`<label class="hsub" data-tip="${HDTIP[t]}"><input type="checkbox" data-hd="${t}"${S.hd[t]?' checked':''}>${ICON[t]}${tn}<small id="hd_${t}"></small></label>`).join(''):'')).join('')+
     `<div class="hscale"><div class="bar"></div><div class="nums" id="hnums"></div><div class="unit" id="hunit"></div><div class="hnone" id="hnone"${S.heat==='traffic'?'':' hidden'}><i></i>No human visits</div></div><div class="hdata" id="hdata"></div><div class="hop"><span>Opacity</span><div class="os" id="hop"><div class="ot"><div class="of"></div></div><button class="oh" role="slider" aria-label="Heat opacity" aria-valuemin="10" aria-valuemax="100"></button></div><span id="hopv"></span></div><p class="kh">Markers</p>`+
-    KEYROWS.filter(r=>r.length>1&&r[0]!=='h'&&r[0]!=='b').map(r=>`<label data-tip="${KEYTIP[r[0]]}"><input type="checkbox" data-l="${r[0]}"${S.LH[r[0]]?' checked':''}><svg width="24" height="12" aria-hidden="true">${r[2]}</svg>${r[1]}<small id="c_${r[0]}"></small></label>`).join('');
+    KEYROWS.filter(r=>r.length>1&&!['h','b','sh','sb'].includes(r[0])).map(r=>`<label data-tip="${KEYTIP[r[0]]}"><input type="checkbox" data-l="${r[0]}"${S.LH[r[0]]?' checked':''}><svg width="24" height="12" aria-hidden="true">${r[2]}</svg>${r[1]}<small id="c_${r[0]}"></small></label>`).join('');
     bindHop();updateKey();return}
   b.innerHTML=KEYROWS.map(r=>r.length===1?`<p class="kh">${r[0]}</p>`:
     `<label data-tip="${KEYTIP[r[0]]}"><input type="checkbox" data-l="${r[0]}"${S.L[r[0]]?' checked':''}><svg width="24" height="12" aria-hidden="true">${r[2]}</svg>${r[1]}<small id="c_${r[0]}"></small></label>`).join('');
@@ -314,7 +342,7 @@ function tipText(h){const e=h.e,p=h.p;
   if(h.k==='last')return['Last seen',`${who(p.bot)}, no death recorded`,`${clock(p.e[0])} into the match`];
   if(h.k==='end')return[p.died===2?'Storm death':'Death',`${who(p.bot)} route ends`,`${clock(p.e[0])} into the match`];
   return[`${who(p.bot)} route`,matchLine(p.m)]}
-function hitTest(x,y){let best=null,bd=81;for(const h of HIT){const dd=(h.x-x)**2+(h.y-y)**2;if(dd<bd){bd=dd;best=h}}if(best)return best;
+function hitTest(x,y){let best=null,bd=81;for(const h of HIT){const dd=((h.x-x)**2+(h.y-y)**2)*(h.rad?81/Math.max(81,(h.rad+3)**2):1);if(dd<bd){bd=dd;best=h}}if(best)return best;
   const mp=M[S.map];if(!mp||!mp.paths)return null;const on=onMask(mp);let bp=null;bd=36;
   for(const p of mp.paths){if(!on[p.m]||!(p.bot?LY().b:LY().h))continue;
     for(const sg of p.segs)for(let i=0;i<sg.length;i+=2){const dx=V.x+sg[i]*V.k-x,dy=V.y+sg[i+1]*V.k-y,dd=dx*dx+dy*dy;if(dd<bd){bd=dd;bp=p}}}
@@ -323,10 +351,14 @@ const ICON=Object.fromEntries(KEYROWS.filter(r=>r.length>1).map(r=>[r[0],`<svg w
 const PSW={h:'<svg width="22" height="10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" stroke="#fdff3b" stroke-width="2.5" stroke-linecap="round"/></svg>',
   b:'<svg width="22" height="10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" stroke="#a9a5f3" stroke-width="2" stroke-dasharray="4 3"/></svg>'};
 function mkRow(h){const e=h.e,p=h.p;let k=h.k,name,w,t;
+  if(k==='spawn'){const s=h.s,hu=s.type==='human';
+    return{k,t:null,html:`<div class="mk">${ICON[hu?'sh':'sb']}<b>Spawn ${esc(s.id)}</b><span class="w">${hu?'Human':'Bot'}</span><span class="t">${s.starts} journeys started here</span></div>`+
+      (hu?`<div class="mks">Died ${s.died}, reached a likely exit ${s.reached_exit}, disappeared ${s.disappeared}, died in first 3 min ${s.died_first_3_min}</div>`:'')}}
   if(e){t=e[1];name={kill:'Kill',death:'Death',storm:'Storm death',loot:'Loot'}[k];
     w=k==='kill'?`${who(e[4])} → ${e[3]?'Human':'Bot'}`:k==='death'&&!e[4]?`${e[3]?'Human':'Bot'} → Human`:who(e[4])}
   else{w=who(p.bot);if(k==='first'){name='First seen';t=p.f[0]}else{t=p.e[0];if(k==='end'){k=p.died===2?'storm':'death';name=p.died===2?'Storm death':'Death'}else name='Last seen'}}
-  return{k,t,html:`<div class="mk">${ICON[k]}<b>${name}</b><span class="w">${esc(w)}</span>${h.n>1?`<span class="more">+${h.n-1}</span>`:''}<span class="t">${clock(t)}</span></div>`}}
+  const ik=(k==='first'||k==='last')?k+(p.bot?'_b':'_h'):k;
+  return{k,t,html:`<div class="mk">${ICON[ik]}<b>${name}</b><span class="w">${esc(w)}</span>${h.n>1?`<span class="more">+${h.n-1}</span>`:''}<span class="t">${clock(t)}</span></div>`}}
 function renderCard(mp,hf){const c=$('#card');let h='';
   if(hf&&mp.paths){const m=mp.matches[hf.k];const ps=mp.paths.filter(p=>p.m===hf.k&&(hf.j==null||p.j===hf.j));const one=hf.j!=null&&ps.length===1?ps[0]:null;
     const evs=mp.ev.filter(e=>e[0]===hf.k&&(hf.j==null||e[7]===hf.j));const cn=[0,0,0,0];for(const e of evs)cn[e[2]]++;
@@ -491,6 +523,7 @@ const VIEW={build(p){
   bindKey();buildKey();if(innerWidth>760)$('#key').classList.add('open');
   VIEW.build($('#panel'));refresh();
   loadMap(S.map).then(()=>{fit();draw()});
+  fetch('/data/spawn_points.json').then(r=>r.json()).then(j=>{SP=j;updateKey();draw()}).catch(()=>{});
 })();
 /* LILA-style icons. Solid shapes on a 24 grid, detail cut out as holes (evenodd),
    drawn bare in the event's colour with a thin black edge. Replaces the plain shapes
@@ -508,12 +541,17 @@ const LG={
   minus:'M3 10h18v4H3z',
   fit:'M10.500 0h3v4.500h2.500L12 9.500L8 4.500h2.500z M10.500 24h3v-4.500h2.500L12 14.500L8 19.500h2.500z M0 10.500v3h4.500v2.500L9.500 12L4.500 8v2.500z M24 10.500v3h-4.500v2.500L14.500 12L19.500 8v2.500z'
 };
-const LCOL={kill:'#ff5c5c',death:'#eceef5',storm:'#5cc8ff',loot:'#7ee08f',first:'#eceef5',last:'#eceef5',h:'#fdff3b',b:'#a9a5f3'};
+const LCOL={kill:'#ff5c5c',death:'#eceef5',storm:'#5cc8ff',loot:'#7ee08f',first:'#fdff3b',last:'#fdff3b',first_b:'#a9a5f3',last_b:'#a9a5f3',first_w:'#eceef5',h:'#fdff3b',b:'#a9a5f3',sh:'#fdff3b',sb:'#a9a5f3'};
+/* bot and neutral versions of the first and last seen pins: same shape, other colour */
+LG.first_b=LG.first_w=LG.first;LG.last_b=LG.last;
 /* one glyph as SVG markup, centred on (cx,cy) at the given size */
 const lgPath=(k,cx,cy,s)=>`<path d="${LG[k]}" transform="translate(${cx-s/2} ${cy-s/2}) scale(${s/24})" fill="${LCOL[k]}" fill-rule="evenodd" stroke="#000" stroke-width="1.6" paint-order="stroke"/>`;
 
 /* legend rows and the match card reuse KEYROWS, ICON and PSW from the page */
 for(const r of KEYROWS)if(r.length>1&&LG[r[0]]){r[2]=lgPath(r[0],12,6,18);ICON[r[0]]=`<svg width="24" height="12" aria-hidden="true">${r[2]}</svg>`}
+/* first and last seen rows show both colours: yellow pin for humans, purple pin for bots */
+for(const r of KEYROWS)if(r[0]==='first'||r[0]==='last'){const k=r[0];r[2]=lgPath(k,6.5,6,16)+lgPath(k+'_b',17.5,6,16);ICON[k]=`<svg width="24" height="12" aria-hidden="true">${r[2]}</svg>`;
+  for(const v of ['_h','_b'])ICON[k+v]=`<svg width="24" height="12" aria-hidden="true">${lgPath(v==='_b'?k+'_b':k,12,6,18)}</svg>`}
 for(const k of ['h','b'])PSW[k]=`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">${lgPath(k,12,12,24)}</svg>`;
 
 /* map markers: each glyph is painted once to a small canvas, then stamped */
@@ -521,16 +559,21 @@ const SPR={};
 function sprite(k){if(SPR[k])return SPR[k];const S=72,c=document.createElement('canvas');c.width=c.height=S;const x=c.getContext('2d');
   x.setTransform(S/28,0,0,S/28,S/14,S/14);const P=new Path2D(LG[k]);x.lineJoin='round';x.strokeStyle='rgba(0,0,0,.9)';x.lineWidth=2.4;x.stroke(P);x.fillStyle=LCOL[k];x.fill(P,'evenodd');
   return SPR[k]=c}
-let MK_DOTS=false,LABS=new Set();
+/* LABS holds the box of every count label drawn this frame, so labels never sit on top of each other */
+let MK_DOTS=false,LABS=[];
 function fillMarks(k,list,r,al,c){if(!list.length)return;c=c||ctx;c.globalAlpha=al||1;
   const lab=[];
   if(MK_DOTS){const rad=Math.max(1.6,r*.85);c.fillStyle=LCOL[k];c.strokeStyle='rgba(0,0,0,.85)';c.lineWidth=1;
-    const P=new Path2D();for(const [x,y,g,n] of list){const q=rad*(g||1);P.moveTo(x+q,y);P.arc(x,y,q,0,Math.PI*2);if(n>=8)lab.push([x+q,y+q,n])}
+    const P=new Path2D();for(const [x,y,g,n] of list){const q=rad*(g||1);P.moveTo(x+q,y);P.arc(x,y,q,0,Math.PI*2);if(n>=8)lab.push([x,y,n,q])}
     c.stroke(P);c.fill(P)}
   else{const sp=sprite(k),base=r*2.6*28/24;
-    for(const [x,y,g,n] of list){const s=base*(g||1);c.drawImage(sp,x-s/2,y-s/2,s,s);if(n>=3)lab.push([x+s*.38,y+s*.38,n])}}
+    for(const [x,y,g,n] of list){const s=base*(g||1);c.drawImage(sp,x-s/2,y-s/2,s,s);if(n>=3)lab.push([x,y,n,s*.38])}}
   if(lab.length){c.font='600 10px Barlow,sans-serif';c.textBaseline='middle';c.lineJoin='round';c.lineWidth=3;c.strokeStyle='rgba(0,0,0,.9)';c.fillStyle='#fff';
-    for(const [x,y,n] of lab){const key=Math.round((x-V.x)/18)*1e5+Math.round((y-V.y)/12);if(LABS.has(key))continue;LABS.add(key);const t=n>99?'99+':String(n);c.strokeText(t,x,y);c.fillText(t,x,y)}}
+    /* biggest groups first; each label tries the four corners of its marker and takes the first free one */
+    lab.sort((a,b)=>b[2]-a[2]);const hit=(q,o)=>q[0]<o[0]+o[2]&&o[0]<q[0]+q[2]&&q[1]<o[1]+o[3]&&o[1]<q[1]+q[3];
+    for(const [x,y,n,o] of lab){const t=n>99?'99+':String(n),w=c.measureText(t).width;
+      for(const [tx,ty] of [[x+o,y+o],[x+o,y-o],[x-o-w,y+o],[x-o-w,y-o],[x+o+2,y]]){const q=[tx-1,ty-6,w+2,12];if(LABS.some(b=>hit(q,b)))continue;
+        LABS.push(q);c.strokeText(t,tx,ty);c.fillText(t,tx,ty);break}}}
   c.globalAlpha=1}
 
 /* the small timeline in the match card */
@@ -539,7 +582,7 @@ function timeline(evs,T,endK,mark){const W=356,x=t=>6+Math.min(1,Math.max(0,t/T)
   if(mark!=null)g+=`<line x1="${x(mark)}" y1="0" x2="${x(mark)}" y2="20" stroke="#eef0f4" stroke-width="1"/>`;
   for(const e of evs)if(e[2]===3)g+=lgPath('loot',x(e[1]),y+7,7);
   for(const e of evs)if(e[2]!==3)g+=lgPath(GK[e[2]],x(e[1]),y,11);
-  g+=lgPath('first',6,y,11);
+  g+=lgPath('first_w',6,y,11);
   if(endK)g+=lgPath(endK,x(T),y,11);
   return`<svg class="tl" viewBox="0 0 ${W} 20" preserveAspectRatio="none" aria-hidden="true">${g}</svg><div class="tlx"><span>00:00</span><span>${clock(T)}</span></div>`}
 
@@ -551,7 +594,7 @@ function routeSvg(evs,p,T,W,H,y,sz,mark){const x=t=>5+Math.min(1,Math.max(0,t/T)
   if(mark!=null)g+=`<line x1="${x(mark)}" y1="0" x2="${x(mark)}" y2="${H}" stroke="#eef0f4" stroke-width="1"/>`;
   for(const e of evs)if(e[2]===3)g+=lgPath('loot',x(e[1]),y+sz*.55,sz*.6);
   for(const e of evs)if(e[2]!==3&&e!==p.dv)g+=lgPath(GK[e[2]],x(e[1]),y,sz);
-  g+=lgPath('first',x(p.f[0]),y,sz)+lgPath(ek,x(p.e[0]),y,sz);
+  const sfx=p.bot?'_b':'';g+=lgPath('first'+sfx,x(p.f[0]),y,sz)+lgPath(ek==='last'?'last'+sfx:ek,x(p.e[0]),y,sz);
   return`<svg class="${H>17?'tl':'ptl'}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${g}</svg>`}
 function rtl(evs,p,T,mark){return routeSvg(evs,p,T,356,20,9,11,mark)+`<div class="tlx"><span>00:00</span><span>${clock(T)}</span></div>`}
 function ptl(evs,T,p){return routeSvg(evs,p,T,240,16,8,10,null)}

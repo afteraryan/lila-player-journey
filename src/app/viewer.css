@@ -67,6 +67,7 @@ button{cursor:pointer}
 .card .mk .w{color:#b9c0cc}
 .card .mk .t{margin-left:auto;font-weight:600}
 .card .mk .more{color:#7d8594}
+.card .mks{color:#b9c0cc;font-size:11px;margin-top:-3px}
 .zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:4px}
 .zoom button{width:34px;height:34px;border:0;border-radius:6px;background:rgba(6,8,12,.78);color:#eef0f4;font-size:18px;line-height:1}
 .zoom button.fit{font-size:11px}
