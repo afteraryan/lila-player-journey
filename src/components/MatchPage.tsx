@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
-import { ExclamationTriangleIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
+import { ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { CheckIcon, ClipboardDocumentIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { clockPHT, dayLabel, mmss, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
 import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
@@ -88,6 +88,19 @@ export default function MatchPage() {
     );
 
   const flow = tab === "statistics" || tab === "leaderboard";
+  // the matches of this map are in start order, so the neighbours are the match before and the match after
+  const prev = info.matches[match.k - 1],
+    next = info.matches[match.k + 1];
+  const neighbour = (m: Match | undefined, Icon: typeof ChevronLeftIcon, word: string) =>
+    m ? (
+      <Link href={`/matches/${m.id}/${tab}`} aria-label={`${word} match on ${info.name}`} title={`${word} match on ${info.name}: ${dayLabel(m.day)}, ${clockPHT(m.start)}`}>
+        <Icon />
+      </Link>
+    ) : (
+      <span className="off" title={`No ${word.toLowerCase()} match on ${info.name}`}>
+        <Icon />
+      </span>
+    );
   return (
     <main className="page">
       <div className={`matchcol${flow ? " flow" : ""}`}>
@@ -105,6 +118,13 @@ export default function MatchPage() {
             </div>
           </div>
           <div className="acts">
+            <nav className="matchnav" aria-label="Switch match">
+              {neighbour(prev, ChevronLeftIcon, "Previous")}
+              <span className="pos">
+                Match <b>{match.k + 1}</b> of {info.matches.length}
+              </span>
+              {neighbour(next, ChevronRightIcon, "Next")}
+            </nav>
             <button className="btn" onClick={() => copy("id")}>
               {copied === "id" ? <CheckIcon /> : <ClipboardDocumentIcon />}
               {copied === "id" ? "Copied" : "Copy ID"}
