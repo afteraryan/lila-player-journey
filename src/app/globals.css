@@ -1649,6 +1649,49 @@ td.bold {
   display: flex;
   gap: 8px;
 }
+/* previous and next match, with this match's place in the map's list between them */
+.matchnav {
+  display: flex;
+  align-items: center;
+  height: 36px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--w7);
+}
+.matchnav a,
+.matchnav > span.off {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--txt2);
+}
+.matchnav a:hover {
+  background: var(--w7);
+  color: var(--txt);
+}
+.matchnav > span.off {
+  opacity: 0.35;
+}
+.matchnav svg {
+  width: 16px;
+  height: 16px;
+}
+.matchnav .pos {
+  padding: 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--txt2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.matchnav .pos b {
+  color: var(--txt);
+  font-weight: 600;
+}
 .matchcol {
   display: flex;
   flex-direction: column;
@@ -1913,6 +1956,13 @@ td.bold {
 .sqbtn svg {
   width: 20px;
   height: 20px;
+}
+.sqbtn.jump {
+  width: 40px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 .livewrap:fullscreen {
   background: var(--g2);

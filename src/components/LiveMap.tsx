@@ -16,6 +16,7 @@ const SPEEDS = [0.5, 1, 2, 4, 8, 16];
 const speedLabel = (s: number) => `${s}×`;
 const MARK_SECONDS = 20; // how long an event marker stays on the live map
 const FEED_SECONDS = 12; // how long a kill stays in the kill feed
+const JUMP_SECONDS = 5; // how far the back and forward buttons move the match time
 const NAME_ZOOM = 1.5; // with more of the map in view than this, only humans and the selected player keep their name
 const SHOT_SECONDS = 2; // match seconds a shooting line stays after a kill
 const SHOT_REAL = 0.7; // and never less than this many real seconds, so it is seen at high speed
@@ -645,8 +646,19 @@ export default function LiveMap({
           </div>
         </div>
         <div className="playrow">
+          <button className="sqbtn" onClick={() => seek(0)} aria-label="Go to the start of the match" title="Go to the start of the match">
+            <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+              <path d="M4 4h2.2v12H4z M16 4.6v10.8a.6.6 0 0 1-.93.5L7.4 10.5a.6.6 0 0 1 0-1l7.67-5.4a.6.6 0 0 1 .93.5z" />
+            </svg>
+          </button>
+          <button className="sqbtn jump" onClick={() => seek(tRef.current - JUMP_SECONDS)} aria-label={`Back ${JUMP_SECONDS} seconds`} title={`Back ${JUMP_SECONDS} seconds`}>
+            {`−${JUMP_SECONDS}s`}
+          </button>
           <button className="playbtn" onClick={toggle} aria-label={playing ? "Pause" : "Play"} title="Play or pause (Space)">
             {playing ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <button className="sqbtn jump" onClick={() => seek(tRef.current + JUMP_SECONDS)} aria-label={`Forward ${JUMP_SECONDS} seconds`} title={`Forward ${JUMP_SECONDS} seconds`}>
+            {`+${JUMP_SECONDS}s`}
           </button>
           <span className="time">
             {mmss(t)} / {mmss(total)}
