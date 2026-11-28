@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpDownIcon, ClockIcon, PauseIcon, PlayIcon, XMarkIcon, ArrowsPointingOutIcon as Expand20 } from "@heroicons/react/20/solid";
 import { MinusIcon, PlusIcon } from "@heroicons/react/16/solid";
 import { Cog6ToothIcon } from "@heroicons/react/24/outline";
-import { mmss, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
-import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
-import { posAt, trailTo, type At } from "@/lib/playback";
+import { mmss, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
+import { COLOR, MARK, stamp, whoOf, type GlyphKey } from "@/lib/markers";
+import { posAt, routeLength, trailTo, type At } from "@/lib/playback";
 import type { MapView } from "@/lib/mapview";
 import { Glyph } from "./Glyph";
 import { useMapView, ZoomButtons } from "./Stage";
@@ -15,6 +15,7 @@ import { CloseButton, Field, Overlay, Switch } from "./ui";
 const SPEEDS = [0.5, 1, 2, 4, 8, 16];
 const speedLabel = (s: number) => `${s}×`;
 const MARK_SECONDS = 20; // how long an event marker stays on the live map
+const FEED_SECONDS = 12; // how long a kill stays in the kill feed
 
 interface Settings {
   follow: boolean;
@@ -137,7 +138,7 @@ export default function LiveMap({
           const age = now - e.t;
           if (age > MARK_SECONDS || (picked.length ? !picked.includes(e.j) : e.bot && !set.bots)) continue;
           ctx.globalAlpha = Math.min(1, (MARK_SECONDS - age) / 6);
-          stamp(ctx, e.g, m.X(e.u), m.Y(e.v));
+          stamp(ctx, e.g, m.X(e.u), m.Y(e.v), MARK, e.g === "storm" ? undefined : whoOf(e.bot));
         }
         ctx.globalAlpha = 1;
       }
@@ -160,7 +161,7 @@ export default function LiveMap({
           ctx.stroke();
         }
         // a player is the person or robot icon; after a death, the death or storm icon at that spot
-        stamp(ctx, s.state === "dead" ? (j.died === 2 ? "storm" : "death") : j.bot ? "b" : "h", x, y, 22);
+        stamp(ctx, s.state === "dead" ? (j.died === 2 ? "storm" : "death") : j.bot ? "b" : "h", x, y, 26);
         if (set.names && (!gone || on)) {
           ctx.lineWidth = 3;
           ctx.strokeStyle = "rgba(0,0,0,0.85)";
@@ -278,15 +279,24 @@ export default function LiveMap({
   const ticks = Array.from({ length: Math.floor(total / tick) + 1 }, (_, i) => i * tick);
   const pct = (v: number) => `${(Math.min(total, Math.max(0, v)) / total) * 100}%`;
 
-  // the picked player's numbers so far
-  let kills = 0,
+  const nameOf = useMemo(() => new Map(md.journeys.map((j) => [j.j, j])), [md]);
+  /** "Bot 3" when the other player could be paired from the data, else "a bot" or "a human" */
+  const otherName = (e: Ev) => (e.other != null ? nameOf.get(e.other)?.name || "a player" : e.otherHuman ? "a human" : "a bot");
+  const otherIsBot = (e: Ev) => (e.other != null ? !!nameOf.get(e.other)?.bot : !e.otherHuman);
+  const what = (e: Ev) => (e.g === "kill" ? `Killed ${otherName(e)}` : e.g === "death" ? `Killed by ${otherName(e)}` : e.g === "storm" ? "Died in the storm" : `Picked up loot${e.n > 1 ? ` ×${e.n}` : ""}`);
+
+  // the selected player's events and numbers so far
+  const mine = sel ? md.events.filter((e) => e.j === sel.j) : [];
+  let killsBot = 0,
+    killsHuman = 0,
     loot = 0;
-  if (sel)
-    for (const e of md.events) {
-      if (e.j !== sel.j || e.t > t) continue;
-      if (e.g === "kill") kills += e.n;
-      else if (e.g === "loot") loot += e.n;
-    }
+  for (const e of mine) {
+    if (e.t > t) continue;
+    if (e.g === "kill") {
+      if (otherIsBot(e)) killsBot += e.n;
+      else killsHuman += e.n;
+    } else if (e.g === "loot") loot += e.n;
+  }
   const st = sel ? states.get(sel.j) : null;
   const badge = !st
     ? { cls: "", text: "Not in yet" }
@@ -295,17 +305,13 @@ export default function LiveMap({
       : st.state === "left"
         ? { cls: "", text: "No more data" }
         : { cls: "green", text: "Alive" };
-  const line = !sel
-    ? ""
-    : !st
-      ? `First position sample at ${mmss(sel.firstT)}`
-      : st.state === "dead"
-        ? `${sel.died === 2 ? "Died in the storm" : "Killed"} at ${mmss(sel.endT)}`
-        : st.state === "left"
-          ? `Last position sample at ${mmss(sel.lastT)}, no death logged`
-          : st.state === "gap"
-            ? "No position sample right now"
-            : "";
+  const death = sel ? mine.find((e) => e.g === "death" || e.g === "storm") : undefined;
+  const outcome = !sel ? "" : sel.died === 2 ? `Died in the storm at ${mmss(sel.endT)}` : sel.died ? `${death ? what(death) : "Killed"} at ${mmss(sel.endT)}` : `No death logged, last seen ${mmss(sel.lastT)}`;
+  const walked = sel ? trailTo(sel, t).reduce((a, sg) => a + routeLength({ ...sel, segs: [sg] }, info.scale), 0) : 0;
+  const lastMine = mine.reduce((a, e, i) => (e.t <= t ? i : a), -1);
+
+  // kill feed: kills of the last seconds, newest on top
+  const feed = md.events.filter((e) => e.g === "kill" && e.t <= t && t - e.t < FEED_SECONDS && (picked.length ? picked.includes(e.j) : set.bots || !e.bot)).slice(-5).reverse();
 
   return (
     <div className="livewrap" ref={wrap}>
@@ -324,40 +330,105 @@ export default function LiveMap({
             </span>
           </div>
         </div>
+        {feed.length ? (
+          <ul className="feed" aria-label="Kill feed">
+            {feed.map((e, i) => {
+              const k = nameOf.get(e.j);
+              return (
+                <li key={`${e.t}-${e.j}-${i}`} className={e.bot ? "b" : "h"}>
+                  <Glyph k={e.bot ? "b" : "h"} size={16} />
+                  <b>{k?.name}</b>
+                  <Glyph k="kill" size={16} />
+                  <Glyph k={otherIsBot(e) ? "b" : "h"} size={16} />
+                  <b>{e.other != null ? nameOf.get(e.other)?.name : otherIsBot(e) ? "Bot" : "Human"}</b>
+                  {e.n > 1 ? <span>×{e.n}</span> : null}
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
         {sel ? (
-          <div className="pcard">
-            <div className="pcard-tabs">
-              <div className="pcard-name">
-                <p>{sel.name}</p>
-                <span className="t12">{sel.bot ? "Bot" : "Human"}</span>
+          <>
+            <section className="sidecard left" aria-label={`What ${sel.name} did`}>
+              <header>
+                <Glyph k={sel.bot ? "b" : "h"} size={18} />
+                <p className="t14">{sel.name}: events</p>
+                <span className="t12">{mine.length}</span>
+              </header>
+              <ol>
+                {mine.map((e, i) => (
+                  <li key={i}>
+                    <button className={`${e.t > t ? "later" : ""}${i === lastMine ? " now" : ""}`} onClick={() => seek(Math.max(0, e.t - 2))} title="Jump to this moment">
+                      <time>{mmss(e.t)}</time>
+                      <Glyph k={e.g} size={16} />
+                      <span>{what(e)}</span>
+                    </button>
+                  </li>
+                ))}
+                {!mine.length ? <li className="empty-note">No kill, death or loot row for this player.</li> : null}
+              </ol>
+            </section>
+            <section className="sidecard right" aria-label={`Numbers for ${sel.name}`}>
+              <header>
+                <Glyph k={sel.bot ? "b" : "h"} size={18} />
+                <p className="t14">{sel.name}</p>
                 <span className={`badge ${badge.cls}`}>{badge.text}</span>
-              </div>
-              <div className="pcard-nav">
-                <button onClick={() => step(-1)} disabled={players.length < 2} aria-label="Previous player" title="Previous player (,)">
-                  <ChevronLeftIcon />
-                </button>
-                <button onClick={() => step(1)} disabled={players.length < 2} aria-label="Next player" title="Next player (.)">
-                  <ChevronRightIcon />
-                </button>
-                <i />
-                <button onClick={() => onSelect(null)} aria-label="Close">
-                  <XMarkIcon />
-                </button>
-              </div>
-            </div>
-            <div className="pcard-body">
-              <span title="Kills so far">
-                <Glyph k="kill" />
-                {kills}
-              </span>
-              <span title="Loot pickups so far">
-                <Glyph k="loot" />
-                {loot}
-              </span>
-              <span className="gap" />
-              <small>{line}</small>
-            </div>
-          </div>
+                <span className="nav">
+                  <button onClick={() => step(-1)} disabled={players.length < 2} aria-label="Previous player" title="Previous player (,)">
+                    <ChevronLeftIcon />
+                  </button>
+                  <button onClick={() => step(1)} disabled={players.length < 2} aria-label="Next player" title="Next player (.)">
+                    <ChevronRightIcon />
+                  </button>
+                  <button onClick={() => onSelect(null)} aria-label="Close">
+                    <XMarkIcon />
+                  </button>
+                </span>
+              </header>
+              <dl>
+                <div>
+                  <dt>
+                    <Glyph k="kill" size={16} />
+                    Kills so far
+                  </dt>
+                  <dd>{killsBot + killsHuman}</dd>
+                </div>
+                <div className="sub">
+                  <dt>
+                    <Glyph k="b" size={14} />
+                    Bots killed
+                  </dt>
+                  <dd>{killsBot}</dd>
+                </div>
+                <div className="sub">
+                  <dt>
+                    <Glyph k="h" size={14} />
+                    Humans killed
+                  </dt>
+                  <dd>{killsHuman}</dd>
+                </div>
+                <div>
+                  <dt>
+                    <Glyph k="loot" size={16} />
+                    Loot pickups so far
+                  </dt>
+                  <dd>{loot}</dd>
+                </div>
+                <div>
+                  <dt>Distance so far</dt>
+                  <dd>{walked >= 1000 ? `${(walked / 1000).toFixed(2)}km` : `${Math.round(walked)}m`}</dd>
+                </div>
+                <div>
+                  <dt>First seen</dt>
+                  <dd>{mmss(sel.firstT)}</dd>
+                </div>
+              </dl>
+              <p className="out">
+                <Glyph k={sel.died === 2 ? "storm" : sel.died ? "death" : "last"} size={16} />
+                {outcome}
+              </p>
+            </section>
+          </>
         ) : null}
         <ZoomButtons mv={mv} />
       </div>
@@ -586,15 +657,23 @@ function PlayerPicker({ md, picked, onToggle, onSet }: { md: MatchData; picked: 
       window.removeEventListener("keydown", esc, true);
     };
   }, [open]);
-  const kills = useMemo(() => {
-    const m = new Map<number, number>();
-    for (const e of md.events) if (e.g === "kill") m.set(e.j, (m.get(e.j) || 0) + e.n);
+  const score = useMemo(() => {
+    const m = new Map<number, { kills: number; loot: number }>();
+    for (const j of md.journeys) m.set(j.j, { kills: 0, loot: 0 });
+    for (const e of md.events) {
+      const r = m.get(e.j);
+      if (!r) continue;
+      if (e.g === "kill") r.kills += e.n;
+      else if (e.g === "loot") r.loot += e.n;
+    }
     return m;
   }, [md]);
   const s = q.trim().toLowerCase();
+  // the highest score first: kills, then loot
+  const byScore = (a: Journey, b: Journey) => score.get(b.j)!.kills - score.get(a.j)!.kills || score.get(b.j)!.loot - score.get(a.j)!.loot || a.j - b.j;
   const groups = [
-    { name: "Humans", list: md.journeys.filter((j) => !j.bot) },
-    { name: "Bots", list: md.journeys.filter((j) => j.bot) },
+    { name: "Humans", list: md.journeys.filter((j) => !j.bot).sort(byScore) },
+    { name: "Bots", list: md.journeys.filter((j) => j.bot).sort(byScore) },
   ];
   return (
     <div className="select" ref={box}>
@@ -630,8 +709,13 @@ function PlayerPicker({ md, picked, onToggle, onSet }: { md: MatchData; picked: 
                       </span>
                       <Glyph k={j.bot ? "b" : "h"} size={20} />
                       <span className="name">{j.name}</span>
-                      <span className="num" title="Kills in this match">
-                        {kills.get(j.j) || 0}
+                      <span className="pscore" title="Kills in this match">
+                        <Glyph k="kill" size={14} />
+                        {score.get(j.j)!.kills}
+                      </span>
+                      <span className="pscore" title="Loot pickups in this match">
+                        <Glyph k="loot" size={14} />
+                        {score.get(j.j)!.loot}
                       </span>
                     </label>
                   ))}
@@ -641,7 +725,7 @@ function PlayerPicker({ md, picked, onToggle, onSet }: { md: MatchData; picked: 
             {groups.every((g) => !g.list.some((j) => !s || j.name.toLowerCase().includes(s))) ? <p className="empty-note">No player has that name.</p> : null}
           </div>
           <div className="ppick-foot">
-            <span className="t12">Number on the right: kills</span>
+            <span className="t12">Most kills first, then most loot</span>
             <button className="minibtn fill" disabled={!picked.length} onClick={() => onSet([])}>
               Show all players
             </button>

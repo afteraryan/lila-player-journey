@@ -52,6 +52,12 @@ export interface Ev {
   j: number;
   /** identical rows in the same second, merged into one */
   n: number;
+  /**
+   * For a kill: the journey of the player who was killed. For a death: the journey of the killer.
+   * The data has no such id. It is found by pairing a kill row with a death row of another player in
+   * the same match within 2 seconds, and stays null when no row pairs up (most victims have no file).
+   */
+  other: number | null;
 }
 
 export interface Journey {
@@ -150,6 +156,7 @@ function build(raw: { p: RawPath[]; e: RawEv[] }): MapData {
     v,
     j,
     n: n || 1,
+    other: null,
   }));
   const byMatch = new Map<number, MatchData>();
   const slot = (m: number) => {
@@ -158,7 +165,24 @@ function build(raw: { p: RawPath[]; e: RawEv[] }): MapData {
     return s;
   };
   for (const e of events) slot(e.m).events.push(e);
-  for (const s of byMatch.values()) s.events.sort((a, b) => a.t - b.t);
+  for (const s of byMatch.values()) {
+    s.events.sort((a, b) => a.t - b.t);
+    // pair kills with deaths: other player, same 2 seconds, and the victim is the kind the kill row says
+    const deaths = s.events.filter((e) => e.g === "death");
+    for (const k of s.events) {
+      if (k.g !== "kill") continue;
+      let best: Ev | null = null;
+      for (const d of deaths) {
+        if (d.other != null || d.j === k.j || d.bot === k.otherHuman) continue;
+        const dt = Math.abs(d.t - k.t);
+        if (dt <= 2 && (!best || dt < Math.abs(best.t - k.t))) best = d;
+      }
+      if (best) {
+        k.other = best.j;
+        best.other = k.j;
+      }
+    }
+  }
   const journeys: Journey[] = raw.p.map(([m, bot, segs, died, ft, , , lt, lu, lv, j, times]) => {
     const own = (byMatch.get(m)?.events || []).filter((e) => e.j === j);
     const dv = died ? own.find((e) => e.g === (died === 2 ? "storm" : "death")) : undefined;

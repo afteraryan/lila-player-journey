@@ -1,14 +1,22 @@
 import type { CSSProperties } from "react";
-import { LCOL, LG, type GlyphKey } from "@/lib/markers";
+import { LCOL, LG, type GlyphKey, type Who } from "@/lib/markers";
 
 /**
  * One icon of the project's own set. In colour it is drawn the way the map draws it
  * (event colour, thin black edge); with `mono` it takes the colour of the text around it.
+ * `who` adds the outer edge that says who logged the event: yellow for a human, purple for a bot.
  */
-export function Glyph({ k, size, mono, style, className }: { k: GlyphKey; size?: number; mono?: boolean; style?: CSSProperties; className?: string }) {
+export function Glyph({ k, size, mono, who, style, className }: { k: GlyphKey; size?: number; mono?: boolean; who?: Who; style?: CSSProperties; className?: string }) {
   return (
-    <svg viewBox={mono ? "0 0 24 24" : "-2 -2 28 28"} width={size} height={size} style={style} className={className} aria-hidden="true">
-      {mono ? <path d={LG[k]} fill="currentColor" fillRule="evenodd" /> : <path d={LG[k]} fill={LCOL[k] || "#fff"} fillRule="evenodd" stroke="#000" strokeWidth={1.6} paintOrder="stroke" strokeLinejoin="round" />}
+    <svg viewBox={mono ? "0 0 24 24" : who ? "-4 -4 32 32" : "-2 -2 28 28"} width={size} height={size} style={style} className={className} aria-hidden="true">
+      {mono ? (
+        <path d={LG[k]} fill="currentColor" fillRule="evenodd" />
+      ) : (
+        <>
+          {who ? <path d={LG[k]} fill="none" stroke={LCOL[who]} strokeWidth={4.4} strokeLinejoin="round" /> : null}
+          <path d={LG[k]} fill={LCOL[k] || "#fff"} fillRule="evenodd" stroke="#000" strokeWidth={who ? 2.4 : 1.6} paintOrder="stroke" strokeLinejoin="round" />
+        </>
+      )}
     </svg>
   );
 }

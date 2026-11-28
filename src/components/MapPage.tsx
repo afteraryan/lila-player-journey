@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { clockPHT, dayLabel, mmss, shortId, type Ev, type Journey } from "@/lib/data";
-import { COLOR, MARK, sprite, stamp } from "@/lib/markers";
+import { COLOR, MARK, sprite, stamp, whoOf } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
 import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
 import { MapCard } from "./MapPicker";
@@ -93,7 +93,7 @@ export default function MapPage() {
         for (const j of [...(on.routeB ? parts.bots : []), ...(on.routeH ? parts.humans : [])]) {
           const s = j.segs[0];
           if (!s) continue;
-          stamp(ctx, "first", m.X(s[0]), m.Y(s[1]) - 9);
+          stamp(ctx, "first", m.X(s[0]), m.Y(s[1]) - 10);
         }
       }
       const vis = m.visible();
@@ -106,7 +106,7 @@ export default function MapPage() {
         if (!on[id]) continue;
         const list = parts.ev[id];
         if (!list.length) continue;
-        const sp = sprite(list[0].g);
+        const sp = sprite(list[0].g, id === "storm" ? undefined : whoOf(list[0].bot));
         const h = MARK / 2;
         for (const e of list) {
           if (e.u < vis.u0 - pad || e.u > vis.u1 + pad || e.v < vis.v0 - pad || e.v > vis.v1 + pad) continue;
@@ -117,9 +117,9 @@ export default function MapPage() {
             const t = `×${e.n}`;
             ctx.lineWidth = 3;
             ctx.strokeStyle = "rgba(0,0,0,0.8)";
-            ctx.strokeText(t, x + 12, y);
+            ctx.strokeText(t, x + 13, y);
             ctx.fillStyle = "#fff";
-            ctx.fillText(t, x + 12, y);
+            ctx.fillText(t, x + 13, y);
           }
         }
       }
@@ -213,6 +213,13 @@ export default function MapPage() {
             ) : null;
           })}
           {!shown.length ? <p className="empty-note">No event layer has that name.</p> : null}
+          <p className="whokey">
+            <i style={{ background: COLOR.human }} />
+            Yellow edge: logged by a human
+            <br />
+            <i style={{ background: COLOR.bot }} />
+            Purple edge: logged by a bot
+          </p>
         </div>
       </div>
       <div className="stage">

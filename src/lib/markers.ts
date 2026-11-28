@@ -42,29 +42,39 @@ export const COLOR = {
   bot: LCOL.b,
 } as const;
 
-/** map markers: each glyph is painted once to a small canvas, then stamped (28 units wide: 24 plus a 2 unit edge) */
-const SPR: Partial<Record<GlyphKey, HTMLCanvasElement>> = {};
-export function sprite(k: GlyphKey | Group): HTMLCanvasElement {
+/** who logged an event: its marker gets an edge in that colour (human yellow, bot purple) */
+export type Who = "h" | "b";
+export const whoOf = (bot: boolean): Who => (bot ? "b" : "h");
+
+/** map markers: each glyph is painted once to a small canvas, then stamped (32 units wide: 24 plus a 4 unit edge) */
+const SPR: Record<string, HTMLCanvasElement> = {};
+export function sprite(k: GlyphKey | Group, who?: Who): HTMLCanvasElement {
   const key = k as GlyphKey;
-  const hit = SPR[key];
+  const id = key + (who || "");
+  const hit = SPR[id];
   if (hit) return hit;
-  const S = 72,
+  const S = 96,
     c = document.createElement("canvas");
   c.width = c.height = S;
   const x = c.getContext("2d")!;
-  x.setTransform(S / 28, 0, 0, S / 28, S / 14, S / 14);
+  x.setTransform(S / 32, 0, 0, S / 32, S / 8, S / 8);
   const P = new Path2D(LG[key]);
   x.lineJoin = "round";
+  if (who) {
+    x.strokeStyle = LCOL[who];
+    x.lineWidth = 4.4;
+    x.stroke(P);
+  }
   x.strokeStyle = "rgba(0,0,0,.9)";
   x.lineWidth = 2.4;
   x.stroke(P);
   x.fillStyle = LCOL[key] || "#fff";
   x.fill(P, "evenodd");
-  SPR[key] = c;
+  SPR[id] = c;
   return c;
 }
-/** size a marker is stamped at on the map, in CSS pixels */
-export const MARK = 24;
-export function stamp(ctx: CanvasRenderingContext2D, k: GlyphKey | Group, x: number, y: number, size = MARK) {
-  ctx.drawImage(sprite(k), x - size / 2, y - size / 2, size, size);
+/** size a marker is stamped at on the map, in CSS pixels (the glyph itself is three quarters of it) */
+export const MARK = 26;
+export function stamp(ctx: CanvasRenderingContext2D, k: GlyphKey | Group, x: number, y: number, size = MARK, who?: Who) {
+  ctx.drawImage(sprite(k, who), x - size / 2, y - size / 2, size, size);
 }

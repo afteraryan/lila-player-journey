@@ -3,12 +3,31 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { GlobeAltIcon } from "@heroicons/react/24/outline";
-import { clockPHT, dayLabel, dayShort, mmss, type MapId } from "@/lib/data";
+import { clockPHT, dayLabel, dayShort, MAP_IDS, mmss, shortId, type MapId, type Match } from "@/lib/data";
 import { DAYS } from "@/lib/store";
 import { ViewIcon } from "./Glyph";
 import { Field, Select, useMeta } from "./ui";
 
 const PER_PAGE = 25;
+type SortKey = "date" | "id" | "map" | "dur" | "h" | "b" | "p";
+const SORTS: Record<SortKey, (m: Match) => number> = {
+  date: (m) => m.start,
+  id: (m) => parseInt(m.id.slice(0, 8), 16),
+  map: (m) => MAP_IDS.indexOf(m.map),
+  dur: (m) => m.dur,
+  h: (m) => m.humans,
+  b: (m) => m.bots,
+  p: (m) => m.humans + m.bots,
+};
+const COLS: { k: SortKey; name: string; tip: string; right?: boolean }[] = [
+  { k: "date", name: "Started", tip: "Date and start time, Philippine time (UTC+8)" },
+  { k: "id", name: "Match", tip: "Match ID" },
+  { k: "map", name: "Map", tip: "Map the match was played on" },
+  { k: "dur", name: "Duration", tip: "Minutes and seconds", right: true },
+  { k: "h", name: "Humans", tip: "Human players with a file", right: true },
+  { k: "b", name: "Bots", tip: "Bots with a file", right: true },
+  { k: "p", name: "Players", tip: "Humans plus bots", right: true },
+];
 
 export default function MatchesPage() {
   const meta = useMeta();
@@ -17,6 +36,7 @@ export default function MatchesPage() {
   const [map, setMap] = useState<MapId | "all">("all");
   const [day, setDay] = useState<number | null>(null);
   const [page, setPage] = useState(0);
+  const [sort, setSort] = useState<{ k: SortKey; dir: number }>({ k: "date", dir: -1 });
 
   const base = useMemo(() => {
     if (!meta) return [];
@@ -24,8 +44,8 @@ export default function MatchesPage() {
     return meta.maps
       .flatMap((m) => (map === "all" || map === m.id ? m.matches : []))
       .filter((m) => !s || m.id.toLowerCase().includes(s))
-      .sort((a, b) => b.start - a.start);
-  }, [meta, q, map]);
+      .sort((a, b) => (SORTS[sort.k](a) - SORTS[sort.k](b)) * sort.dir || a.start - b.start);
+  }, [meta, q, map, sort]);
   const rows = day == null ? base : base.filter((m) => m.day === day);
   const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
   const at = Math.min(page, pages - 1);
@@ -81,12 +101,21 @@ export default function MatchesPage() {
             <table>
               <thead>
                 <tr>
-                  <th style={{ width: 200 }}>Started</th>
-                  <th>Match</th>
-                  <th>Map</th>
-                  <th className="r">Duration</th>
-                  <th className="r">Humans</th>
-                  <th className="r">Bots</th>
+                  {COLS.map((c) => (
+                    <th key={c.k} className={c.right ? "r" : ""} style={c.k === "date" ? { width: 200 } : undefined} aria-sort={sort.k === c.k ? (sort.dir > 0 ? "ascending" : "descending") : "none"}>
+                      <button
+                        className="thsort"
+                        title={`${c.tip}. Click to sort.`}
+                        onClick={() => {
+                          setSort({ k: c.k, dir: sort.k === c.k ? -sort.dir : c.k === "date" || c.k === "id" || c.k === "map" ? 1 : -1 });
+                          setPage(0);
+                        }}
+                      >
+                        {c.name}
+                        <i>{sort.k === c.k ? (sort.dir > 0 ? "↑" : "↓") : ""}</i>
+                      </button>
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
@@ -101,7 +130,7 @@ export default function MatchesPage() {
                         </span>
                       </span>
                     </th>
-                    <td className="strong mono">{m.id}</td>
+                    <td className="strong mono" title={m.id}>{shortId(m.id)}</td>
                     <td>
                       <span className="cellmap">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -112,16 +141,17 @@ export default function MatchesPage() {
                     <td className="r">{mmss(m.dur)}</td>
                     <td className="r">{m.humans}</td>
                     <td className="r">{m.bots}</td>
+                    <td className="r">{m.humans + m.bots}</td>
                   </tr>
                 ))}
                 {meta && !shown.length ? (
                   <tr>
-                    <td colSpan={6}>No match fits this search.</td>
+                    <td colSpan={7}>No match fits this search.</td>
                   </tr>
                 ) : null}
                 {!meta ? (
                   <tr>
-                    <td colSpan={6}>Loading the matches</td>
+                    <td colSpan={7}>Loading the matches</td>
                   </tr>
                 ) : null}
               </tbody>

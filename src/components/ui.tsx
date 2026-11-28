@@ -50,7 +50,8 @@ export function useMapData(id: MapId | null): MapData | null {
 /** the icon of a map layer: the same glyph the map stamps */
 const LAYER_GLYPH: Record<LayerId, GlyphKey> = { routeH: "h", routeB: "b", killH: "kill", killB: "kill", deathH: "death", deathB: "death", storm: "storm", lootH: "loot", lootB: "loot" };
 export function LayerIcon({ id, size }: { id: LayerId; size: number }) {
-  return <Glyph k={LAYER_GLYPH[id]} size={size} className="mk" style={{ flexShrink: 0 }} />;
+  const who = id === "storm" || id === "routeH" || id === "routeB" ? undefined : id.endsWith("B") ? "b" : "h";
+  return <Glyph k={LAYER_GLYPH[id]} who={who} size={size} className="mk" style={{ flexShrink: 0 }} />;
 }
 
 export function Field({
