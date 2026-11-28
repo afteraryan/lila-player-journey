@@ -22,7 +22,7 @@ const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "k
 const WIDE_ZOOM = 3;
 const SINGLE_ZOOM = 4;
 /** loot has about five times as many markers as kills and deaths together, so it stays grouped longer */
-const LOOT_SINGLE_ZOOM = 6;
+const LOOT_SINGLE_ZOOM = 5.3;
 /** is this layer drawn as groups at this zoom (storm deaths never are) */
 const isGrouped = (id: LayerId, zoom: number) => id !== "storm" && zoom < (id === "lootH" || id === "lootB" ? LOOT_SINGLE_ZOOM : SINGLE_ZOOM);
 const WIDE_RADIUS = 52;
