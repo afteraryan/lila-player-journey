@@ -18,10 +18,10 @@ const MARK_SECONDS = 20; // how long an event marker stays on the live map
 const FEED_SECONDS = 12; // how long a kill stays in the kill feed
 // A player icon covers this many metres of the map, so it grows as you zoom in. The glyph is three
 // quarters of it. On screen it never gets smaller than PLAYER_MIN or larger than PLAYER_MAX pixels.
-const PLAYER_METRES = 24;
-const PLAYER_MIN = 18;
-const PLAYER_MAX = 48;
-const NAME_MIN = 20; // below this icon size only humans and the selected player keep their name
+const PLAYER_METRES = 6;
+const PLAYER_MIN = 12;
+const PLAYER_MAX = 40;
+const NAME_ZOOM = 1.5; // with more of the map in view than this, only humans and the selected player keep their name
 const SHOT_SECONDS = 2; // match seconds a shooting line stays after a kill
 const SHOT_REAL = 0.7; // and never less than this many real seconds, so it is seen at high speed
 const playerSize = (m: MapView) => Math.min(PLAYER_MAX, Math.max(PLAYER_MIN, ((PLAYER_METRES * 10000) / m.metres) * m.k));
@@ -232,7 +232,7 @@ export default function LiveMap({
         }
         // a player is the person or robot icon; after a death, the death or storm icon at that spot
         stamp(ctx, s.state === "dead" ? (j.died === 2 ? "storm" : "death") : j.bot ? "b" : "h", x, y, size);
-        if (set.names && (!gone || on) && (on || !j.bot || size >= NAME_MIN)) {
+        if (set.names && (!gone || on) && (on || !j.bot || m.zoom >= NAME_ZOOM)) {
           ctx.lineWidth = 3;
           ctx.strokeStyle = "rgba(0,0,0,0.85)";
           ctx.strokeText(j.name, x, y - lift);
