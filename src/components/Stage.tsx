@@ -27,8 +27,24 @@ export function useMapView(mapId: MapId | null, metres: number, opts?: MapViewOp
 }
 
 export function ZoomButtons({ mv }: { mv: MapView | null }) {
+  // the zoom level is read every frame and shown when its rounded value changes
+  const [zoom, setZoom] = useState("1.0");
+  useEffect(() => {
+    if (!mv) return;
+    let raf = 0;
+    const tick = () => {
+      const z = mv.zoom.toFixed(1);
+      setZoom((old) => (old === z ? old : z));
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [mv]);
   return (
     <div className="zoomer">
+      <span className="zlevel" title="Zoom level: 1.0 shows the whole map">
+        {zoom}×
+      </span>
       <button onClick={() => mv?.zoomBy(1.6)} aria-label="Zoom in" title="Zoom in (+)">
         <Glyph k="plus" mono />
       </button>
