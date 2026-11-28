@@ -5,7 +5,7 @@ const DAYN=['10/02 Tue','11/02 Wed','12/02 Thu','13/02 Fri','14/02 Sat'];
 const DAYS=['10/02','11/02','12/02','13/02','14/02'];
 const DAYW=['Tue','Wed','Thu','Fri','Sat'];
 const NMAX=20;
-const S={map:'AmbroseValley',days:[1,1,1,1,1],hum:[0,NMAX],bot:[0,NMAX],dur:[0,900],excl:new Set(),L:{h:1,b:1,kill:1,death:1,storm:1,loot:0,first:0,last:0,sh:0,sb:0},LH:{h:0,b:0,kill:0,death:0,storm:0,loot:0,first:0,last:0},view:'routes',heat:'traffic',hd:{death:1,storm:1},hj:null,lj:null,mh:null,sort:{k:'date',dir:1},hover:null,hl:null,calAnchor:null};
+const S={map:'AmbroseValley',days:[1,1,1,1,1],hum:[0,NMAX],bot:[0,NMAX],dur:[0,900],excl:new Set(),L:{h:1,b:1,kill:1,death:1,storm:1,loot:0,first_h:0,first_b:0,last_h:0,last_b:0,sh:0,sb:0},LH:{h:0,b:0,kill:0,death:0,storm:0,loot:0,first_h:0,first_b:0,last_h:0,last_b:0},view:'routes',heat:'traffic',hd:{death:1,storm:1},hj:null,lj:null,mh:null,sort:{k:'date',dir:1},hover:null,hl:null,calAnchor:null};
 const M={}; let MAPS=[];
 /* spawn points per map, from all 5 days; they do not follow the match filters */
 let SP=null;
@@ -40,8 +40,8 @@ let rq=0;
 function update(patch){Object.assign(S,patch||{});if(!rq)rq=requestAnimationFrame(()=>{rq=0;refresh()})}
 let PK='';function syncPick(){const mp=M[S.map];const k=S.hl&&mp&&mp.paths?S.map+S.hl+':'+S.lj:'';if(k===PK)return;PK=k;S.pe=null;if(!k)return;
   const m=mp.matches.find(x=>x.id===S.hl);if(!m)return;const inS=(mk,j)=>mk===m.k&&(S.lj==null||j===S.lj);
-  const c={h:0,b:0,kill:0,death:0,storm:0,loot:0,first:0,last:0};
-  for(const p of mp.paths)if(inS(p.m,p.j)){p.bot?c.b++:c.h++;c.first++;if(!p.died)c.last++}
+  const c={h:0,b:0,kill:0,death:0,storm:0,loot:0,first_h:0,first_b:0,last_h:0,last_b:0};
+  for(const p of mp.paths)if(inS(p.m,p.j)){const x=p.bot?'_b':'_h';p.bot?c.b++:c.h++;c['first'+x]++;if(!p.died)c['last'+x]++}
   for(const e of mp.ev)if(inS(e[0],e[7]))c[GK[e[2]]]++;
   S.pe={};for(const q in c)S.pe[q]=1}
 const PON=k=>S.pe&&k in S.pe?!!S.pe[k]:!!LY()[k];
@@ -111,6 +111,7 @@ function paint(){
   let a=Math.min(.85,Math.max(.035,1.7/Math.sqrt(Math.max(1,n))*Math.min(1,10000*V.k/800)));if(pf)a*=.3;else if(hf)a*=.8;
   ctx.lineJoin='round';ctx.lineCap='round';
   const lw=1.25/V.k;
+  if(S.view==='routes')paintSpawns(mp);
   for(const p of mp.paths){if(!on[p.m]||!vis(p)||isF(p))continue;
     if(p.bot){ctx.setLineDash([4/V.k,3/V.k]);ctx.strokeStyle=`rgba(169,165,243,${a})`;ctx.lineWidth=lw}
     else{ctx.setLineDash([]);ctx.strokeStyle=`rgba(253,255,59,${a})`;ctx.lineWidth=lw*1.15}
@@ -234,12 +235,12 @@ function paintMarks(mp,on,hf,pf,inF,d){
     if(!NOMERGE)for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const a=sk.get((gx+i)*100000+gy+j);if(a)for(const g of a){const dd=(g.x-x)**2+(g.y-y)**2;if(dd<=od){od=dd;o=g}}}
     if(o){o.n++;o.sx+=x;o.sy+=y;o.x=o.a[0]=o.sx/o.n;o.y=o.a[1]=o.sy/o.n;o.a[3]=o.n;o.a[2]=1+Math.min(.6,Math.log2(o.n)*.15);return}
     h.x=h.sx=x;h.y=h.sy=y;h.k=k;h.n=1;h.a=[x,y,1,1];const key=gx*100000+gy;if(!sk.has(key))sk.set(key,[]);sk.get(key).push(h);L[dk].push(h.a);HIT.push(h)};
-  if(S.view==='routes')paintSpawns(X,Y,r);
+  if(S.view==='routes')spawnLabels();
   const mine=(m,j)=>!pf||(m===pf.k&&(pf.j==null||j===pf.j));
   if(mp.ev)for(const e of mp.ev){if(!on[e[0]])continue;const k=GK[e[2]],bg=!mine(e[0],e[7]);if(bg||!pf?LY()[k]:PON(k))add(k,X(e[5]),Y(e[6]),{e},bg)}
-  for(const p of mp.paths){if(!on[p.m])continue;const bg=!mine(p.m,p.j),sfx=p.bot?'_b':'';
-    if(LY().first&&(bg||!pf))add('first',X(p.f[1]),Y(p.f[2]),{p},bg,'first'+sfx);
-    if(LY().last&&!p.died&&(bg||!pf))add('last',X(p.e[1]),Y(p.e[2]),{p},bg,'last'+sfx);}
+  for(const p of mp.paths){if(!on[p.m])continue;const bg=!mine(p.m,p.j),sfx=p.bot?'_b':'',hb=p.bot?'_b':'_h';
+    if(LY()['first'+hb]&&(bg||!pf))add('first',X(p.f[1]),Y(p.f[2]),{p},bg,'first'+sfx);
+    if(LY()['last'+hb]&&!p.died&&(bg||!pf))add('last',X(p.e[1]),Y(p.e[2]),{p},bg,'last'+sfx);}
   const draw6=(G,al,big,c)=>{const f=big||1;
     fillMarks('loot',G.loot,r*.75*f,al,c);
     for(const k of ['first','first_b','last','last_b'])fillMarks(k,G[k],r*.85*f,al,c);
@@ -249,30 +250,41 @@ function paintMarks(mp,on,hf,pf,inF,d){
     ctx.save();ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=.12;ctx.drawImage(lay,0,0);ctx.restore()}
   else draw6(L,1,1);
   return()=>{ctx.setTransform(d,0,0,d,0,0);MK_DOTS=false;if(pf)draw6(L,1,1.15);
-  const ends=pf?[pf]:[];const PE={first:PON('first'),last:PON('last')};
+  const ends=pf?[pf]:[];
   if(ends.length){const F={first:[],last:[],first_b:[],last_b:[],death:[],storm:[]};
-    for(const p of mp.paths){if(!ends.some(f=>inF(f,p)))continue;if(S.view!=='heat'&&!PON(p.bot?'b':'h'))continue;const sfx=p.bot?'_b':'';
-      const fx=X(p.f[1]),fy=Y(p.f[2]),lx=X(p.e[1]),ly=Y(p.e[2]);if(PE.first){F['first'+sfx].push([fx,fy]);HIT.unshift({x:fx,y:fy,k:'first',p,n:1})}
-      const ek=p.died===2?'storm':p.died?'death':'last';if(ek!=='last'||PE.last){F[ek==='last'?'last'+sfx:ek].push([lx,ly]);HIT.unshift({x:lx,y:ly,k:ek==='last'?'last':'end',p,n:1})}}
+    for(const p of mp.paths){if(!ends.some(f=>inF(f,p)))continue;if(S.view!=='heat'&&!PON(p.bot?'b':'h'))continue;const sfx=p.bot?'_b':'',hb=p.bot?'_b':'_h';
+      const fx=X(p.f[1]),fy=Y(p.f[2]),lx=X(p.e[1]),ly=Y(p.e[2]);if(PON('first'+hb)){F['first'+sfx].push([fx,fy]);HIT.unshift({x:fx,y:fy,k:'first',p,n:1})}
+      const ek=p.died===2?'storm':p.died?'death':'last';if(ek!=='last'||PON('last'+hb)){F[ek==='last'?'last'+sfx:ek].push([lx,ly]);HIT.unshift({x:lx,y:ly,k:ek==='last'?'last':'end',p,n:1})}}
     for(const k of ['first','first_b','last','last_b','death','storm'])fillMarks(k,F[k],r*1.3)}
   /* a spawn point under the mouse: a white ring around it */
-  if(S.mh&&S.mh.k==='spawn'){const h=S.mh;ctx.beginPath();ctx.arc(h.x,h.y,h.rad+4,0,Math.PI*2);ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.stroke()}
+  if(S.mh&&S.mh.k==='spawn'){const h=S.mh;ctx.beginPath();ctx.arc(h.x,h.y,h.rad+2,0,Math.PI*2);ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.stroke()}
   /* the marker under the mouse: a ring and a slightly bigger icon, drawn last */
   if(S.mh&&S.mh.k&&S.mh.k!=='route'&&S.mh.k!=='spawn'){const h=S.mh;const q=h.e?[h.e[5],h.e[6]]:h.k==='first'?[h.p.f[1],h.p.f[2]]:[h.p.e[1],h.p.e[2]];const x=X(q[0]),y=Y(q[1]);
     const k=h.k==='end'?(h.p.died===2?'storm':'death'):(h.k==='first'||h.k==='last')&&h.p.bot?h.k+'_b':h.k,sz=r*(k==='loot'?.75:1)*(h.k==='end'||(pf&&h.k!=='kill'&&h.k!=='loot')?1.3:1.08),rr=sz*1.62;
     fillMarks(k,[[x,y,1,1]],sz);ctx.beginPath();ctx.arc(x,y,rr,0,Math.PI*2);ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.stroke()}}}
 let LAYER=null;
-/* spawn points: a ring with a dot in the middle, sized by how many journeys began there */
-function paintSpawns(X,Y,r){const sp=SP&&SP[S.map];if(!sp||(!S.L.sh&&!S.L.sb))return;
-  const mx=Math.max(1,...sp.spawns.map(s=>s.starts)),named=V.k/V.fk>=2;
-  for(const s of sp.spawns){const k=s.type==='human'?'sh':'sb';if(!S.L[k])continue;
-    const x=X(s.px*10000/1024),y=Y(s.py*10000/1024),rad=r*(1.5+1.2*Math.sqrt(s.starts/mx)),col=LCOL[k];
-    ctx.beginPath();ctx.arc(x,y,rad,0,Math.PI*2);ctx.fillStyle='rgba(0,0,0,.35)';ctx.fill();
-    ctx.lineWidth=Math.max(2,rad*.3)+2.4;ctx.strokeStyle='rgba(0,0,0,.9)';ctx.stroke();ctx.lineWidth=Math.max(2,rad*.3);ctx.strokeStyle=col;ctx.stroke();
-    ctx.beginPath();ctx.arc(x,y,Math.max(1.5,rad*.28),0,Math.PI*2);ctx.fillStyle=col;ctx.fill();ctx.lineWidth=1;ctx.strokeStyle='rgba(0,0,0,.9)';ctx.stroke();
-    HIT.push({x,y,k:'spawn',s,n:1,rad});
-    if(named){ctx.font='600 11px Barlow,sans-serif';ctx.textBaseline='middle';ctx.lineJoin='round';const tx=x+rad+4,w=ctx.measureText(s.id).width;
-      ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.9)';ctx.fillStyle=col;ctx.strokeText(s.id,tx,y);ctx.fillText(s.id,tx,y);LABS.push([tx-1,y-6,w+2,12])}}}
+/* spawn points: a soft translucent area laid on the ground, under the routes. The radius is in world units
+   (20 to 25, growing a little with the number of starts), so it scales with zoom like the map does. */
+function spawnList(mp){const sp=SP&&SP[S.map];if(!sp||(!S.L.sh&&!S.L.sb))return[];
+  const mx=Math.max(1,...sp.spawns.map(s=>s.starts)),u=10000/(mp.scale||900),out=[];
+  /* humans first, bots on top: the brighter yellow would swamp a purple area drawn under it */
+  for(const t of ['human','bot'])for(const s of sp.spawns){if(s.type!==t)continue;const k=t==='human'?'sh':'sb';if(!S.L[k])continue;
+    out.push({s,k,u:s.px*10000/1024,v:s.py*10000/1024,wr:(20+5*Math.sqrt(s.starts/mx))*u})}
+  return out}
+const SPFILL={sh:'rgba(253,255,59,.2)',sb:'rgba(169,165,243,.3)'},SPEDGE={sh:'rgba(253,255,59,.85)',sb:'rgba(169,165,243,.95)'};
+/* drawn in map units (the map transform is active) */
+function paintSpawns(mp){const L=spawnList(mp);if(!L.length)return;
+  for(const {k,u,v,wr} of L){ctx.beginPath();ctx.arc(u,v,wr,0,Math.PI*2);ctx.fillStyle=SPFILL[k];ctx.fill()}
+  /* edges after all fills, so an edge is never hidden under the neighbouring area. Bot edges are dashed, like bot routes. */
+  for(const {k,u,v,wr} of L){ctx.beginPath();ctx.arc(u,v,wr,0,Math.PI*2);ctx.setLineDash(k==='sb'?[5/V.k,3/V.k]:[]);
+    ctx.lineWidth=2.6/V.k;ctx.strokeStyle='rgba(0,0,0,.35)';ctx.stroke();ctx.lineWidth=(k==='sb'?1.5:1.2)/V.k;ctx.strokeStyle=SPEDGE[k];ctx.stroke()}
+  ctx.setLineDash([])}
+/* hover targets and, when zoomed in, the small id label (H1, B1); called from paintMarks in screen units */
+function spawnLabels(){const mp=M[S.map];const L=spawnList(mp);const named=V.k/V.fk>=2;
+  for(const {s,k,u,v,wr} of L){const x=V.x+u*V.k,y=V.y+v*V.k,rad=wr*V.k;HIT.push({x,y,k:'spawn',s,n:1,rad});
+    if(!named)continue;ctx.font='500 10px Barlow,sans-serif';ctx.textBaseline='middle';ctx.lineJoin='round';const w=ctx.measureText(s.id).width;
+    for(const [tx,ty] of [[x-w/2,y-rad-7],[x-w/2,y+rad+7],[x+rad+4,y]]){const q=[tx-1,ty-6,w+2,12];if(LABS.some(b=>q[0]<b[0]+b[2]&&b[0]<q[0]+q[2]&&q[1]<b[1]+b[3]&&b[1]<q[1]+q[3]))continue;
+      LABS.push(q);ctx.lineWidth=2.5;ctx.strokeStyle='rgba(0,0,0,.8)';ctx.fillStyle=LCOL[k];ctx.strokeText(s.id,tx,ty);ctx.fillText(s.id,tx,ty);break}}}
 function fitSel(){const mp=M[S.map];if(!mp||!mp.paths||!S.hl)return;const m=mp.matches.find(x=>x.id===S.hl);if(!m)return;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const add=(u,v)=>{if(u<x0)x0=u;if(v<y0)y0=v;if(u>x1)x1=u;if(v>y1)y1=v};
   for(const p of mp.paths){if(p.m!==m.k||(S.lj!=null&&p.j!==S.lj))continue;for(const sg of p.segs)for(let i=0;i<sg.length;i+=2)add(sg[i],sg[i+1]);add(p.e[1],p.e[2])}
@@ -283,12 +295,12 @@ function fitSel(){const mp=M[S.map];if(!mp||!mp.paths||!S.hl)return;const m=mp.m
   const k=Math.min(V.fk*6,Math.max(V.fk,Math.min(aw/bw,ah/bh)));
   V.k=k;V.x=L+aw/2-(x0+x1)/2*k;V.y=T+ah/2-(y0+y1)/2*k;draw()}
 function onMask(mp){const on=new Uint8Array(mp.matches.length);for(const m of mp.matches)if(pass(m)&&ticked(m))on[m.k]=1;return on}
-function updateKey(){const mp=M[S.map];const c={h:0,b:0,kill:0,death:0,storm:0,loot:0,first:0,last:0};
-  if(mp&&mp.paths){const on=onMask(mp);for(const p of mp.paths)if(on[p.m]){p.bot?c.b++:c.h++;c.first++;if(!p.died)c.last++}
+function updateKey(){const mp=M[S.map];const c={h:0,b:0,kill:0,death:0,storm:0,loot:0,first_h:0,first_b:0,last_h:0,last_b:0};
+  if(mp&&mp.paths){const on=onMask(mp);for(const p of mp.paths)if(on[p.m]){const x=p.bot?'_b':'_h';p.bot?c.b++:c.h++;c['first'+x]++;if(!p.died)c['last'+x]++}
     for(const e of mp.ev)if(on[e[0]])c[GK[e[2]]]++}
   let sc=null;const pm=mp&&mp.paths&&S.hl?mp.matches.find(x=>x.id===S.hl):null;
-  if(pm){sc={h:0,b:0,kill:0,death:0,storm:0,loot:0,first:0,last:0};const inS=(k,j)=>k===pm.k&&(S.lj==null||j===S.lj);
-    for(const p of mp.paths)if(inS(p.m,p.j)){p.bot?sc.b++:sc.h++;sc.first++;if(!p.died)sc.last++}
+  if(pm){sc={h:0,b:0,kill:0,death:0,storm:0,loot:0,first_h:0,first_b:0,last_h:0,last_b:0};const inS=(k,j)=>k===pm.k&&(S.lj==null||j===S.lj);
+    for(const p of mp.paths)if(inS(p.m,p.j)){const x=p.bot?'_b':'_h';p.bot?sc.b++:sc.h++;sc['first'+x]++;if(!p.died)sc['last'+x]++}
     for(const e of mp.ev)if(inS(e[0],e[7]))sc[GK[e[2]]]++}
   for(const i of document.querySelectorAll('#keybody [data-l]'))i.checked=PON(i.dataset.l);
   for(const k in c){const n=document.getElementById('c_'+k);if(!n)continue;const t=mp&&mp.paths?c[k].toLocaleString('en-US'):'';
@@ -300,28 +312,29 @@ function updateKey(){const mp=M[S.map];const c={h:0,b:0,kill:0,death:0,storm:0,l
     hc.death=(S.hd.death?hd.death:0)+(S.hd.storm?hd.storm:0);
     for(const k in hc){const n=document.getElementById('hc_'+k);if(n)n.textContent=hc[k].toLocaleString('en-US')}
     for(const k in hd){const n=document.getElementById('hd_'+k);if(n)n.textContent=hd[k].toLocaleString('en-US')}}}
-const KEYTIP={h:'Route of a human player',b:'Route of a bot',kill:'Where the killer stood',death:'Where the player died',storm:'Where the storm killed the player',loot:'Where loot was picked up',first:'First recorded position of a route',last:'Last recorded position of a route with no death. Routes that end in a death show the death or storm marker there instead.',
+const KEYTIP={h:'Route of a human player',b:'Route of a bot',kill:'Where the killer stood',death:'Where the player died',storm:'Where the storm killed the player',loot:'Where loot was picked up',first_h:'First recorded position of a human route',first_b:'First recorded position of a bot route',last_h:'Last recorded position of a human route with no death. Routes that end in a death show the death or storm marker there instead.',last_b:'Last recorded position of a bot route with no death. Routes that end in a death show the death or storm marker there instead.',
   sh:'Where human journeys began. All 5 days, not filtered.',sb:'Where bot journeys began. All 5 days, not filtered.'};
-function spawnIcon(c){return`<circle cx="12" cy="6" r="4.6" fill="rgba(0,0,0,.35)" stroke="#000" stroke-width="4"/><circle cx="12" cy="6" r="4.6" fill="none" stroke="${c}" stroke-width="1.8"/><circle cx="12" cy="6" r="1.6" fill="${c}" stroke="#000" stroke-width=".6"/>`}
+function spawnIcon(c,dash){return`<circle cx="12" cy="6" r="5.4" fill="${c}" fill-opacity=".3" stroke="${c}" stroke-width="1.1"${dash?' stroke-dasharray="2.4 1.6"':''}/>`}
 const KEYROWS=[['Paths'],['h','Humans','<line x1="1" y1="6" x2="23" y2="6" stroke="#fdff3b" stroke-width="2.5" stroke-linecap="round"/>'],
   ['b','Bots','<line x1="1" y1="6" x2="23" y2="6" stroke="#a9a5f3" stroke-width="2" stroke-dasharray="4 3"/>'],
   ['Events'],['kill','Kills','<path d="M12 1.5L16.5 6L12 10.5L7.5 6Z" fill="#ff5c5c" stroke="#000" stroke-width=".8"/>'],
   ['death','Deaths','<path d="M8.5 2.5l7 7M15.5 2.5l-7 7" stroke="#000" stroke-width="3.2"/><path d="M8.5 2.5l7 7M15.5 2.5l-7 7" stroke="#fff" stroke-width="1.5"/>'],
   ['storm','Storm deaths','<path d="M12 1.5L16.5 10H7.5Z" fill="#5cc8ff" stroke="#000" stroke-width=".8"/>'],
   ['loot','Loot','<rect x="9.5" y="3.5" width="5" height="5" fill="#7ee08f" stroke="#000" stroke-width=".6"/>'],
-  ['Route ends'],['first','First seen','<circle cx="12" cy="6" r="3.2" fill="#fff" stroke="#000" stroke-width=".8"/>'],
-  ['last','Last seen','<circle cx="12" cy="6" r="3.2" fill="none" stroke="#fff" stroke-width="1.5"/>'],
-  ['Spawn points'],['sh','Humans',spawnIcon('#fdff3b')],['sb','Bots',spawnIcon('#a9a5f3')]];
+  ['Route ends'],['~First seen'],['first_h','Humans',''],['first_b','Bots',''],['~Last seen'],['last_h','Humans',''],['last_b','Bots',''],
+  ['Spawn points'],['sh','Humans',spawnIcon('#fdff3b')],['sb','Bots',spawnIcon('#a9a5f3',1)]];
 const HEATS=[['traffic','Traffic'],['kill','Kill zones'],['death','Death zones']];
 const HTIP={traffic:'Where human players went. Each route counts once. Hatched ground: some route in some match reached it (bots included), but no human route in this selection did.',kill:'Where human players stood when they got a kill',death:'Where human players died. Pick normal deaths, storm deaths or both.'};
 const HDTIP={death:'Human killed by a player or a bot',storm:'Human killed by the storm'};
+/* a heading starting with ~ is a small sub-heading (First seen, Last seen) above its Humans and Bots rows */
+const keyHead=t=>t[0]==='~'?`<p class="kh2">${t.slice(1)}</p>`:`<p class="kh">${t}</p>`;
 function buildKey(){const b=$('#keybody');
   if(S.view==='heat'){b.innerHTML=`<p class="kh">Heat</p>`+HEATS.map(([k,n])=>`<label data-tip="${HTIP[k]}"><input type="radio" name="heat" data-heat="${k}"${S.heat===k?' checked':''}><span></span>${n}<small id="hc_${k}"></small></label>`+
       (k==='death'&&S.heat==='death'?[['death','Normal deaths'],['storm','Storm deaths']].map(([t,tn])=>`<label class="hsub" data-tip="${HDTIP[t]}"><input type="checkbox" data-hd="${t}"${S.hd[t]?' checked':''}>${ICON[t]}${tn}<small id="hd_${t}"></small></label>`).join(''):'')).join('')+
     `<div class="hscale"><div class="bar"></div><div class="nums" id="hnums"></div><div class="unit" id="hunit"></div><div class="hnone" id="hnone"${S.heat==='traffic'?'':' hidden'}><i></i>No human visits</div></div><div class="hdata" id="hdata"></div><div class="hop"><span>Opacity</span><div class="os" id="hop"><div class="ot"><div class="of"></div></div><button class="oh" role="slider" aria-label="Heat opacity" aria-valuemin="10" aria-valuemax="100"></button></div><span id="hopv"></span></div><p class="kh">Markers</p>`+
-    KEYROWS.filter(r=>r.length>1&&!['h','b','sh','sb'].includes(r[0])).map(r=>`<label data-tip="${KEYTIP[r[0]]}"><input type="checkbox" data-l="${r[0]}"${S.LH[r[0]]?' checked':''}><svg width="24" height="12" aria-hidden="true">${r[2]}</svg>${r[1]}<small id="c_${r[0]}"></small></label>`).join('');
+    KEYROWS.filter(r=>r[0][0]==='~'||r.length>1&&!['h','b','sh','sb'].includes(r[0])).map(r=>r.length===1?keyHead(r[0]):`<label data-tip="${KEYTIP[r[0]]}"><input type="checkbox" data-l="${r[0]}"${S.LH[r[0]]?' checked':''}><svg width="24" height="12" aria-hidden="true">${r[2]}</svg>${r[1]}<small id="c_${r[0]}"></small></label>`).join('');
     bindHop();updateKey();return}
-  b.innerHTML=KEYROWS.map(r=>r.length===1?`<p class="kh">${r[0]}</p>`:
+  b.innerHTML=KEYROWS.map(r=>r.length===1?keyHead(r[0]):
     `<label data-tip="${KEYTIP[r[0]]}"><input type="checkbox" data-l="${r[0]}"${S.L[r[0]]?' checked':''}><svg width="24" height="12" aria-hidden="true">${r[2]}</svg>${r[1]}<small id="c_${r[0]}"></small></label>`).join('');
   updateKey()}
 function bindKey(){const b=$('#keybody');
@@ -342,12 +355,14 @@ function tipText(h){const e=h.e,p=h.p;
   if(h.k==='last')return['Last seen',`${who(p.bot)}, no death recorded`,`${clock(p.e[0])} into the match`];
   if(h.k==='end')return[p.died===2?'Storm death':'Death',`${who(p.bot)} route ends`,`${clock(p.e[0])} into the match`];
   return[`${who(p.bot)} route`,matchLine(p.m)]}
-function hitTest(x,y){let best=null,bd=81;for(const h of HIT){const dd=((h.x-x)**2+(h.y-y)**2)*(h.rad?81/Math.max(81,(h.rad+3)**2):1);if(dd<bd){bd=dd;best=h}}if(best)return best;
+function hitTest(x,y){let best=null,bd=81;for(const h of HIT){if(h.rad)continue;const dd=(h.x-x)**2+(h.y-y)**2;if(dd<bd){bd=dd;best=h}}if(best)return best;
+  /* a spawn area counts when the mouse is inside it; where areas overlap, the one whose centre is relatively closest wins */
+  bd=1;for(const h of HIT){if(!h.rad)continue;const dd=((h.x-x)**2+(h.y-y)**2)/(h.rad+2)**2;if(dd<bd){bd=dd;best=h}}if(best)return best;
   const mp=M[S.map];if(!mp||!mp.paths)return null;const on=onMask(mp);let bp=null;bd=36;
   for(const p of mp.paths){if(!on[p.m]||!(p.bot?LY().b:LY().h))continue;
     for(const sg of p.segs)for(let i=0;i<sg.length;i+=2){const dx=V.x+sg[i]*V.k-x,dy=V.y+sg[i+1]*V.k-y,dd=dx*dx+dy*dy;if(dd<bd){bd=dd;bp=p}}}
   return bp?{k:'route',p:bp,x,y}:null}
-const ICON=Object.fromEntries(KEYROWS.filter(r=>r.length>1).map(r=>[r[0],`<svg width="24" height="12" aria-hidden="true">${r[2]}</svg>`]));
+const ICON=Object.fromEntries(KEYROWS.filter(r=>r.length>1&&r[2]).map(r=>[r[0],`<svg width="24" height="12" aria-hidden="true">${r[2]}</svg>`]));
 const PSW={h:'<svg width="22" height="10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" stroke="#fdff3b" stroke-width="2.5" stroke-linecap="round"/></svg>',
   b:'<svg width="22" height="10" aria-hidden="true"><line x1="1" y1="5" x2="21" y2="5" stroke="#a9a5f3" stroke-width="2" stroke-dasharray="4 3"/></svg>'};
 function mkRow(h){const e=h.e,p=h.p;let k=h.k,name,w,t;
@@ -541,17 +556,14 @@ const LG={
   minus:'M3 10h18v4H3z',
   fit:'M10.500 0h3v4.500h2.500L12 9.500L8 4.500h2.500z M10.500 24h3v-4.500h2.500L12 14.500L8 19.500h2.500z M0 10.500v3h4.500v2.500L9.500 12L4.500 8v2.500z M24 10.500v3h-4.500v2.500L14.500 12L19.500 8v2.500z'
 };
-const LCOL={kill:'#ff5c5c',death:'#eceef5',storm:'#5cc8ff',loot:'#7ee08f',first:'#fdff3b',last:'#fdff3b',first_b:'#a9a5f3',last_b:'#a9a5f3',first_w:'#eceef5',h:'#fdff3b',b:'#a9a5f3',sh:'#fdff3b',sb:'#a9a5f3'};
+const LCOL={kill:'#ff5c5c',death:'#eceef5',storm:'#5cc8ff',loot:'#7ee08f',first:'#fdff3b',last:'#fdff3b',first_b:'#a9a5f3',last_b:'#a9a5f3',first_h:'#fdff3b',last_h:'#fdff3b',first_w:'#eceef5',h:'#fdff3b',b:'#a9a5f3',sh:'#fdff3b',sb:'#a9a5f3'};
 /* bot and neutral versions of the first and last seen pins: same shape, other colour */
-LG.first_b=LG.first_w=LG.first;LG.last_b=LG.last;
+LG.first_b=LG.first_w=LG.first_h=LG.first;LG.last_b=LG.last_h=LG.last;
 /* one glyph as SVG markup, centred on (cx,cy) at the given size */
 const lgPath=(k,cx,cy,s)=>`<path d="${LG[k]}" transform="translate(${cx-s/2} ${cy-s/2}) scale(${s/24})" fill="${LCOL[k]}" fill-rule="evenodd" stroke="#000" stroke-width="1.6" paint-order="stroke"/>`;
 
 /* legend rows and the match card reuse KEYROWS, ICON and PSW from the page */
 for(const r of KEYROWS)if(r.length>1&&LG[r[0]]){r[2]=lgPath(r[0],12,6,18);ICON[r[0]]=`<svg width="24" height="12" aria-hidden="true">${r[2]}</svg>`}
-/* first and last seen rows show both colours: yellow pin for humans, purple pin for bots */
-for(const r of KEYROWS)if(r[0]==='first'||r[0]==='last'){const k=r[0];r[2]=lgPath(k,6.5,6,16)+lgPath(k+'_b',17.5,6,16);ICON[k]=`<svg width="24" height="12" aria-hidden="true">${r[2]}</svg>`;
-  for(const v of ['_h','_b'])ICON[k+v]=`<svg width="24" height="12" aria-hidden="true">${lgPath(v==='_b'?k+'_b':k,12,6,18)}</svg>`}
 for(const k of ['h','b'])PSW[k]=`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">${lgPath(k,12,12,24)}</svg>`;
 
 /* map markers: each glyph is painted once to a small canvas, then stamped */

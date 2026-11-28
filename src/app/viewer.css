@@ -283,3 +283,5 @@ input[type=checkbox]{accent-color:var(--white)}
 .selbar{top:var(--sh);border-top:0;padding-top:0}
 @media (max-width:760px){.shead{top:calc(46vh + 49px + env(safe-area-inset-top,0px))}.selbar{top:calc(46vh + 49px + var(--sh) + env(safe-area-inset-top,0px))}}
 .hnone i{width:24px;height:10px;background:repeating-linear-gradient(135deg,rgba(235,238,245,.7) 0 1.4px,rgba(0,0,0,.35) 1.4px 5px)}
+/* small sub-heading inside a legend group (First seen, Last seen) */
+.kh2{margin:3px 0 0 2px;font-size:11px;color:#9aa3b2}
