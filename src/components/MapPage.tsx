@@ -83,7 +83,7 @@ export default function MapPage() {
       }
       if (on.routeH) {
         ctx.strokeStyle = COLOR.human;
-        ctx.globalAlpha = few ? 0.95 : Math.min(0.8, 0.28 + m.zoom * 0.08);
+        ctx.globalAlpha = few ? 0.95 : Math.min(0.8, Math.max(0.14, 12 / Math.max(1, parts.humans.length)) + m.zoom * 0.07);
         ctx.lineWidth = (few ? 2.2 : 1.4) / m.k;
         ctx.stroke(parts.pathH);
       }
