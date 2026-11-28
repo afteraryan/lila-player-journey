@@ -230,7 +230,7 @@ function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: (
 const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const FIRST_DAY = 10; // the data runs from 10 to 14 February 2026; 1 February 2026 is a Sunday
 
-function DateField({ days, counts, onChange }: { days: boolean[]; counts: number[]; onChange: (days: boolean[]) => void }) {
+export function DateField({ days, counts, onChange }: { days: boolean[]; counts: number[]; onChange: (days: boolean[]) => void }) {
   const [open, setOpen] = useState(false);
   /** the first day of a range being picked, or null */
   const [anchor, setAnchor] = useState<number | null>(null);
@@ -300,11 +300,13 @@ function DateField({ days, counts, onChange }: { days: boolean[]; counts: number
               const pa = anchor !== null && hov !== null ? Math.min(anchor, hov) : null;
               const pb = anchor !== null && hov !== null ? Math.max(anchor, hov) : null;
               const on = pa !== null && pb !== null ? d >= pa && d <= pb : days[d] && !allOn;
-              const end = pa !== null && pb !== null ? d === pa || d === pb : on && (d === lo || d === hi);
+              const a = pa !== null ? pa : lo,
+                b = pb !== null ? pb : hi;
+              const end = on && (d === a || d === b);
               return (
                 <button
                   key={date}
-                  className={`cal-day${end ? " end" : on ? " in" : ""}${anchor === d ? " first" : ""}`}
+                  className={`cal-day${on ? " in" : ""}${end ? " end" : ""}${on && d === a ? " lo" : ""}${on && d === b ? " hi" : ""}${anchor === d ? " first" : ""}`}
                   aria-pressed={on}
                   aria-label={`${dayLabel(d)}, ${counts[d]} matches`}
                   onClick={() => click(d)}
@@ -317,7 +319,6 @@ function DateField({ days, counts, onChange }: { days: boolean[]; counts: number
               );
             })}
           </div>
-          <p className="cal-hint">{anchor !== null ? "Pick an end day, or the same day again for one day." : "Pick one day, or a first and last day. The small number is matches."}</p>
           <button
             className={`cal-all${allOn ? " on" : ""}`}
             aria-pressed={allOn}

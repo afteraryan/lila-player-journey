@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { CheckIcon, ClipboardDocumentIcon, ShareIcon } from "@heroicons/react/24/outline";
-import { clockPHT, dayLabel, mmss, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
+import { clockPHT, dayLabel, mmss, scorePct, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
 import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
 import { routeLength } from "@/lib/playback";
 import type { MapView } from "@/lib/mapview";
@@ -113,7 +113,8 @@ export default function MatchPage() {
                 {info.name} <span className="mono t12">{shortId(match.id)}</span>
               </h3>
               <p className="t12">
-                {dayLabel(match.day)} · {clockPHT(match.start)} PHT · {mmss(match.dur)} · {match.humans} {match.humans === 1 ? "human" : "humans"} · {match.bots} {match.bots === 1 ? "bot" : "bots"}
+                {dayLabel(match.day)} · {clockPHT(match.start)} PHT · {mmss(match.dur)} · {match.humans} {match.humans === 1 ? "human" : "humans"} · {match.bots} {match.bots === 1 ? "bot" : "bots"} ·{" "}
+                <span className="headscore">Match Data Score <b>{scorePct(match.score)}</b></span>
               </p>
             </div>
           </div>

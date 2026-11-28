@@ -1,0 +1,52 @@
+"use client";
+
+import { useRef, useState, type ReactNode } from "react";
+import { FULL_MATCH_FILES, scorePct } from "@/lib/data";
+
+/**
+ * Shows a box under its children while the pointer is on them. The box is fixed to the window,
+ * so a table card with its own scrolling does not cut it off.
+ */
+export function Tip({ tip, children, className }: { tip: ReactNode; children: ReactNode; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const show = () => {
+    const r = ref.current?.getBoundingClientRect();
+    if (!r) return;
+    const W = 300;
+    setAt({ x: Math.max(12, Math.min(r.left, window.innerWidth - W - 12)), y: r.bottom + 8 });
+  };
+  return (
+    <span ref={ref} className={`tipwrap${className ? " " + className : ""}`} onPointerEnter={show} onPointerLeave={() => setAt(null)} onFocus={show} onBlur={() => setAt(null)}>
+      {children}
+      {at ? (
+        <span className="tipbox" role="tooltip" style={{ left: at.x, top: at.y }}>
+          {tip}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** what the score measures and how it is worked out (shown on the table heading) */
+export function ScoreHow() {
+  return (
+    <>
+      <b className="tiptitle">How much of a full match is in the data</b>
+      <span className="formula">75% × files ÷ {FULL_MATCH_FILES} + 25% × share of fights seen by both sides</span>
+      <span>100% = {FULL_MATCH_FILES} files, every fight seen by both sides</span>
+    </>
+  );
+}
+
+/** the score as a number with a short bar; the bar is full at 100% */
+export function ScoreMeter({ score }: { score: number }) {
+  return (
+    <span className="score">
+      <span className="meter" aria-hidden="true">
+        <i style={{ width: `${Math.max(2, score * 100)}%` }} />
+      </span>
+      <span className="num">{scorePct(score)}</span>
+    </span>
+  );
+}

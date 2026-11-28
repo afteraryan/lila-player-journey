@@ -23,6 +23,27 @@ export interface Match {
   dur: number;
   humans: number;
   bots: number;
+  /** players with a file (humans plus bots) */
+  files: number;
+  /** kills and deaths a human logged; bot-on-bot fights do not count */
+  fights: number;
+  /** of those, how many the other player's file also logged (within 2 seconds) */
+  both: number;
+  /** Match Data Score, 0 to 1: see scoreOf */
+  score: number;
+}
+
+/** A full match: 10 humans and 40 bots, each with a file (the data README). */
+export const FULL_MATCH_FILES = 50;
+/**
+ * Match Data Score: how much of a full match is in the data, 0 to 1.
+ * 75% player files out of 50, 25% the share of fights logged by both sides.
+ * A match with no human fight uses the player files share for both parts.
+ */
+export function scoreOf(files: number, both: number, fights: number): number {
+  const p = Math.min(1, files / FULL_MATCH_FILES);
+  const f = fights > 0 ? both / fights : p;
+  return 0.75 * p + 0.25 * f;
 }
 
 export interface MapInfo {
@@ -97,18 +118,20 @@ const PHT = 8 * 3600e3;
 let metaP: Promise<Meta> | null = null;
 export function loadMeta(): Promise<Meta> {
   if (!metaP) {
-    metaP = fetch("/data/meta.json")
-      .then((r) => {
-        if (!r.ok) throw new Error("meta.json " + r.status);
+    const get = (f: string) =>
+      fetch(`/data/${f}`).then((r) => {
+        if (!r.ok) throw new Error(`${f} ${r.status}`);
         return r.json();
-      })
-      .then((raw: { maps: { id: MapId; name: string; scale: number; matches: [string, string, number, number, number][] }[] }) => {
+      });
+    metaP = Promise.all([get("meta.json"), get("match_score.json")])
+      .then(([raw, scores]: [{ maps: { id: MapId; name: string; scale: number; matches: [string, string, number, number, number][] }[] }, Record<string, [number, number, number]>]) => {
         const byId = new Map<string, Match>();
         const maps: MapInfo[] = raw.maps.map((mp) => {
           const matches = mp.matches.map(([id, iso, dur, h, b], k) => {
             const start = Date.parse(iso);
             const day = Math.floor((start + PHT - DAY0) / 864e5);
-            const m: Match = { id, map: mp.id, k, start, day, dur, humans: h, bots: b };
+            const [files, both, fights] = scores[id] || [h + b, 0, 0];
+            const m: Match = { id, map: mp.id, k, start, day, dur, humans: h, bots: b, files, fights, both, score: scoreOf(files, both, fights) };
             byId.set(id, m);
             return m;
           });
@@ -281,4 +304,6 @@ export function mmss(s: number): string {
 }
 export const fmtN = (n: number) => n.toLocaleString("en-US");
 export const shortId = (id: string) => id.slice(0, 8);
+/** Match Data Score as a whole percent, "48%" */
+export const scorePct = (score: number) => `${Math.round(score * 100)}%`;
 export const DAY_COUNT = 5;
