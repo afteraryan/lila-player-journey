@@ -1,0 +1,505 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArchiveBoxIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, PauseIcon, PlayIcon, UserIcon, ViewfinderCircleIcon, XMarkIcon, ArrowsPointingOutIcon as Expand20 } from "@heroicons/react/20/solid";
+import { MinusIcon, PlusIcon } from "@heroicons/react/16/solid";
+import { Cog6ToothIcon } from "@heroicons/react/24/outline";
+import { mmss, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
+import { COLOR, sprite } from "@/lib/markers";
+import { posAt, trailTo, type At } from "@/lib/playback";
+import type { MapView } from "@/lib/mapview";
+import { useMapView, ZoomButtons } from "./Stage";
+import { CloseButton, Overlay, Switch } from "./ui";
+
+const SPEEDS = [0.5, 1, 2, 4, 8, 16];
+const speedLabel = (s: number) => `${s}×`;
+const MARK_SECONDS = 20; // how long an event marker stays on the live map
+
+interface Settings {
+  follow: boolean;
+  names: boolean;
+  bots: boolean;
+  events: boolean;
+  trail: boolean;
+}
+
+export default function LiveMap({
+  match,
+  info,
+  md,
+  selected,
+  onSelect,
+  startAt,
+}: {
+  match: Match;
+  info: MapInfo;
+  md: MatchData;
+  selected: number | null;
+  onSelect: (j: number | null) => void;
+  startAt: number;
+}) {
+  const [canvasRef, mv] = useMapView(match.map, info.scale, { arrowKeys: false, fit: 0.9 });
+  const wrap = useRef<HTMLDivElement>(null);
+  const total = Math.max(1, match.dur);
+  const [t, setT] = useState(Math.min(total, Math.max(0, startAt)));
+  const [playing, setPlaying] = useState(false);
+  const [si, setSi] = useState(3);
+  const [set, setSet] = useState<Settings>({ follow: true, names: true, bots: true, events: true, trail: true });
+  const [drawer, setDrawer] = useState(false);
+  const [keys, setKeys] = useState(false);
+  const tRef = useRef(t);
+  const following = useRef(true);
+
+  const players = useMemo(() => md.journeys.filter((j) => set.bots || !j.bot), [md, set.bots]);
+  const sel = md.journeys.find((j) => j.j === selected) || null;
+
+  const seek = useCallback(
+    (v: number) => {
+      const c = Math.min(total, Math.max(0, v));
+      tRef.current = c;
+      setT(c);
+    },
+    [total],
+  );
+
+  // the clock
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0,
+      last = performance.now();
+    const step = (now: number) => {
+      const next = tRef.current + ((now - last) / 1000) * SPEEDS[si];
+      last = now;
+      if (next >= total) {
+        seek(total);
+        setPlaying(false);
+        return;
+      }
+      seek(next);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, si, total, seek]);
+
+  const toggle = useCallback(() => {
+    if (tRef.current >= total) seek(0);
+    setPlaying((p) => !p);
+  }, [total, seek]);
+
+  const states = useMemo(() => {
+    const m = new Map<number, At | null>();
+    for (const j of md.journeys) m.set(j.j, posAt(j, t));
+    return m;
+  }, [md, t]);
+  const alive = md.journeys.filter((j) => {
+    const s = states.get(j.j);
+    return s && (s.state === "moving" || s.state === "gap");
+  }).length;
+
+  // drawing
+  useEffect(() => {
+    if (!mv) return;
+    const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
+      const now = tRef.current;
+      if (set.trail && sel) {
+        ctx.strokeStyle = sel.bot ? COLOR.bot : COLOR.human;
+        ctx.lineWidth = 2;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        for (const s of trailTo(sel, now)) {
+          ctx.moveTo(m.X(s[0]), m.Y(s[1]));
+          for (let i = 2; i < s.length; i += 2) ctx.lineTo(m.X(s[i]), m.Y(s[i + 1]));
+        }
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      if (set.events) {
+        for (const e of md.events) {
+          if (e.t > now) break;
+          const age = now - e.t;
+          if (age > MARK_SECONDS || (e.bot && !set.bots)) continue;
+          ctx.globalAlpha = Math.min(1, (MARK_SECONDS - age) / 6);
+          ctx.drawImage(sprite(e.g, e.bot), m.X(e.u) - 9, m.Y(e.v) - 9, 18, 18);
+        }
+        ctx.globalAlpha = 1;
+      }
+      ctx.font = "600 11px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      for (const j of players) {
+        const s = posAt(j, now);
+        if (!s) continue;
+        const x = m.X(s.u),
+          y = m.Y(s.v);
+        const gone = s.state === "dead" || s.state === "left";
+        const on = j.j === selected;
+        ctx.globalAlpha = gone ? 0.45 : 1;
+        if (on) {
+          ctx.beginPath();
+          ctx.arc(x, y, 10, 0, 6.3);
+          ctx.strokeStyle = "#fff";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+        if (s.state === "dead") {
+          ctx.strokeStyle = j.bot ? COLOR.bot : COLOR.human;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(x - 4, y - 4);
+          ctx.lineTo(x + 4, y + 4);
+          ctx.moveTo(x + 4, y - 4);
+          ctx.lineTo(x - 4, y + 4);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(x, y, j.bot ? 4.5 : 5.5, 0, 6.3);
+          ctx.fillStyle = j.bot ? COLOR.bot : COLOR.human;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = j.bot ? "#1b1b1b" : "#fff";
+          ctx.stroke();
+        }
+        if (set.names && (!gone || on)) {
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(0,0,0,0.85)";
+          ctx.strokeText(j.name, x, y - 11);
+          ctx.fillStyle = "#fff";
+          ctx.fillText(j.name, x, y - 11);
+        }
+        ctx.globalAlpha = 1;
+      }
+    };
+    const near = (u: number, v: number): Journey | null => {
+      let best: Journey | null = null,
+        bd = 12 / mv.k;
+      for (const j of players) {
+        const s = posAt(j, tRef.current);
+        if (!s) continue;
+        const d = Math.hypot(s.u - u, s.v - v);
+        if (d < bd) {
+          bd = d;
+          best = j;
+        }
+      }
+      return best;
+    };
+    mv.on({
+      draw,
+      onHover: (u, v) => mv.setHot(!!near(u, v)),
+      onClick: (u, v) => {
+        const j = near(u, v);
+        if (j) onSelect(j.j);
+      },
+      onUserMove: () => {
+        following.current = false;
+      },
+    });
+  }, [mv, md, players, sel, selected, set, onSelect]);
+
+  // a newly picked player is followed again
+  useEffect(() => {
+    following.current = true;
+  }, [selected]);
+
+  // every tick: redraw, and keep the picked player in the middle
+  useEffect(() => {
+    if (!mv) return;
+    if (set.follow && following.current && sel) {
+      const s = posAt(sel, t);
+      if (s) mv.centerOn(s.u, s.v);
+    }
+    mv.invalidate();
+  }, [mv, t, sel, set.follow]);
+
+  const step = useCallback(
+    (d: number) => {
+      const list = players;
+      if (!list.length) return;
+      const i = list.findIndex((j) => j.j === selected);
+      onSelect(list[(i + d + list.length) % list.length].j);
+    },
+    [players, selected, onSelect],
+  );
+  const full = useCallback(() => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else wrap.current?.requestFullscreen();
+  }, []);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (el.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector(".overlay")) return;
+      const k = e.key;
+      if (k === " ") toggle();
+      else if (k === "ArrowLeft") seek(tRef.current - 5 * SPEEDS[si]);
+      else if (k === "ArrowRight") seek(tRef.current + 5 * SPEEDS[si]);
+      else if (k === "ArrowUp") setSi((i) => Math.min(SPEEDS.length - 1, i + 1));
+      else if (k === "ArrowDown") setSi((i) => Math.max(0, i - 1));
+      else if (k === "f" || k === "F") full();
+      else if (k === ",") step(-1);
+      else if (k === ".") step(1);
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [toggle, seek, si, full, step]);
+
+  const scrub = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    seek(((e.clientX - r.left) / r.width) * total);
+  };
+
+  // the picked player's numbers so far
+  let kills = 0,
+    loot = 0;
+  if (sel)
+    for (const e of md.events) {
+      if (e.j !== sel.j || e.t > t) continue;
+      if (e.g === "kill") kills += e.n;
+      else if (e.g === "loot") loot += e.n;
+    }
+  const st = sel ? states.get(sel.j) : null;
+  const badge = !st
+    ? { cls: "", text: "Not in yet" }
+    : st.state === "dead"
+      ? { cls: "red", text: "Dead" }
+      : st.state === "left"
+        ? { cls: "", text: "No more data" }
+        : { cls: "green", text: "Alive" };
+  const line = !sel
+    ? ""
+    : !st
+      ? `First position sample at ${mmss(sel.firstT)}`
+      : st.state === "dead"
+        ? `${sel.died === 2 ? "Died in the storm" : "Killed"} at ${mmss(sel.endT)}`
+        : st.state === "left"
+          ? `Last position sample at ${mmss(sel.lastT)}, no death logged`
+          : st.state === "gap"
+            ? "No position sample right now"
+            : "";
+
+  return (
+    <div className="livewrap" ref={wrap}>
+      <div className="stage card">
+        <canvas ref={canvasRef} aria-label="Live map" />
+        <div className="chips">
+          <div className="chip" title="Time into the match">
+            <ClockIcon />
+            {mmss(t)}
+          </div>
+          <div className="chip" title="Players alive, out of the players that have a file for this match">
+            <UserIcon />
+            <span>
+              {alive}
+              <small>/{md.journeys.length}</small>
+            </span>
+          </div>
+        </div>
+        {sel ? (
+          <div className="pcard">
+            <div className="pcard-tabs">
+              <div className="pcard-name">
+                <p>{sel.name}</p>
+                <span className="t12">{sel.bot ? "Bot" : "Human"}</span>
+                <span className={`badge ${badge.cls}`}>{badge.text}</span>
+              </div>
+              <div className="pcard-nav">
+                <button onClick={() => step(-1)} disabled={players.length < 2} aria-label="Previous player" title="Previous player (,)">
+                  <ChevronLeftIcon />
+                </button>
+                <button onClick={() => step(1)} disabled={players.length < 2} aria-label="Next player" title="Next player (.)">
+                  <ChevronRightIcon />
+                </button>
+                <i />
+                <button onClick={() => onSelect(null)} aria-label="Close">
+                  <XMarkIcon />
+                </button>
+              </div>
+            </div>
+            <div className="pcard-body">
+              <span title="Kills so far">
+                <ViewfinderCircleIcon />
+                {kills}
+              </span>
+              <span title="Loot pickups so far">
+                <ArchiveBoxIcon />
+                {loot}
+              </span>
+              <span className="gap" />
+              <small>{line}</small>
+            </div>
+          </div>
+        ) : null}
+        <ZoomButtons mv={mv} />
+      </div>
+      <div className="playbar">
+        <div
+          className="scrub"
+          role="slider"
+          aria-label="Match time"
+          aria-valuemin={0}
+          aria-valuemax={Math.round(total)}
+          aria-valuenow={Math.round(t)}
+          tabIndex={0}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            scrub(e);
+          }}
+          onPointerMove={(e) => {
+            if (e.buttons & 1) scrub(e);
+          }}
+        >
+          <div className="fill" style={{ width: `${(t / total) * 100}%` }} />
+          <div className="knob" style={{ left: `${(t / total) * 100}%` }} />
+        </div>
+        <div className="playrow">
+          <button className="playbtn" onClick={toggle} aria-label={playing ? "Pause" : "Play"} title="Play or pause (Space)">
+            {playing ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <span className="time">
+            {mmss(t)} / {mmss(total)}
+          </span>
+          <span className="grow" />
+          <div className="speed">
+            <button onClick={() => setSi((i) => Math.max(0, i - 1))} disabled={si === 0} aria-label="Slower">
+              <MinusIcon />
+            </button>
+            <span>{speedLabel(SPEEDS[si])}</span>
+            <button onClick={() => setSi((i) => Math.min(SPEEDS.length - 1, i + 1))} disabled={si === SPEEDS.length - 1} aria-label="Faster">
+              <PlusIcon />
+            </button>
+          </div>
+          <button className="sqbtn" onClick={() => setDrawer(true)} aria-label="Viewer settings" title="Viewer settings">
+            <Cog6ToothIcon />
+          </button>
+          <button className="sqbtn" onClick={full} aria-label="Fullscreen" title="Fullscreen (F)">
+            <Expand20 />
+          </button>
+        </div>
+      </div>
+
+      {drawer ? (
+        <Overlay onClose={() => setDrawer(false)} align="right">
+          <div className="drawer" role="dialog" aria-label="Viewer settings">
+            <div className="drawer-head">
+              <h2 className="h3">Viewer settings</h2>
+              <CloseButton onClick={() => setDrawer(false)} />
+            </div>
+            <div className="drawer-body">
+              <div>
+                <p className="lbl">Playback</p>
+                <div className="speedrow">
+                  <p>Speed</p>
+                  <span>{speedLabel(SPEEDS[si])}</span>
+                </div>
+                <input
+                  className="slider"
+                  type="range"
+                  min={0}
+                  max={SPEEDS.length - 1}
+                  step={1}
+                  value={si}
+                  onChange={(e) => setSi(Number(e.target.value))}
+                  style={{ ["--fill" as string]: `${(si / (SPEEDS.length - 1)) * 100}%` }}
+                  aria-label="Speed"
+                />
+              </div>
+              <div>
+                <p className="lbl">Camera</p>
+                <Switch on={set.follow} onChange={(v) => setSet({ ...set, follow: v })} title="Follow selected player" text="Keep the map centred on the player you pick, until you pan away" />
+              </div>
+              <div>
+                <p className="lbl">Map overlay</p>
+                <Switch on={set.names} onChange={(v) => setSet({ ...set, names: v })} title="Player names" text="Label every player on the map" />
+                <Switch on={set.bots} onChange={(v) => setSet({ ...set, bots: v })} title="Bots" text="Show AI players on the map" />
+                <Switch on={set.events} onChange={(v) => setSet({ ...set, events: v })} title="Event markers" text={`Show kills, deaths and loot pickups for ${MARK_SECONDS} seconds after they happen`} />
+                <Switch on={set.trail} onChange={(v) => setSet({ ...set, trail: v })} title="Player trail" text="The selected player's path since their first position sample" />
+              </div>
+            </div>
+            <div className="drawer-foot">
+              <button className="btn soft" onClick={() => setKeys(true)}>
+                Keyboard shortcuts
+              </button>
+            </div>
+          </div>
+          {keys ? (
+            <Overlay onClose={() => setKeys(false)}>
+              <div className="modal keys" role="dialog" aria-label="Keyboard shortcuts">
+                <div className="keys-head">
+                  <h2 className="h3" style={{ paddingTop: 6 }}>
+                    Keyboard shortcuts
+                  </h2>
+                  <CloseButton big onClick={() => setKeys(false)} />
+                </div>
+                <div className="keys-cols">
+                  <div>
+                    <p className="lbl">Playback</p>
+                    <div className="keyrow">
+                      Play / pause
+                      <span>
+                        <kbd>SPACE</kbd>
+                      </span>
+                    </div>
+                    <div className="keyrow">
+                      <div>
+                        Seek back / forward<small>5s, scaled by speed</small>
+                      </div>
+                      <span>
+                        <kbd>←</kbd>
+                        <kbd>→</kbd>
+                      </span>
+                    </div>
+                    <div className="keyrow">
+                      Slower / faster
+                      <span>
+                        <kbd>↓</kbd>
+                        <kbd>↑</kbd>
+                      </span>
+                    </div>
+                    <p className="lbl">View</p>
+                    <div className="keyrow">
+                      Fullscreen
+                      <span>
+                        <kbd>F</kbd>
+                      </span>
+                    </div>
+                    <div className="keyrow">
+                      Zoom in / out
+                      <span>
+                        <kbd>+</kbd>
+                        <kbd>-</kbd>
+                      </span>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="lbl">Players</p>
+                    <div className="keyrow">
+                      <div>
+                        Previous / next player<small>Every player with a file in this match</small>
+                      </div>
+                      <span>
+                        <kbd>,</kbd>
+                        <kbd>.</kbd>
+                      </span>
+                    </div>
+                    <div className="keyrow">
+                      Fit the whole map
+                      <span>
+                        <kbd>HOME</kbd>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </Overlay>
+          ) : null}
+        </Overlay>
+      ) : null}
+    </div>
+  );
+}

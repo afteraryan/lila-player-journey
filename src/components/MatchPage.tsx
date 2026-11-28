@@ -1,0 +1,649 @@
+"use client";
+
+import Link from "next/link";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type SVGProps } from "react";
+import { ArchiveBoxIcon, BoltIcon, CloudIcon, CpuChipIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, MapIcon, PlayIcon, UserIcon, ViewfinderCircleIcon, XCircleIcon, ArrowTrendingUpIcon } from "@heroicons/react/20/solid";
+import { CheckIcon, ClipboardDocumentIcon, ShareIcon } from "@heroicons/react/24/outline";
+import { clockPHT, dayLabel, mmss, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
+import { COLOR, sprite } from "@/lib/markers";
+import { routeLength } from "@/lib/playback";
+import type { MapView } from "@/lib/mapview";
+import LiveMap from "./LiveMap";
+import { useMapView, ZoomButtons } from "./Stage";
+import { useMapData, useMeta } from "./ui";
+
+type Icon = ComponentType<SVGProps<SVGSVGElement>>;
+const TABS = [
+  { slug: "live-map", name: "Live Map" },
+  { slug: "statistics", name: "Statistics" },
+  { slug: "leaderboard", name: "Leaderboard" },
+  { slug: "timeline", name: "Timeline" },
+  { slug: "maps", name: "Maps" },
+];
+const metres = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)}km` : `${Math.round(m)}m`);
+const sum = (ev: Ev[], f: (e: Ev) => boolean) => ev.reduce((a, e) => a + (f(e) ? e.n : 0), 0);
+
+export default function MatchPage() {
+  const { id, tab: rawTab } = useParams<{ id: string; tab: string }>();
+  const tab = TABS.some((t) => t.slug === rawTab) ? rawTab : "live-map";
+  const sp = useSearchParams();
+  const router = useRouter();
+  const meta = useMeta();
+  const match = meta?.byId.get(id);
+  const data = useMapData(match?.map ?? null);
+  const md = match && data ? data.byMatch.get(match.k) || { journeys: [], events: [] } : null;
+  const info = match && meta ? meta.mapById[match.map] : null;
+
+  const pRaw = sp.get("p");
+  const firstHuman = md?.journeys.find((j) => !j.bot) ?? md?.journeys[0];
+  const selected = pRaw === "none" ? null : pRaw != null && md?.journeys.some((j) => j.j === Number(pRaw)) ? Number(pRaw) : (firstHuman?.j ?? null);
+  const q = (extra: Record<string, string | null> = {}) => {
+    const p = new URLSearchParams();
+    if (pRaw != null) p.set("p", pRaw);
+    for (const [k, v] of Object.entries(extra)) {
+      if (v == null) p.delete(k);
+      else p.set(k, v);
+    }
+    const s = p.toString();
+    return s ? `?${s}` : "";
+  };
+  const select = useCallback(
+    (j: number | null) => {
+      const p = new URLSearchParams(window.location.search);
+      p.set("p", j == null ? "none" : String(j));
+      p.delete("t");
+      router.replace(`${window.location.pathname}?${p}`, { scroll: false });
+    },
+    [router],
+  );
+
+  const [copied, setCopied] = useState<"" | "id" | "link">("");
+  const copy = (what: "id" | "link") => {
+    navigator.clipboard?.writeText(what === "id" ? id : window.location.href);
+    setCopied(what);
+    setTimeout(() => setCopied(""), 1500);
+  };
+
+  if (meta && !match)
+    return (
+      <main className="page">
+        <div className="loading">
+          No match has the ID {id}. <Link href="/matches" style={{ textDecoration: "underline" }}>See all matches</Link>
+        </div>
+      </main>
+    );
+  if (!match || !md || !info)
+    return (
+      <main className="page">
+        <div className="loading">Loading the match</div>
+      </main>
+    );
+
+  const flow = tab === "statistics" || tab === "leaderboard" || tab === "timeline";
+  return (
+    <main className="page">
+      <div className={`matchcol${flow ? " flow" : ""}`}>
+        <div className="matchhead">
+          <div className="who">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/maps/thumb_${match.map}.webp`} alt="" />
+            <div>
+              <h3 className="h3">
+                {info.name} <span className="mono t12">{shortId(match.id)}</span>
+              </h3>
+              <p className="t12">
+                {dayLabel(match.day)} · {clockPHT(match.start)} PHT · {mmss(match.dur)} · {match.humans} {match.humans === 1 ? "human" : "humans"} · {match.bots} {match.bots === 1 ? "bot" : "bots"}
+              </p>
+            </div>
+          </div>
+          <div className="acts">
+            <button className="btn" onClick={() => copy("id")}>
+              {copied === "id" ? <CheckIcon /> : <ClipboardDocumentIcon />}
+              {copied === "id" ? "Copied" : "Copy ID"}
+            </button>
+            <button className="btn primary" onClick={() => copy("link")}>
+              {copied === "link" ? <CheckIcon /> : <ShareIcon />}
+              {copied === "link" ? "Link copied" : "Share"}
+            </button>
+          </div>
+        </div>
+        <div className="tabs tall">
+          <nav aria-label="Match views">
+            {TABS.map((t) => (
+              <Link key={t.slug} href={`/matches/${id}/${t.slug}${q()}`} className={`tab${t.slug === tab ? " on" : ""}`} aria-current={t.slug === tab ? "page" : undefined}>
+                <span>{t.name}</span>
+              </Link>
+            ))}
+          </nav>
+          <div className="side">
+            <PlayerSearch md={md} selected={selected} onSelect={select} />
+          </div>
+        </div>
+        <div className="tabbody">
+          {tab === "live-map" ? <LiveMap key={match.id} match={match} info={info} md={md} selected={selected} onSelect={select} startAt={Number(sp.get("t")) || 0} /> : null}
+          {tab === "statistics" ? <Statistics match={match} info={info} md={md} /> : null}
+          {tab === "leaderboard" ? <Leaderboard match={match} info={info} md={md} selected={selected} onSelect={select} /> : null}
+          {tab === "timeline" ? <Timeline id={id} md={md} /> : null}
+          {tab === "maps" ? <MapsTab match={match} info={info} md={md} type={sp.get("type")} hrefFor={(type) => `/matches/${id}/maps${q({ type })}`} /> : null}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** what the data says when the files of a match do not add up */
+function DataNote({ match, md }: { match: Match; md: MatchData }) {
+  const kills = sum(md.events, (e) => e.g === "kill");
+  const deaths = sum(md.events, (e) => e.g === "death");
+  let text = "";
+  if (match.humans === 0) text = `This match has no human file. It has ${match.bots} bot ${match.bots === 1 ? "file" : "files"} only.`;
+  else if (kills > deaths)
+    text = `${kills} ${kills === 1 ? "kill was" : "kills were"} logged in this match but only ${deaths} ${deaths === 1 ? "death" : "deaths"}. The other ${kills - deaths} killed ${kills - deaths === 1 ? "player has" : "players have"} no file of their own in the data (the match has ${match.humans} human ${match.humans === 1 ? "file" : "files"} and ${match.bots} bot ${match.bots === 1 ? "file" : "files"}).`;
+  if (!text) return null;
+  return (
+    <p className="note">
+      <ExclamationTriangleIcon />
+      <span>{text}</span>
+    </p>
+  );
+}
+
+function PlayerSearch({ md, selected, onSelect }: { md: MatchData; selected: number | null; onSelect: (j: number | null) => void }) {
+  const [q, setQ] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const cur = md.journeys.find((j) => j.j === selected);
+  const s = (q || "").trim().toLowerCase();
+  const hits = md.journeys.filter((j) => !s || j.name.toLowerCase().includes(s));
+  useEffect(() => {
+    if (q == null) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setQ(null);
+    };
+    window.addEventListener("pointerdown", away);
+    return () => window.removeEventListener("pointerdown", away);
+  }, [q]);
+  return (
+    <div className="select" ref={box} style={{ width: "100%" }}>
+      <label className="field">
+        <MagnifyingGlassIcon />
+        <input
+          value={q ?? cur?.name ?? ""}
+          placeholder="Search players…"
+          aria-label="Search players"
+          onFocus={(e) => {
+            setQ("");
+            e.target.select();
+          }}
+          onChange={(e) => setQ(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && hits[0]) {
+              onSelect(hits[0].j);
+              setQ(null);
+              e.currentTarget.blur();
+            } else if (e.key === "Escape") {
+              setQ(null);
+              e.currentTarget.blur();
+            }
+          }}
+        />
+      </label>
+      {q != null ? (
+        <div className="menu down" style={{ left: 0 }}>
+          {hits.map((j) => (
+            <button
+              key={j.j}
+              className={j.j === selected ? "on" : ""}
+              onClick={() => {
+                onSelect(j.j);
+                setQ(null);
+              }}
+            >
+              <i>{j.bot ? <CpuChipIcon style={{ width: 12, height: 12 }} /> : <UserIcon style={{ width: 12, height: 12 }} />}</i>
+              {j.name}
+            </button>
+          ))}
+          {!hits.length ? <p className="empty-note">No player has that name.</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/* ---------- Statistics ---------- */
+
+function StepChart({ times, total, color }: { times: number[]; total: number; color: string }) {
+  const W = 400,
+    H = 96;
+  const n = times.length || 1;
+  let d = `M0 ${H - 2}`;
+  times.forEach((t, i) => {
+    const x = (t / total) * W;
+    d += ` H${x.toFixed(1)} V${(H - 2 - ((i + 1) / n) * (H - 14)).toFixed(1)}`;
+  });
+  d += ` H${W}`;
+  return (
+    <svg className="chart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+      <path d={`${d} V${H} H0 Z`} fill={color} opacity="0.12" />
+      <path d={d} fill="none" stroke={color} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+const STAT_TABS: { slug: string; name: string; Icon: Icon; text: string }[] = [
+  { slug: "combat", name: "Combat", Icon: BoltIcon, text: "Kills and deaths logged over the match" },
+  { slug: "loot", name: "Loot", Icon: ArchiveBoxIcon, text: "Loot pickups logged over the match" },
+  { slug: "movement", name: "Movement", Icon: ArrowTrendingUpIcon, text: "Routes built from position samples, about one every 5 seconds" },
+];
+
+function Statistics({ match, info, md }: { match: Match; info: MapInfo; md: MatchData }) {
+  const [view, setView] = useState("combat");
+  const def = STAT_TABS.find((t) => t.slug === view)!;
+  const ev = md.events;
+  const k = { all: sum(ev, (e) => e.g === "kill"), h: sum(ev, (e) => e.g === "kill" && !e.bot), b: sum(ev, (e) => e.g === "kill" && e.bot), pvp: sum(ev, (e) => e.g === "kill" && e.otherHuman) };
+  const d = { all: sum(ev, (e) => e.g === "death"), h: sum(ev, (e) => e.g === "death" && !e.bot), b: sum(ev, (e) => e.g === "death" && e.bot) };
+  const storm = sum(ev, (e) => e.g === "storm");
+  const l = { all: sum(ev, (e) => e.g === "loot"), h: sum(ev, (e) => e.g === "loot" && !e.bot), b: sum(ev, (e) => e.g === "loot" && e.bot) };
+  const timesOf = (g: string) => ev.filter((e) => e.g === g).flatMap((e) => Array(e.n).fill(e.t) as number[]);
+  const humans = md.journeys.filter((j) => !j.bot),
+    bots = md.journeys.filter((j) => j.bot);
+  const len = (js: Journey[]) => js.reduce((a, j) => a + routeLength(j, info.scale), 0);
+  const longest = md.journeys.reduce<Journey | null>((a, j) => (!a || routeLength(j, info.scale) > routeLength(a, info.scale) ? j : a), null);
+  const minutes = Math.max(1 / 60, match.dur / 60);
+  const pct = (a: number, b: number) => (a + b ? (a / (a + b)) * 100 : 0);
+
+  return (
+    <div className="twocol narrow">
+      <nav className="pick" aria-label="Statistics">
+        <div className="pick-group">
+          {STAT_TABS.map((t) => (
+            <button key={t.slug} className={`pick-item${t.slug === view ? " on" : ""}`} onClick={() => setView(t.slug)} style={{ fontWeight: 500, height: 32, borderRadius: 8 }}>
+              <t.Icon />
+              <span>{t.name}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
+      <div className="stats">
+        <h2>{def.name}</h2>
+        <p>{def.text}</p>
+        <div style={{ marginBottom: 12 }}>
+          <DataNote match={match} md={md} />
+        </div>
+        {view === "combat" ? (
+          <div className="statgrid">
+            <div className="stat w2">
+              <p className="lab">Kills</p>
+              <p className="big">{k.all}</p>
+              <div className="keyline">
+                <span>
+                  <i style={{ background: COLOR.kill }} />
+                  Cumulative over the match
+                </span>
+              </div>
+              <StepChart times={timesOf("kill")} total={match.dur || 1} color={COLOR.kill} />
+            </div>
+            <div className="stat w2">
+              <p className="lab">Who logged the kills</p>
+              <p className="big">
+                {k.h}
+                <small>by humans</small>
+              </p>
+              <div className="bar">
+                <div style={{ width: `${pct(k.h, k.b)}%`, background: COLOR.human }} />
+                <div style={{ width: `${pct(k.b, k.h)}%`, background: COLOR.bot }} />
+              </div>
+              <div className="keyline">
+                <span>
+                  <i style={{ background: COLOR.human }} />
+                  Humans {k.h}
+                </span>
+                <span>
+                  <i style={{ background: COLOR.bot }} />
+                  Bots {k.b}
+                </span>
+              </div>
+              <div className="foot">
+                <span>Kills where the victim was a human</span>
+                <b>{k.pvp}</b>
+              </div>
+            </div>
+            <div className="stat">
+              <p className="lab">Deaths</p>
+              <p className="big">{d.all}</p>
+              <div className="foot">
+                <span>Humans / bots</span>
+                <b>
+                  {d.h} / {d.b}
+                </b>
+              </div>
+            </div>
+            <div className="stat">
+              <p className="lab">Storm deaths</p>
+              <p className="big">{storm}</p>
+              <div className="foot">
+                <span>Share of deaths</span>
+                <b>{d.all + storm ? Math.round((storm / (d.all + storm)) * 100) : 0}%</b>
+              </div>
+            </div>
+            <div className="stat">
+              <p className="lab">Kills per minute</p>
+              <p className="big">{(k.all / minutes).toFixed(1)}</p>
+              <div className="foot">
+                <span>Match length</span>
+                <b>{mmss(match.dur)}</b>
+              </div>
+            </div>
+            <div className="stat">
+              <p className="lab">Players with a file</p>
+              <p className="big">{md.journeys.length}</p>
+              <div className="foot">
+                <span>Humans / bots</span>
+                <b>
+                  {humans.length} / {bots.length}
+                </b>
+              </div>
+            </div>
+          </div>
+        ) : view === "loot" ? (
+          <div className="statgrid">
+            <div className="stat w2">
+              <p className="lab">Loot pickups</p>
+              <p className="big">{l.all}</p>
+              <div className="keyline">
+                <span>
+                  <i style={{ background: COLOR.loot }} />
+                  Cumulative over the match
+                </span>
+              </div>
+              <StepChart times={timesOf("loot")} total={match.dur || 1} color={COLOR.loot} />
+            </div>
+            <div className="stat w2">
+              <p className="lab">Who logged the pickups</p>
+              <p className="big">
+                {l.h}
+                <small>by humans</small>
+              </p>
+              <div className="bar">
+                <div style={{ width: `${pct(l.h, l.b)}%`, background: COLOR.human }} />
+                <div style={{ width: `${pct(l.b, l.h)}%`, background: COLOR.bot }} />
+              </div>
+              <div className="keyline">
+                <span>
+                  <i style={{ background: COLOR.human }} />
+                  Humans {l.h}
+                </span>
+                <span>
+                  <i style={{ background: COLOR.bot }} />
+                  Bots {l.b}
+                </span>
+              </div>
+              <div className="foot">
+                <span>Pickups per minute</span>
+                <b>{(l.all / minutes).toFixed(1)}</b>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="statgrid">
+            <div className="stat w2">
+              <p className="lab">Distance covered by humans</p>
+              <p className="big">{metres(len(humans))}</p>
+              <div className="foot">
+                <span>Per human</span>
+                <b>{humans.length ? metres(len(humans) / humans.length) : "0m"}</b>
+              </div>
+            </div>
+            <div className="stat w2">
+              <p className="lab">Distance covered by bots</p>
+              <p className="big">{metres(len(bots))}</p>
+              <div className="foot">
+                <span>Per bot</span>
+                <b>{bots.length ? metres(len(bots) / bots.length) : "0m"}</b>
+              </div>
+            </div>
+            <div className="stat w2">
+              <p className="lab">Longest route</p>
+              <p className="big">
+                {longest ? metres(routeLength(longest, info.scale)) : "0m"}
+                <small>{longest?.name}</small>
+              </p>
+              <div className="foot">
+                <span>Map width</span>
+                <b>{info.scale}m</b>
+              </div>
+            </div>
+            <div className="stat w2">
+              <p className="lab">Match length</p>
+              <p className="big">{mmss(match.dur)}</p>
+              <div className="foot">
+                <span>Started</span>
+                <b>
+                  {dayLabel(match.day)} {clockPHT(match.start)} PHT
+                </b>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Leaderboard ---------- */
+
+function Leaderboard({ match, info, md, selected, onSelect }: { match: Match; info: MapInfo; md: MatchData; selected: number | null; onSelect: (j: number) => void }) {
+  const rows = useMemo(
+    () =>
+      md.journeys
+        .map((j) => ({
+          j,
+          kills: sum(md.events, (e) => e.j === j.j && e.g === "kill"),
+          loot: sum(md.events, (e) => e.j === j.j && e.g === "loot"),
+          dist: routeLength(j, info.scale),
+        }))
+        .sort((a, b) => Number(a.j.bot) - Number(b.j.bot) || b.kills - a.kills || b.j.endT - a.j.endT),
+    [md, info],
+  );
+  return (
+    <>
+      <DataNote match={match} md={md} />
+      <div className="tablecard">
+        <table>
+          <thead>
+            <tr>
+              <th style={{ width: 56 }}>#</th>
+              <th>Players</th>
+              <th className="r">Kills</th>
+              <th className="r">Loot</th>
+              <th className="r">Distance</th>
+              <th className="r">Last seen</th>
+              <th className="r">Outcome</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={r.j.j} className={`link${r.j.j === selected ? " sel" : ""}`} onClick={() => onSelect(r.j.j)}>
+                <td>{i + 1}</td>
+                <th>
+                  {r.j.name} <span className="badge" style={{ marginLeft: 6 }}>{r.j.bot ? "Bot" : "Human"}</span>
+                </th>
+                <td className="r bold">{r.kills}</td>
+                <td className="r">{r.loot}</td>
+                <td className="r">{metres(r.dist)}</td>
+                <td className="r">{mmss(r.j.endT)}</td>
+                <td className="r">{r.j.died === 2 ? "Died in the storm" : r.j.died === 1 ? "Killed" : "No death logged"}</td>
+              </tr>
+            ))}
+            {!rows.length ? (
+              <tr>
+                <td colSpan={7}>This match has no player files.</td>
+              </tr>
+            ) : null}
+          </tbody>
+        </table>
+      </div>
+    </>
+  );
+}
+
+/* ---------- Timeline ---------- */
+
+const KIND: Record<string, { Icon: Icon; cls: string }> = {
+  kill: { Icon: BoltIcon, cls: "k-kill" },
+  death: { Icon: XCircleIcon, cls: "k-death" },
+  storm: { Icon: CloudIcon, cls: "k-storm" },
+  loot: { Icon: ArchiveBoxIcon, cls: "k-loot" },
+};
+
+function Timeline({ id, md }: { id: string; md: MatchData }) {
+  const name = useMemo(() => new Map(md.journeys.map((j) => [j.j, j.name])), [md]);
+  const rows = md.events;
+  return (
+    <div className="card16">
+      <div className="card-head">
+        <span className="t14">Match timeline</span>
+        <span className="t12">
+          {rows.length} {rows.length === 1 ? "event" : "events"}
+        </span>
+      </div>
+      <ol className="tl">
+        {rows.map((e, i) => {
+          const who = name.get(e.j) || (e.bot ? "A bot" : "A human");
+          const other = e.otherHuman ? "a human" : "a bot";
+          const K = KIND[e.g];
+          return (
+            <li key={i}>
+              <time>{mmss(e.t)}</time>
+              <div className="dotcol">
+                <span className={`dot ${K.cls}`}>
+                  <K.Icon />
+                </span>
+                <span className="stem" />
+              </div>
+              <div className="what">
+                <p>
+                  <b>{who}</b>{" "}
+                  {e.g === "kill" ? (
+                    <>
+                      <span>eliminated</span> <b>{other}</b>
+                    </>
+                  ) : e.g === "death" ? (
+                    <>
+                      <span>was eliminated by</span> <b>{other}</b>
+                    </>
+                  ) : e.g === "storm" ? (
+                    <span>died in the storm</span>
+                  ) : (
+                    <span>picked up loot</span>
+                  )}
+                </p>
+                <p>
+                  {e.g === "kill" ? "Kill" : e.g === "death" ? "Death" : e.g === "storm" ? "Storm death" : "Loot pickup"} · logged by {e.bot ? "a bot" : "a human"}
+                  {e.n > 1 ? ` · ${e.n} rows in the same second` : ""}
+                </p>
+              </div>
+              <Link className="xbtn go" href={`/matches/${id}/live-map?t=${Math.max(0, e.t - 3)}&p=${e.j}`} aria-label={`Play from ${mmss(e.t)}`} title="Watch this moment on the live map">
+                <PlayIcon />
+              </Link>
+            </li>
+          );
+        })}
+        {!rows.length ? <li className="empty-note">No kill, death or loot event was logged in this match.</li> : null}
+      </ol>
+    </div>
+  );
+}
+
+/* ---------- Maps ---------- */
+
+const MAP_LAYERS: { slug: string; name: string; group: string; Icon: Icon; legend: [string, string][] }[] = [
+  { slug: "human-routes", name: "Human Routes", group: "Routes", Icon: MapIcon, legend: [[COLOR.human, "Route"], ["#4ade80", "First sample"], ["#ef4444", "Death"], ["#e5e5e5", "Last sample, no death"]] },
+  { slug: "bot-routes", name: "Bot Routes", group: "Routes", Icon: CpuChipIcon, legend: [[COLOR.bot, "Route"], ["#4ade80", "First sample"], ["#ef4444", "Death"], ["#e5e5e5", "Last sample, no death"]] },
+  { slug: "kills", name: "Kills", group: "Combat", Icon: ViewfinderCircleIcon, legend: [[COLOR.kill, "Kill"]] },
+  { slug: "deaths", name: "Deaths", group: "Combat", Icon: XCircleIcon, legend: [[COLOR.death, "Killed"], [COLOR.storm, "Died in the storm"]] },
+  { slug: "loot", name: "Loot Pickups", group: "Loot", Icon: ArchiveBoxIcon, legend: [[COLOR.loot, "Loot pickup"]] },
+];
+
+function MapsTab({ match, info, md, type, hrefFor }: { match: Match; info: MapInfo; md: MatchData; type: string | null; hrefFor: (type: string) => string }) {
+  const layer = MAP_LAYERS.find((l) => l.slug === type) || MAP_LAYERS[0];
+  const [canvasRef, mv] = useMapView(match.map, info.scale, { fit: 0.9 });
+  useEffect(() => {
+    if (!mv) return;
+    const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
+      const dot = (u: number, v: number, c: string) => {
+        ctx.beginPath();
+        ctx.arc(m.X(u), m.Y(v), 5, 0, 6.3);
+        ctx.fillStyle = c;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#fff";
+        ctx.stroke();
+      };
+      if (layer.group === "Routes") {
+        const bot = layer.slug === "bot-routes";
+        const js = md.journeys.filter((j) => j.bot === bot);
+        ctx.strokeStyle = bot ? COLOR.bot : COLOR.human;
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (const j of js)
+          for (const s of j.segs) {
+            ctx.moveTo(m.X(s[0]), m.Y(s[1]));
+            for (let i = 2; i < s.length; i += 2) ctx.lineTo(m.X(s[i]), m.Y(s[i + 1]));
+          }
+        ctx.stroke();
+        for (const j of js) {
+          const s = j.segs[0];
+          if (s) dot(s[0], s[1], "#4ade80");
+          dot(j.endU, j.endV, j.died ? "#ef4444" : "#e5e5e5");
+        }
+      } else {
+        for (const e of md.events) {
+          const hit = layer.slug === "kills" ? e.g === "kill" : layer.slug === "deaths" ? e.g === "death" || e.g === "storm" : e.g === "loot";
+          if (hit) ctx.drawImage(sprite(e.g, e.bot), m.X(e.u) - 9, m.Y(e.v) - 9, 18, 18);
+        }
+      }
+    };
+    mv.on({ draw });
+  }, [mv, md, layer]);
+  const groups = ["Routes", "Combat", "Loot"];
+  return (
+    <div className="twocol">
+      <nav className="pick tight" aria-label="Map layer">
+        {groups.map((g) => (
+          <div className="pick-group" key={g}>
+            <p className="group-label">{g}</p>
+            {MAP_LAYERS.filter((l) => l.group === g).map((l) => (
+              <Link key={l.slug} href={hrefFor(l.slug)} replace scroll={false} className={`pick-item${l.slug === layer.slug ? " on" : ""}`}>
+                <l.Icon />
+                <span>{l.name}</span>
+              </Link>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="mapside">
+        <div className="stage card">
+          <canvas ref={canvasRef} aria-label={layer.name} />
+          <ZoomButtons mv={mv} />
+        </div>
+        <div className="legend">
+          {layer.legend.map(([c, n]) => (
+            <span key={n}>
+              <i style={{ background: c }} />
+              {n}
+            </span>
+          ))}
+          {layer.group !== "Routes" ? (
+            <span>
+              <i style={{ background: "#1b1b1b", boxShadow: "inset 0 0 0 1.5px #b9b9b9" }} />
+              Ring: logged by a bot
+            </span>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
