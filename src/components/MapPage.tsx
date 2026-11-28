@@ -4,21 +4,27 @@ import { CheckIcon } from "@heroicons/react/16/solid";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clockPHT, dayLabel, loadSpawns, mmss, shortId, type Ev, type Journey, type MapId, type SpawnArea } from "@/lib/data";
-import { around, groupPoints, iconBox, place, spread, type Placed } from "@/lib/cluster";
+import { around, Boxes, groupPoints, iconBox, place, spread, type Placed } from "@/lib/cluster";
 import { COLOR, LCOL, markSize, sprite, whoOf } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
 import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
-import { CheckRow, Field, LayerIcon, useMapData, useMeta } from "./ui";
+import { CheckRow, LayerIcon, useMapData, useMeta } from "./ui";
 
 const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
 const GROUPS = ["Kills", "Deaths", "Loot"] as const;
 const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "killH", "storm"];
-/** Below this zoom kills, deaths and loot are grouped: one icon with a count per busy place. */
-const GROUP_ZOOM = 3;
-/** events within this many pixels join one group, at the zoomed-out icon size of 22 pixels */
-const GROUP_RADIUS = 52;
+// Kills, deaths and loot are grouped in two stages, so a busy place is one icon with a count.
+// Zoomed out, everything within WIDE_RADIUS pixels is one group. From WIDE_ZOOM on, only events that
+// would sit on top of each other (within CLOSE_RADIUS pixels) are grouped. From SINGLE_ZOOM on,
+// every event has its own marker.
+const WIDE_ZOOM = 3;
+const SINGLE_ZOOM = 10;
+const WIDE_RADIUS = 52;
+const CLOSE_RADIUS = 34;
+/** a grouped icon is drawn larger than a single marker, so a group is told apart at a glance */
+const groupSize = (size: number) => Math.max(26, size * 1.3);
 /** groups of different event types often share a spot, so each type leans a little its own way */
 const LEAN: Record<string, [number, number]> = { kill: [-8, -5], death: [8, -5], loot: [0, 9] };
 /** one grouped icon; x and y are pixels from the map's top left corner */
@@ -85,7 +91,6 @@ export default function MapPage() {
   const router = useRouter();
   const info = meta?.mapById[scope.map];
   const [canvasRef, mv] = useMapView(meta ? scope.map : null, info?.scale ?? 1000);
-  const [q, setQ] = useState("");
   const [tip, setTip] = useState<{ x: number; y: number; h: Hit } | null>(null);
   const [spawns, setSpawns] = useState<Record<MapId, SpawnArea[]> | null>(null);
   useEffect(() => {
@@ -136,21 +141,24 @@ export default function MapPage() {
       const key = `${m.k}|${ids.join()}`;
       const old = grouped.current;
       if (old && old.key === key && old.src === parts) return old.items;
-      const R = (GROUP_RADIUS * size) / 22;
+      const wide = m.zoom < WIDE_ZOOM;
+      const R = wide ? WIDE_RADIUS : CLOSE_RADIUS;
+      const big = groupSize(size);
       const items: GroupIcon[] = [];
       for (const id of ids) {
         const list = parts.ev[id];
         if (!list.length) continue;
-        const lean = LEAN[list[0].g] || [0, 0];
+        // close groups stay exactly where their events are
+        const lean = wide ? LEAN[list[0].g] || [0, 0] : [0, 0];
         for (const g of groupPoints(list, m.k, R)) {
-          const x = g.x + (g.one ? 0 : lean[0]),
-            y = g.y + (g.one ? 0 : lean[1]);
-          items.push({ id, n: g.n, one: g.one, x, y, ox: x, oy: y, s: size, badge: null });
+          const x = g.x + (g.n > 1 ? lean[0] : 0),
+            y = g.y + (g.n > 1 ? lean[1] : 0);
+          items.push({ id, n: g.n, one: g.one, x, y, ox: x, oy: y, s: g.n > 1 ? big : size, badge: null });
         }
       }
-      spread(items);
+      spread(items, wide ? 16 : 8);
       // the biggest groups choose the side for their number first
-      const boxes = items.map(iconBox);
+      const boxes = new Boxes(items.map(iconBox));
       ctx.font = "700 10px Inter, system-ui, sans-serif";
       for (const a of items.filter((a) => a.n > 1).sort((a, b) => b.n - a.n)) {
         const t = compact(a.n),
@@ -246,11 +254,11 @@ export default function MapPage() {
           ctx.drawImage(sp, m.X(p[0]) - size / 2, m.Y(p[1]) - size / 2, size, size);
         }
       }
-      const groups = m.zoom < GROUP_ZOOM ? groupsFor(ctx, m, size) : null;
+      const groups = m.zoom < SINGLE_ZOOM ? groupsFor(ctx, m, size) : null;
       if (groups) {
         const ox = m.X(0),
           oy = m.Y(0),
-          far = size + 40;
+          far = groupSize(size) + 40;
         const seen = groups.filter((a) => {
           const x = ox + a.x,
             y = oy + a.y;
@@ -258,7 +266,7 @@ export default function MapPage() {
         });
         for (const a of seen) {
           const e = parts.ev[a.id][0];
-          ctx.drawImage(sprite(e.g, whoOf(e.bot)), ox + a.x - size / 2, oy + a.y - size / 2, size, size);
+          ctx.drawImage(sprite(e.g, whoOf(e.bot)), ox + a.x - a.s / 2, oy + a.y - a.s / 2, a.s, a.s);
         }
         // count badges go on top of every icon, so an icon never hides a number
         ctx.font = "700 10px Inter, system-ui, sans-serif";
@@ -313,7 +321,7 @@ export default function MapPage() {
         }
       };
       const evHit = (id: LayerId, e: Ev): Hit => ({ u: e.u, v: e.v, title: WHAT[id] + (e.n > 1 ? ` ×${e.n}` : ""), m: e.m, t: e.t, j: e.j });
-      const groups = mv.zoom < GROUP_ZOOM ? grouped.current?.items : null;
+      const groups = mv.zoom < SINGLE_ZOOM ? grouped.current?.items : null;
       if (groups)
         for (const a of groups) {
           const gu = a.x / mv.k,
@@ -378,11 +386,17 @@ export default function MapPage() {
     });
   };
 
-  const s = q.trim().toLowerCase();
-  const shown = EVENT_LAYERS.filter((l) => !s || l.name.toLowerCase().includes(s));
-  const anyOn = EVENT_IDS.some((id) => on[id]);
   const tipMatch = tip && info && tip.h.m != null ? info.matches[tip.h.m] : null;
   const group = (g: string) => LAYERS.filter((l) => l.group === g);
+  /** one category: its heading with the checkbox for all of it, then its layers */
+  const category = (g: string, sub = false) => (
+    <fieldset className={`fs${sub ? " sub" : ""}`} key={g} aria-label={g}>
+      {catHead(g, group(g))}
+      {group(g).map((l) => (
+        <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
+      ))}
+    </fieldset>
+  );
   /** the heading of a category with one checkbox for all of its layers: ticked when all are on, a dash when some are */
   const catHead = (name: string, list: readonly { id: LayerId }[]) => {
     const ids = list.map((l) => l.id);
@@ -411,41 +425,13 @@ export default function MapPage() {
         <h3>Map</h3>
         <MapCard meta={meta} />
         <div className="panel-scroll">
-          <fieldset className="fs" aria-label="Spawn">
-            {catHead("Spawn", group("Spawn"))}
-            {group("Spawn").map((l) => (
-              <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
-            ))}
-          </fieldset>
+          {category("Spawn")}
           <div className="fs-head">
             <h2>Events</h2>
-            <button className="minibtn" onClick={() => setLayers(EVENT_IDS, !anyOn)}>
-              {anyOn ? "Hide all" : "Show all"}
-            </button>
           </div>
-          <div style={{ padding: "0 12px" }}>
-            <Field value={q} onChange={setQ} placeholder="Search events…" />
-          </div>
-          {GROUPS.map((g) => {
-            const list = shown.filter((l) => l.group === g);
-            return list.length ? (
-              <fieldset className="fs sub" key={g} aria-label={g}>
-                {catHead(g, group(g))}
-                {list.map((l) => (
-                  <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
-                ))}
-              </fieldset>
-            ) : null;
-          })}
-          {!shown.length ? <p className="empty-note">No event layer has that name.</p> : null}
-          {["Last seen", "Routes"].map((g) => (
-            <fieldset className="fs" key={g} aria-label={g}>
-              {catHead(g, group(g))}
-              {group(g).map((l) => (
-                <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
-              ))}
-            </fieldset>
-          ))}
+          {GROUPS.map((g) => category(g, true))}
+          {category("Last seen")}
+          {category("Routes")}
         </div>
       </div>
       <div className="stage">
