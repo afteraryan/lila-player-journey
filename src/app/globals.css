@@ -419,6 +419,61 @@ main.split {
 .fs.sub legend {
   font-weight: 400;
 }
+/* a category heading with a checkbox that turns the whole category on or off */
+.cathead {
+  height: 24px;
+  margin-bottom: 4px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.03px;
+  color: var(--gray11);
+  cursor: pointer;
+  user-select: none;
+}
+.cathead:hover {
+  color: var(--txt);
+}
+.cathead input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.cathead .cb {
+  width: 16px;
+  height: 16px;
+  margin: 0 2px;
+  border-radius: 5px;
+  position: relative;
+}
+.cathead .cb svg {
+  width: 12px;
+  height: 12px;
+}
+.cathead input:checked + .cb,
+.cathead.some .cb {
+  background: var(--blue9);
+  box-shadow: none;
+}
+.cathead input:checked + .cb svg {
+  display: block;
+}
+.cathead.some .cb::after {
+  content: "";
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: #fff;
+}
+.cathead input:focus-visible + .cb {
+  outline: 2px solid var(--blue10);
+  outline-offset: 2px;
+}
 .fs.sub {
   margin: 0 4px;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowsRightLeftIcon, CheckIcon } from "@heroicons/react/20/solid";
+import { CheckIcon, ChevronUpDownIcon } from "@heroicons/react/20/solid";
 import { clockPHT, dayLabel, mmss, type MapId, type Match, type Meta } from "@/lib/data";
 import { ALL_DAYS, DAYS, daysText, defaultScope, DURMAX, filtersDefault, NMAX, pass, scopeLine, setScope, useView, type Range, type Scope } from "@/lib/store";
 import { CalendarIcon } from "./Glyph";
@@ -24,7 +24,7 @@ export function MapCard({ meta }: { meta: Meta | null }) {
           <span className="t14">{meta?.mapById[scope.map].name ?? " "}</span>
           <span className="t12">{scopeLine(meta?.mapById[scope.map], scope)}</span>
         </span>
-        <ArrowsRightLeftIcon />
+        <ChevronUpDownIcon />
       </button>
       {open && meta ? <Picker meta={meta} start={scope} onClose={() => setOpen(false)} /> : null}
     </>
