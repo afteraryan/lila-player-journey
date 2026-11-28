@@ -18,7 +18,9 @@ const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "k
 // Kills, deaths and loot are grouped so a busy place is one icon with a count. The map has three
 // views and the grouping changes only between them:
 //   far  (below VIEW_MID):        everything within WIDE_RADIUS pixels is one group
-//   mid  (VIEW_MID to VIEW_NEAR): only events within CLOSE_RADIUS pixels of each other are grouped
+//   mid  (VIEW_MID to VIEW_NEAR): only events within CLOSE_RADIUS pixels of each other are grouped.
+//        From FINE_ZOOM on, halfway through the mid view, the groups are split once more into smaller
+//        ones (FINE_RADIUS), so the step to single markers at VIEW_NEAR is not a sudden one.
 //   near (VIEW_NEAR and up):      nothing is grouped, every event has its own marker
 // The groups of a view are worked out once, at the zoom where the view begins. Inside the view they
 // stay the same and only spread apart as the map is zoomed.
@@ -26,6 +28,8 @@ const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "k
 const isGrouped = (id: LayerId, zoom: number) => id !== "storm" && zoom < VIEW_NEAR;
 const WIDE_RADIUS = 52;
 const CLOSE_RADIUS = 46;
+const FINE_ZOOM = 3;
+const FINE_RADIUS = 30;
 /** a grouped icon is drawn larger than a single marker, so a group is told apart at a glance */
 const groupSize = (size: number, wide: boolean) => (wide ? Math.max(26, size * 1.3) : Math.max(18, size * 1.4));
 /** groups of different event types often share a spot, so each type leans a little its own way */
@@ -141,13 +145,15 @@ export default function MapPage() {
     const groupsFor = (ctx: CanvasRenderingContext2D, m: MapView) => {
       if (!parts) return null;
       const ids = DRAW_ORDER.filter((id) => on[id] && isGrouped(id, m.zoom));
-      const wide = m.zoom < VIEW_MID;
-      // the map scale where this view begins: the whole map for the far view, VIEW_MID for the mid view
-      const k = m.fitK * (wide ? 1 : VIEW_MID);
-      const key = `${wide}|${m.fitK}|${ids.join()}`;
+      const wide = m.zoom < VIEW_MID,
+        fine = m.zoom >= FINE_ZOOM;
+      // the zoom where this set of groups begins, and the map scale there
+      const from = wide ? 1 : fine ? FINE_ZOOM : VIEW_MID;
+      const k = m.fitK * from;
+      const key = `${from}|${m.fitK}|${ids.join()}`;
       const old = grouped.current;
       if (old && old.key === key && old.src === parts) return old;
-      const R = wide ? WIDE_RADIUS : CLOSE_RADIUS;
+      const R = wide ? WIDE_RADIUS : fine ? FINE_RADIUS : CLOSE_RADIUS;
       const one = wide ? MARK_FAR : trueSize(m.metres, k);
       const big = groupSize(one, wide);
       const items: GroupIcon[] = [];
