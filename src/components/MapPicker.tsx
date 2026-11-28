@@ -234,6 +234,8 @@ function DateField({ days, counts, onChange }: { days: boolean[]; counts: number
   const [open, setOpen] = useState(false);
   /** the first day of a range being picked, or null */
   const [anchor, setAnchor] = useState<number | null>(null);
+  /** the day under the mouse, to preview the range while it is being picked */
+  const [hov, setHov] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -294,10 +296,21 @@ function DateField({ days, counts, onChange }: { days: boolean[]; counts: number
                     <b>{date}</b>
                   </span>
                 );
-              const on = days[d] && !allOn;
-              const end = on && (d === lo || d === hi);
+              // while a range is being picked, show it growing from the first day to the day under the mouse
+              const pa = anchor !== null && hov !== null ? Math.min(anchor, hov) : null;
+              const pb = anchor !== null && hov !== null ? Math.max(anchor, hov) : null;
+              const on = pa !== null && pb !== null ? d >= pa && d <= pb : days[d] && !allOn;
+              const end = pa !== null && pb !== null ? d === pa || d === pb : on && (d === lo || d === hi);
               return (
-                <button key={date} className={`cal-day${end ? " end" : on ? " in" : ""}`} aria-pressed={on} aria-label={`${dayLabel(d)}, ${counts[d]} matches`} onClick={() => click(d)}>
+                <button
+                  key={date}
+                  className={`cal-day${end ? " end" : on ? " in" : ""}${anchor === d ? " first" : ""}`}
+                  aria-pressed={on}
+                  aria-label={`${dayLabel(d)}, ${counts[d]} matches`}
+                  onClick={() => click(d)}
+                  onMouseEnter={() => setHov(d)}
+                  onMouseLeave={() => setHov(null)}
+                >
                   <b>{date}</b>
                   <small>{counts[d]}</small>
                 </button>

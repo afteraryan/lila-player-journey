@@ -2894,3 +2894,88 @@ button.cal-day.end small {
   color: var(--gray11);
   font-variant-numeric: tabular-nums;
 }
+
+/* calendar: a picked day stays blue under the mouse, and a range shows while it is being picked */
+button.cal-day.in:hover:not(:disabled) {
+  background: oklch(55.41% 0.2428 262.16 / 0.4);
+  color: #fff;
+}
+button.cal-day.end,
+button.cal-day.end:hover:not(:disabled) {
+  background: var(--blue9);
+  color: #fff;
+  box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.85);
+}
+button.cal-day.end:hover:not(:disabled) {
+  background: var(--blue10);
+}
+button.cal-day.first {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+/* one player card: numbers, then events */
+.sidecard.right {
+  width: 252px;
+  top: 52px;
+  max-height: calc(100% - 64px);
+  overflow: hidden;
+}
+.stage.card:has(.sidecard) .zoomer {
+  right: 276px;
+}
+.sidecard .sub-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 12px 4px;
+  border-top: 0.8px solid var(--w10);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--txt2);
+}
+.sidecard ol {
+  flex: 1;
+  min-height: 56px;
+}
+.tl-tip {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  transform: translateX(-50%);
+  z-index: 4;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgb(29 29 29 / 0.96);
+  box-shadow: 0 0 0 1px var(--w17), var(--float);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: pre;
+  pointer-events: none;
+}
+.tl-rows {
+  overflow-x: clip;
+}
+.ppick {
+  width: 320px;
+}
+.ppick .row.away .name,
+.ppick .row.away .mk,
+.ppick .row.away > svg {
+  opacity: 0.45;
+}
+.ppick-foot {
+  gap: 8px;
+  padding: 8px 4px 0 8px;
+}
+.ppick-foot .t12 {
+  flex: 1;
+  min-width: 0;
+  white-space: normal;
+}
+.ppick-foot .minibtn {
+  flex-shrink: 0;
+}
+
+.trackrow {
+  padding: 8px 12px;
+  border-bottom: 0.8px solid var(--w10);
+}
