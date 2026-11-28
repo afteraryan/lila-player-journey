@@ -33,16 +33,10 @@ export function ScoreHow({ match }: { match?: Match }) {
   return (
     <>
       <b className="tiptitle">Match Data Score: how much of a full match is in the data</b>
-      <span>
-        A full match has {FULL_MATCH_FILES} player files (10 humans, 40 bots) and every fight logged by both players. That is 100%.
-      </span>
       <span className="formula">
-        Score = 75% × (player files ÷ {FULL_MATCH_FILES}) + 25% × (fights logged by both sides ÷ all fights)
+        75% × (player files ÷ {FULL_MATCH_FILES}) + 25% × (fights logged by both sides ÷ all fights)
       </span>
-      <span>
-        Player files count most, because a fight can only be logged by both sides when the other player has a file. Only fights a human logged
-        count. A match with no such fight uses the player files share for both parts.
-      </span>
+      <span>100% = all {FULL_MATCH_FILES} players have a file and every fight is logged by both sides.</span>
       {match ? <ScoreThis match={match} /> : null}
     </>
   );
@@ -51,8 +45,8 @@ export function ScoreHow({ match }: { match?: Match }) {
 function ScoreThis({ match: m }: { match: Match }) {
   return (
     <span className="this">
-      This match: {Math.min(m.files, FULL_MATCH_FILES)} of {FULL_MATCH_FILES} player files,{" "}
-      {m.fights ? `${m.both} of ${m.fights} ${m.fights === 1 ? "fight" : "fights"} logged by both sides` : "no fight logged by a human"} ={" "}
+      This match: {Math.min(m.files, FULL_MATCH_FILES)} of {FULL_MATCH_FILES} files,{" "}
+      {m.fights ? `${m.both} of ${m.fights} ${m.fights === 1 ? "fight" : "fights"}` : "no fights"} ={" "}
       <b>{scorePct(m.score)}</b>
     </span>
   );
