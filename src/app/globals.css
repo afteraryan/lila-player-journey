@@ -1945,34 +1945,52 @@ td.bold {
   flex-direction: column;
   gap: 8px;
 }
-.tl-pick {
+.tl-bar {
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.tl-pick button {
-  height: 24px;
-  display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border-radius: 6px;
-  background: var(--w7);
-  color: var(--txt2);
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: background 0.15s ease-out;
+  gap: 12px;
 }
-.tl-pick button:hover {
-  background: var(--w13);
+.tl-bar .btn svg:last-child {
+  width: 14px;
+  height: 14px;
+  color: rgb(255 255 255 / 0.93);
 }
-.tl-pick button.on {
-  background: var(--sel-bg);
-  color: var(--sel-tx);
+.ppick {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 8px 8px;
+  border-radius: 14px;
+  background: var(--g2);
+  box-shadow: var(--pop);
+}
+.ppick > .field {
+  margin: 0 4px;
+  background: transparent;
+}
+.ppick-list {
+  max-height: 300px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--w13) transparent;
+}
+.ppick .row {
+  height: 36px;
+}
+.ppick-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 4px 0 12px;
+  border-top: 0.8px solid var(--line);
 }
 .tl-rows {
   max-height: 118px;
@@ -1996,7 +2014,7 @@ td.bold {
   z-index: 2;
 }
 .tl-name {
-  width: 108px;
+  width: 128px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -2008,6 +2026,30 @@ td.bold {
   color: var(--txt2);
   white-space: nowrap;
   overflow: hidden;
+}
+.tl-name span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tl-name button {
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--txt3);
+}
+.tl-name button:hover {
+  background: var(--w10);
+  color: var(--txt);
+}
+.tl-name button svg {
+  width: 12px;
+  height: 12px;
 }
 .tl-track {
   position: relative;
