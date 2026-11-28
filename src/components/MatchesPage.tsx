@@ -135,6 +135,7 @@ export default function MatchesPage() {
                           setPage(0);
                         }}
                       >
+                        {c.k === "map" ? <GlobeAltIcon /> : c.k === "q" ? <ChartBarIcon /> : null}
                         {c.name}
                         <i>{sort.k === c.k ? (sort.dir > 0 ? "↑" : "↓") : ""}</i>
                       </button>
@@ -168,9 +169,7 @@ export default function MatchesPage() {
                     <td className="r">{m.bots}</td>
                     <td className="r">{m.humans + m.bots}</td>
                     <td className="r">
-                      <Tip tip={<ScoreHow match={m} />}>
-                        <ScoreMeter score={m.score} />
-                      </Tip>
+                      <ScoreMeter score={m.score} />
                     </td>
                   </tr>
                 ))}

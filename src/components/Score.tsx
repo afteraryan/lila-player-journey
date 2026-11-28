@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
-import { FULL_MATCH_FILES, scorePct, type Match } from "@/lib/data";
+import { FULL_MATCH_FILES, scorePct } from "@/lib/data";
 
 /**
  * Shows a box under its children while the pointer is on them. The box is fixed to the window,
@@ -28,8 +28,8 @@ export function Tip({ tip, children, className }: { tip: ReactNode; children: Re
   );
 }
 
-/** what the score measures and how it is worked out */
-export function ScoreHow({ match }: { match?: Match }) {
+/** what the score measures and how it is worked out (shown on the table heading) */
+export function ScoreHow() {
   return (
     <>
       <b className="tiptitle">Match Data Score: how much of a full match is in the data</b>
@@ -37,18 +37,7 @@ export function ScoreHow({ match }: { match?: Match }) {
         75% × (player files ÷ {FULL_MATCH_FILES}) + 25% × (fights logged by both sides ÷ all fights)
       </span>
       <span>100% = all {FULL_MATCH_FILES} players have a file and every fight is logged by both sides.</span>
-      {match ? <ScoreThis match={match} /> : null}
     </>
-  );
-}
-
-function ScoreThis({ match: m }: { match: Match }) {
-  return (
-    <span className="this">
-      This match: {Math.min(m.files, FULL_MATCH_FILES)} of {FULL_MATCH_FILES} files,{" "}
-      {m.fights ? `${m.both} of ${m.fights} ${m.fights === 1 ? "fight" : "fights"}` : "no fights"} ={" "}
-      <b>{scorePct(m.score)}</b>
-    </span>
   );
 }
 

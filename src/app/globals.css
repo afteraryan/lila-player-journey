@@ -3150,14 +3150,10 @@ button.cal-day.first {
   color: var(--txt);
   font-weight: 500;
 }
-.tipbox .this {
-  padding-top: 8px;
-  border-top: 0.8px solid var(--w13);
-  color: var(--txt);
-}
-.headscore {
-  cursor: help;
-  border-bottom: 1px dotted var(--w23);
+.thsort svg {
+  width: 16px;
+  height: 16px;
+  color: var(--txt2);
 }
 .headscore b {
   color: var(--txt);
