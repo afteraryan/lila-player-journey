@@ -77,19 +77,20 @@ export function sprite(k: GlyphKey | Group, who?: Who): HTMLCanvasElement {
 /** size a marker is stamped at on the map, in CSS pixels (the glyph itself is three quarters of it) */
 export const MARK = 26;
 
-// Icon size that follows the map. Zoomed out, an icon is a readable MARK_FAR pixels. Zoomed in, it is
-// true to the map: MARK_METRES across, never under MARK_MIN or over MARK_MAX pixels, so it stays
-// smaller than a building. Between the two zoom levels it shrinks smoothly.
-const MARK_FAR = 22;
+// The map has three views, and everything that depends on zoom switches only between them:
+// far (below VIEW_MID), mid (VIEW_MID up to VIEW_NEAR) and near (VIEW_NEAR and up).
+export const VIEW_MID = 2;
+export const VIEW_NEAR = 4;
+/** icon size in the far view, in CSS pixels */
+export const MARK_FAR = 22;
 const MARK_METRES = 6;
 const MARK_MIN = 12;
 const MARK_MAX = 40;
-const FAR_ZOOM = 1.5; // up to this zoom the icon is MARK_FAR
-const REAL_ZOOM = 3; // from this zoom the icon is true to the map
+/** an icon at its true size on the map: MARK_METRES across, never under MARK_MIN or over MARK_MAX pixels */
+export const trueSize = (metres: number, k: number) => Math.min(MARK_MAX, Math.max(MARK_MIN, ((MARK_METRES * 10000) / metres) * k));
+/** icon size for the present zoom: readable in the far view, true to the map from the mid view on */
 export function markSize(m: MapView): number {
-  const real = Math.min(MARK_MAX, Math.max(MARK_MIN, ((MARK_METRES * 10000) / m.metres) * m.k));
-  const f = Math.min(1, Math.max(0, (m.zoom - FAR_ZOOM) / (REAL_ZOOM - FAR_ZOOM)));
-  return MARK_FAR + (real - MARK_FAR) * f * f * (3 - 2 * f);
+  return m.zoom < VIEW_MID ? MARK_FAR : trueSize(m.metres, m.k);
 }
 export function stamp(ctx: CanvasRenderingContext2D, k: GlyphKey | Group, x: number, y: number, size = MARK, who?: Who) {
   ctx.drawImage(sprite(k, who), x - size / 2, y - size / 2, size, size);
