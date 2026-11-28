@@ -224,7 +224,6 @@ export default function MapPage() {
       // icons follow the map the same way players do on a match's Live Map
       const size = markSize(m);
       const pad = size / m.k;
-      const labels = m.zoom >= 3;
       const off = (u: number, v: number) => u < vis.u0 - pad || u > vis.u1 + pad || v < vis.v0 - pad || v > vis.v1 + pad;
       ctx.font = "600 10px Inter, system-ui, sans-serif";
       ctx.textBaseline = "middle";
@@ -301,15 +300,8 @@ export default function MapPage() {
           if (off(e.u, e.v)) continue;
           const x = m.X(e.u),
             y = m.Y(e.v);
+          // a row that stands for several identical events has no number on the map: pointing at it says how many
           ctx.drawImage(sp, x - h, y - h, size, size);
-          if (labels && e.n > 1) {
-            const t = `×${e.n}`;
-            ctx.lineWidth = 3;
-            ctx.strokeStyle = "rgba(0,0,0,0.8)";
-            ctx.strokeText(t, x + h, y);
-            ctx.fillStyle = "#fff";
-            ctx.fillText(t, x + h, y);
-          }
         }
       }
     };
@@ -324,7 +316,7 @@ export default function MapPage() {
           best = make();
         }
       };
-      const evHit = (id: LayerId, e: Ev): Hit => ({ u: e.u, v: e.v, title: WHAT[id] + (e.n > 1 ? ` ×${e.n}` : ""), m: e.m, t: e.t, j: e.j });
+      const evHit = (id: LayerId, e: Ev): Hit => ({ u: e.u, v: e.v, title: WHAT[id] + (e.n > 1 ? `, ${e.n} times in the same second` : ""), m: e.m, t: e.t, j: e.j });
       const groups = mv.zoom < LOOT_SINGLE_ZOOM ? grouped.current?.items : null;
       if (groups)
         for (const a of groups) {
