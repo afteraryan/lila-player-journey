@@ -23,6 +23,12 @@ const WIDE_ZOOM = 3;
 const SINGLE_ZOOM = 4;
 /** loot has about five times as many markers as kills and deaths together, so it stays grouped longer */
 const LOOT_SINGLE_ZOOM = 5.3;
+/**
+ * Groups are worked out at fixed zoom steps (each 1.25 times the last), not at every zoom value.
+ * Between two steps the same groups are kept and only move with the map, so nothing regroups or
+ * jumps while the zoom changes a little.
+ */
+const ZOOM_STEP = 1.25;
 /** is this layer drawn as groups at this zoom (storm deaths never are) */
 const isGrouped = (id: LayerId, zoom: number) => id !== "storm" && zoom < (id === "lootH" || id === "lootB" ? LOOT_SINGLE_ZOOM : SINGLE_ZOOM);
 const WIDE_RADIUS = 52;
@@ -135,17 +141,20 @@ export default function MapPage() {
   }, [c, areas]);
 
   // the grouped icons of the last zoom level drawn, kept so dragging the map does not regroup them
-  const grouped = useRef<{ key: string; src: unknown; items: GroupIcon[] } | null>(null);
+  const grouped = useRef<{ key: string; src: unknown; items: GroupIcon[]; k: number } | null>(null);
 
   useEffect(() => {
     if (!mv) return;
-    const groupsFor = (ctx: CanvasRenderingContext2D, m: MapView, size: number): GroupIcon[] => {
-      if (!parts) return [];
+    const groupsFor = (ctx: CanvasRenderingContext2D, m: MapView, size: number) => {
+      if (!parts) return null;
       const ids = DRAW_ORDER.filter((id) => on[id] && isGrouped(id, m.zoom));
-      const key = `${m.k}|${ids.join()}`;
-      const old = grouped.current;
-      if (old && old.key === key && old.src === parts) return old.items;
       const wide = m.zoom < WIDE_ZOOM;
+      // the zoom step this zoom belongs to, and the map scale of that step
+      const step = Math.round(Math.log(m.zoom) / Math.log(ZOOM_STEP));
+      const k = m.fitK * Math.pow(ZOOM_STEP, step);
+      const key = `${step}|${m.fitK}|${wide}|${ids.join()}`;
+      const old = grouped.current;
+      if (old && old.key === key && old.src === parts) return old;
       const R = wide ? WIDE_RADIUS : CLOSE_RADIUS;
       const big = groupSize(size, wide);
       const items: GroupIcon[] = [];
@@ -154,7 +163,7 @@ export default function MapPage() {
         if (!list.length) continue;
         // close groups stay exactly where their events are
         const lean = wide ? LEAN[list[0].g] || [0, 0] : [0, 0];
-        for (const g of groupPoints(list, m.k, R)) {
+        for (const g of groupPoints(list, k, R)) {
           const x = g.x + (g.n > 1 ? lean[0] : 0),
             y = g.y + (g.n > 1 ? lean[1] : 0);
           items.push({ id, n: g.n, one: g.one, x, y, ox: x, oy: y, s: g.n > 1 ? big : size, badge: null });
@@ -170,8 +179,7 @@ export default function MapPage() {
         const q = place(boxes, a.x, a.y, w, 14, around(a.s, w, 14), 3);
         a.badge = { x: q[0], y: q[1], w, t };
       }
-      grouped.current = { key, src: parts, items };
-      return items;
+      return (grouped.current = { key, src: parts, items, k });
     };
     const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
       if (!parts || !c) return;
@@ -259,25 +267,28 @@ export default function MapPage() {
       }
       const groups = m.zoom < LOOT_SINGLE_ZOOM ? groupsFor(ctx, m, size) : null;
       if (groups) {
-        const ox = m.X(0),
+        // a group sits where its events are at the present zoom, plus the nudge it got at its zoom step
+        const f = m.k / groups.k,
+          ox = m.X(0),
           oy = m.Y(0),
           far = groupSize(size, true) + 40;
-        const seen = groups.filter((a) => {
-          const x = ox + a.x,
-            y = oy + a.y;
-          return x > -far && y > -far && x < m.w + far && y < m.h + far;
-        });
-        for (const a of seen) {
+        const seen: { a: GroupIcon; x: number; y: number }[] = [];
+        for (const a of groups.items) {
+          const x = ox + a.ox * f + (a.x - a.ox),
+            y = oy + a.oy * f + (a.y - a.oy);
+          if (x > -far && y > -far && x < m.w + far && y < m.h + far) seen.push({ a, x, y });
+        }
+        for (const { a, x, y } of seen) {
           const e = parts.ev[a.id][0];
-          ctx.drawImage(sprite(e.g, whoOf(e.bot)), ox + a.x - a.s / 2, oy + a.y - a.s / 2, a.s, a.s);
+          ctx.drawImage(sprite(e.g, whoOf(e.bot)), x - a.s / 2, y - a.s / 2, a.s, a.s);
         }
         // count badges go on top of every icon, so an icon never hides a number
         ctx.font = "700 10px Inter, system-ui, sans-serif";
         ctx.textAlign = "center";
-        for (const a of seen) {
+        for (const { a, x, y } of seen) {
           if (!a.badge) continue;
-          const bx = ox + a.badge.x,
-            by = oy + a.badge.y;
+          const bx = x + (a.badge.x - a.x),
+            by = y + (a.badge.y - a.y);
           ctx.beginPath();
           ctx.roundRect(bx, by, a.badge.w, 14, 7);
           ctx.fillStyle = "rgba(14,14,18,.94)";
@@ -317,11 +328,12 @@ export default function MapPage() {
         }
       };
       const evHit = (id: LayerId, e: Ev): Hit => ({ u: e.u, v: e.v, title: WHAT[id] + (e.n > 1 ? `, ${e.n} times in the same second` : ""), m: e.m, t: e.t, j: e.j });
-      const groups = mv.zoom < LOOT_SINGLE_ZOOM ? grouped.current?.items : null;
+      const groups = mv.zoom < LOOT_SINGLE_ZOOM ? grouped.current : null;
       if (groups)
-        for (const a of groups) {
-          const gu = a.x / mv.k,
-            gv = a.y / mv.k;
+        for (const a of groups.items) {
+          const f = mv.k / groups.k;
+          const gu = (a.ox * f + (a.x - a.ox)) / mv.k,
+            gv = (a.oy * f + (a.y - a.oy)) / mv.k;
           const one = a.one;
           tryAt(gu, gv, () =>
             one
