@@ -9,6 +9,7 @@ import { DateField } from "./MapPicker";
 import { ViewIcon } from "./Glyph";
 import { Field, Select, useMeta } from "./ui";
 import { ScoreHow, ScoreMeter, Tip } from "./Score";
+import { MultiSelect } from "./MultiSelect";
 
 const PER_PAGE = 25;
 type SortKey = "date" | "id" | "map" | "dur" | "h" | "b" | "p" | "q";
@@ -46,7 +47,7 @@ export default function MatchesPage() {
   const meta = useMeta();
   const router = useRouter();
   const [q, setQ] = useState("");
-  const [map, setMap] = useState<MapId | "all">("all");
+  const [maps, setMaps] = useState<MapId[]>(() => [...MAP_IDS]);
   const [days, setDays] = useState<boolean[]>(ALL_DAYS);
   const [band, setBand] = useState<Band>("all");
   const [page, setPage] = useState(0);
@@ -56,12 +57,14 @@ export default function MatchesPage() {
     if (!meta) return [];
     const s = q.trim().toLowerCase();
     return meta.maps
-      .flatMap((m) => (map === "all" || map === m.id ? m.matches : []))
+      .flatMap((m) => m.matches)
       .filter((m) => !s || m.id.toLowerCase().includes(s))
       .filter((m) => BANDS.find((b) => b.value === band)!.ok(m.score))
       .sort((a, b) => (SORTS[sort.k](a) - SORTS[sort.k](b)) * sort.dir || a.start - b.start);
-  }, [meta, q, map, band, sort]);
-  const rows = base.filter((m) => days[m.day]);
+  }, [meta, q, band, sort]);
+  // the map counts follow the other filters; the day counts follow the maps
+  const onMaps = base.filter((m) => maps.includes(m.map));
+  const rows = onMaps.filter((m) => days[m.day]);
   const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
   const at = Math.min(page, pages - 1);
   const shown = rows.slice(at * PER_PAGE, (at + 1) * PER_PAGE);
@@ -74,7 +77,7 @@ export default function MatchesPage() {
           <div className="tools">
             <DateField
               days={days}
-              counts={DAYS.map((d) => base.filter((m) => m.day === d).length)}
+              counts={DAYS.map((d) => onMaps.filter((m) => m.day === d).length)}
               onChange={(v) => {
                 setDays(v);
                 setPage(0);
@@ -88,14 +91,15 @@ export default function MatchesPage() {
               }}
               placeholder="Search matches by ID…"
             />
-            <Select
+            <MultiSelect
               icon={<GlobeAltIcon />}
-              value={map}
+              allLabel="All maps"
+              value={maps}
               onChange={(v) => {
-                setMap(v);
+                setMaps(v);
                 setPage(0);
               }}
-              options={[{ value: "all" as const, label: "All maps" }, ...(meta?.maps ?? []).map((m) => ({ value: m.id, label: m.name }))]}
+              options={(meta?.maps ?? []).map((m) => ({ value: m.id, label: m.name, pic: `/maps/thumb_${m.id}.webp`, count: base.filter((x) => x.map === m.id && days[x.day]).length }))}
             />
             <Select
               icon={<ChartBarIcon />}
