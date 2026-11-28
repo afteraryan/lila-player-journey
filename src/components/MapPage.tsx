@@ -21,6 +21,10 @@ const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "k
 // grouped: every event has its own marker at its true size on the map.
 const WIDE_ZOOM = 3;
 const SINGLE_ZOOM = 4;
+/** loot has about five times as many markers as kills and deaths together, so it stays grouped longer */
+const LOOT_SINGLE_ZOOM = 6;
+/** is this layer drawn as groups at this zoom (storm deaths never are) */
+const isGrouped = (id: LayerId, zoom: number) => id !== "storm" && zoom < (id === "lootH" || id === "lootB" ? LOOT_SINGLE_ZOOM : SINGLE_ZOOM);
 const WIDE_RADIUS = 52;
 const CLOSE_RADIUS = 30;
 /** a grouped icon is drawn larger than a single marker, so a group is told apart at a glance */
@@ -137,7 +141,7 @@ export default function MapPage() {
     if (!mv) return;
     const groupsFor = (ctx: CanvasRenderingContext2D, m: MapView, size: number): GroupIcon[] => {
       if (!parts) return [];
-      const ids = DRAW_ORDER.filter((id) => on[id] && id !== "storm");
+      const ids = DRAW_ORDER.filter((id) => on[id] && isGrouped(id, m.zoom));
       const key = `${m.k}|${ids.join()}`;
       const old = grouped.current;
       if (old && old.key === key && old.src === parts) return old.items;
@@ -254,7 +258,7 @@ export default function MapPage() {
           ctx.drawImage(sp, m.X(p[0]) - size / 2, m.Y(p[1]) - size / 2, size, size);
         }
       }
-      const groups = m.zoom < SINGLE_ZOOM ? groupsFor(ctx, m, size) : null;
+      const groups = m.zoom < LOOT_SINGLE_ZOOM ? groupsFor(ctx, m, size) : null;
       if (groups) {
         const ox = m.X(0),
           oy = m.Y(0),
@@ -288,7 +292,7 @@ export default function MapPage() {
         ctx.textAlign = "left";
       }
       for (const id of DRAW_ORDER) {
-        if (!on[id] || (groups && id !== "storm")) continue;
+        if (!on[id] || isGrouped(id, m.zoom)) continue;
         const list = parts.ev[id];
         if (!list.length) continue;
         const sp = sprite(list[0].g, id === "storm" ? undefined : whoOf(list[0].bot));
@@ -321,7 +325,7 @@ export default function MapPage() {
         }
       };
       const evHit = (id: LayerId, e: Ev): Hit => ({ u: e.u, v: e.v, title: WHAT[id] + (e.n > 1 ? ` ×${e.n}` : ""), m: e.m, t: e.t, j: e.j });
-      const groups = mv.zoom < SINGLE_ZOOM ? grouped.current?.items : null;
+      const groups = mv.zoom < LOOT_SINGLE_ZOOM ? grouped.current?.items : null;
       if (groups)
         for (const a of groups) {
           const gu = a.x / mv.k,
@@ -334,7 +338,7 @@ export default function MapPage() {
           );
         }
       for (const id of DRAW_ORDER) {
-        if (!on[id] || (groups && id !== "storm")) continue;
+        if (!on[id] || isGrouped(id, mv.zoom)) continue;
         for (const e of parts.ev[id]) tryAt(e.u, e.v, () => evHit(id, e));
       }
       for (const j of [...(on.spawnH ? parts.humans : []), ...(on.spawnB ? parts.bots : [])]) {
