@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { clockPHT, dayLabel, loadSpawns, mmss, shortId, type Ev, type Journey, type MapId, type SpawnArea } from "@/lib/data";
-import { COLOR, markSize, sprite, whoOf } from "@/lib/markers";
+import { around, groupPoints, iconBox, place, spread, type Placed } from "@/lib/cluster";
+import { COLOR, LCOL, markSize, sprite, whoOf } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
 import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
 import { MapCard } from "./MapPicker";
@@ -13,6 +14,21 @@ import { CheckRow, Field, LayerIcon, useMapData, useMeta } from "./ui";
 const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
 const GROUPS = ["Kills", "Deaths", "Loot"] as const;
 const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "killH", "storm"];
+/** Below this zoom kills, deaths and loot are grouped: one icon with a count per busy place. */
+const GROUP_ZOOM = 3;
+/** events within this many pixels join one group, at the zoomed-out icon size of 22 pixels */
+const GROUP_RADIUS = 52;
+/** groups of different event types often share a spot, so each type leans a little its own way */
+const LEAN: Record<string, [number, number]> = { kill: [-8, -5], death: [8, -5], loot: [0, 9] };
+/** one grouped icon; x and y are pixels from the map's top left corner */
+interface GroupIcon extends Placed {
+  id: LayerId;
+  n: number;
+  one: Ev | null;
+  /** the count badge: its box and text, when the group holds more than one event */
+  badge: { x: number; y: number; w: number; t: string } | null;
+}
+
 /** A thing on the map that can be pointed at: an event, a spawn, a last position or a spawn area. */
 interface Hit {
   u: number;
@@ -23,6 +39,8 @@ interface Hit {
   t?: number;
   j?: number;
   note?: string;
+  /** a group of several events: a click zooms in on it */
+  group?: boolean;
 }
 const WHAT: Record<LayerId, string> = {
   spawnH: "Human spawn (first position logged)",
@@ -41,6 +59,9 @@ const WHAT: Record<LayerId, string> = {
   lootH: "Loot picked up by a human",
   lootB: "Loot picked up by a bot",
 };
+
+/** "kills by humans", "loot by bots": the layer's name inside a sentence */
+const NAME_OF = Object.fromEntries(LAYERS.map((l) => [l.id, l.name.charAt(0).toLowerCase() + l.name.slice(1)])) as Record<LayerId, string>;
 
 /** where a route begins: its first position sample */
 const startOf = (j: Journey): [number, number] | null => (j.segs[0] ? [j.segs[0][0], j.segs[0][1]] : null);
@@ -103,8 +124,42 @@ export default function MapPage() {
     return { ev, count, humans, bots, lastH, lastB, pathH: routePath(humans), pathB: routePath(bots) };
   }, [c, areas]);
 
+  // the grouped icons of the last zoom level drawn, kept so dragging the map does not regroup them
+  const grouped = useRef<{ key: string; src: unknown; items: GroupIcon[] } | null>(null);
+
   useEffect(() => {
     if (!mv) return;
+    const groupsFor = (ctx: CanvasRenderingContext2D, m: MapView, size: number): GroupIcon[] => {
+      if (!parts) return [];
+      const ids = DRAW_ORDER.filter((id) => on[id] && id !== "storm");
+      const key = `${m.k}|${ids.join()}`;
+      const old = grouped.current;
+      if (old && old.key === key && old.src === parts) return old.items;
+      const R = (GROUP_RADIUS * size) / 22;
+      const items: GroupIcon[] = [];
+      for (const id of ids) {
+        const list = parts.ev[id];
+        if (!list.length) continue;
+        const lean = LEAN[list[0].g] || [0, 0];
+        for (const g of groupPoints(list, m.k, R)) {
+          const x = g.x + (g.one ? 0 : lean[0]),
+            y = g.y + (g.one ? 0 : lean[1]);
+          items.push({ id, n: g.n, one: g.one, x, y, ox: x, oy: y, s: size, badge: null });
+        }
+      }
+      spread(items);
+      // the biggest groups choose the side for their number first
+      const boxes = items.map(iconBox);
+      ctx.font = "700 10px Inter, system-ui, sans-serif";
+      for (const a of items.filter((a) => a.n > 1).sort((a, b) => b.n - a.n)) {
+        const t = compact(a.n),
+          w = Math.max(15, ctx.measureText(t).width + 8);
+        const q = place(boxes, a.x, a.y, w, 14, around(a.s, w, 14), 3);
+        a.badge = { x: q[0], y: q[1], w, t };
+      }
+      grouped.current = { key, src: parts, items };
+      return items;
+    };
     const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
       if (!parts || !c) return;
       const few = c.matches === 1;
@@ -190,8 +245,41 @@ export default function MapPage() {
           ctx.drawImage(sp, m.X(p[0]) - size / 2, m.Y(p[1]) - size / 2, size, size);
         }
       }
+      const groups = m.zoom < GROUP_ZOOM ? groupsFor(ctx, m, size) : null;
+      if (groups) {
+        const ox = m.X(0),
+          oy = m.Y(0),
+          far = size + 40;
+        const seen = groups.filter((a) => {
+          const x = ox + a.x,
+            y = oy + a.y;
+          return x > -far && y > -far && x < m.w + far && y < m.h + far;
+        });
+        for (const a of seen) {
+          const e = parts.ev[a.id][0];
+          ctx.drawImage(sprite(e.g, whoOf(e.bot)), ox + a.x - size / 2, oy + a.y - size / 2, size, size);
+        }
+        // count badges go on top of every icon, so an icon never hides a number
+        ctx.font = "700 10px Inter, system-ui, sans-serif";
+        ctx.textAlign = "center";
+        for (const a of seen) {
+          if (!a.badge) continue;
+          const bx = ox + a.badge.x,
+            by = oy + a.badge.y;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, a.badge.w, 14, 7);
+          ctx.fillStyle = "rgba(14,14,18,.94)";
+          ctx.fill();
+          ctx.lineWidth = 1;
+          ctx.strokeStyle = LCOL[parts.ev[a.id][0].g];
+          ctx.stroke();
+          ctx.fillStyle = "#fff";
+          ctx.fillText(a.badge.t, bx + a.badge.w / 2, by + 7.5);
+        }
+        ctx.textAlign = "left";
+      }
       for (const id of DRAW_ORDER) {
-        if (!on[id]) continue;
+        if (!on[id] || (groups && id !== "storm")) continue;
         const list = parts.ev[id];
         if (!list.length) continue;
         const sp = sprite(list[0].g, id === "storm" ? undefined : whoOf(list[0].bot));
@@ -223,9 +311,22 @@ export default function MapPage() {
           best = make();
         }
       };
+      const evHit = (id: LayerId, e: Ev): Hit => ({ u: e.u, v: e.v, title: WHAT[id] + (e.n > 1 ? ` ×${e.n}` : ""), m: e.m, t: e.t, j: e.j });
+      const groups = mv.zoom < GROUP_ZOOM ? grouped.current?.items : null;
+      if (groups)
+        for (const a of groups) {
+          const gu = a.x / mv.k,
+            gv = a.y / mv.k;
+          const one = a.one;
+          tryAt(gu, gv, () =>
+            one
+              ? { ...evHit(a.id, one), u: gu, v: gv }
+              : { u: gu, v: gv, title: `${a.n.toLocaleString("en-US")} ${NAME_OF[a.id]}`, note: "Click to zoom in on this place", group: true },
+          );
+        }
       for (const id of DRAW_ORDER) {
-        if (!on[id]) continue;
-        for (const e of parts.ev[id]) tryAt(e.u, e.v, () => ({ u: e.u, v: e.v, title: WHAT[id] + (e.n > 1 ? ` ×${e.n}` : ""), m: e.m, t: e.t, j: e.j }));
+        if (!on[id] || (groups && id !== "storm")) continue;
+        for (const e of parts.ev[id]) tryAt(e.u, e.v, () => evHit(id, e));
       }
       for (const j of [...(on.spawnH ? parts.humans : []), ...(on.spawnB ? parts.bots : [])]) {
         const p = startOf(j);
@@ -244,7 +345,7 @@ export default function MapPage() {
       draw,
       onHover: (u, v) => {
         const best = near(u, v);
-        mv.setHot(!!best && best.m != null);
+        mv.setHot(!!best && (best.m != null || !!best.group));
         setTip((old) => (best ? { x: mv.X(best.u), y: mv.Y(best.v), h: best } : old ? null : old));
       },
       onLeave: () => {
@@ -253,7 +354,8 @@ export default function MapPage() {
       },
       onClick: (u, v) => {
         const best = near(u, v);
-        if (best && best.m != null && info) router.push(`/matches/${info.matches[best.m].id}/live-map?t=${Math.max(0, (best.t ?? 0) - 3)}&p=${best.j}`);
+        if (best?.group) mv.zoomBy(2.2, mv.X(best.u), mv.Y(best.v));
+        else if (best && best.m != null && info) router.push(`/matches/${info.matches[best.m].id}/live-map?t=${Math.max(0, (best.t ?? 0) - 3)}&p=${best.j}`);
       },
     });
   }, [mv, parts, on, c, info, router, areas]);
