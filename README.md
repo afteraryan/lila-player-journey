@@ -4,7 +4,7 @@ A web tool for level designers to see how players move, fight, loot and die on t
 
 Status: the data pipeline, database and API are done and live. The map viewer is being built on top of them.
 
-- Live URL: https://lila-player-journey-phi.vercel.app
+- Live URL: https://afterlilablack.afteraryan.com
 - How it was designed and why: `ARCHITECTURE.md` (in progress)
 - What the data showed about the game: `INSIGHTS.md` (in progress)
 

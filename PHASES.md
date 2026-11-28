@@ -116,7 +116,7 @@ What they grade: system design, attention to detail, end-to-end execution, produ
 
 Goal: the 1,243 raw files are cleaned once and live in a database, with every quirk handled in one place, and the server can answer the website's questions.
 
-Live: https://lila-player-journey-phi.vercel.app (the home page is still the default placeholder, the API under `/api/` is real).
+Live: https://afterlilablack.afteraryan.com (set up 28 Nov 2026; the old address https://lila-player-journey-phi.vercel.app redirects there). The API is under `/api/`.
 Repo: https://github.com/afteraryan/lila-player-journey (private for now)
 
 ### What was built, in the order the data travels
@@ -239,3 +239,4 @@ Things we know about but have not put in a phase.
 - Make the repo public (or share it with LILA) before submitting. It is private since 27 Nov 2026.
 - Bigger map pictures (4096 px) if zooming in looks blurry.
 - Load one day at a time (needs loading keyed by match, because of quirk 13).
+- Retention research (Aryan, 28 Nov 2026, "we'll come to this later"): what makes players come back match after match, and what kills their motivation. Starting facts are in INSIGHTS.md, "Players who disappear mid-match".
