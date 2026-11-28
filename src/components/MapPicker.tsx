@@ -230,7 +230,7 @@ function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: (
 const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const FIRST_DAY = 10; // the data runs from 10 to 14 February 2026; 1 February 2026 is a Sunday
 
-function DateField({ days, counts, onChange }: { days: boolean[]; counts: number[]; onChange: (days: boolean[]) => void }) {
+export function DateField({ days, counts, onChange }: { days: boolean[]; counts: number[]; onChange: (days: boolean[]) => void }) {
   const [open, setOpen] = useState(false);
   /** the first day of a range being picked, or null */
   const [anchor, setAnchor] = useState<number | null>(null);

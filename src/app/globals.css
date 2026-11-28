@@ -3160,3 +3160,8 @@ button.cal-day.first {
   font-weight: 600;
   margin-left: 4px;
 }
+/* the date calendar on the Matches page opens downwards, under its button */
+.pagehead .cal {
+  bottom: auto;
+  top: calc(100% + 6px);
+}

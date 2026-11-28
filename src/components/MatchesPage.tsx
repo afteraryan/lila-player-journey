@@ -3,8 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import { ChartBarIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
-import { clockPHT, dayLabel, dayShort, MAP_IDS, mmss, shortId, type MapId, type Match } from "@/lib/data";
-import { DAYS } from "@/lib/store";
+import { clockPHT, dayLabel, MAP_IDS, mmss, shortId, type MapId, type Match } from "@/lib/data";
+import { ALL_DAYS, DAYS } from "@/lib/store";
+import { DateField } from "./MapPicker";
 import { ViewIcon } from "./Glyph";
 import { Field, Select, useMeta } from "./ui";
 import { ScoreHow, ScoreMeter, Tip } from "./Score";
@@ -46,7 +47,7 @@ export default function MatchesPage() {
   const router = useRouter();
   const [q, setQ] = useState("");
   const [map, setMap] = useState<MapId | "all">("all");
-  const [day, setDay] = useState<number | null>(null);
+  const [days, setDays] = useState<boolean[]>(ALL_DAYS);
   const [band, setBand] = useState<Band>("all");
   const [page, setPage] = useState(0);
   const [sort, setSort] = useState<{ k: SortKey; dir: number }>({ k: "date", dir: -1 });
@@ -60,11 +61,10 @@ export default function MatchesPage() {
       .filter((m) => BANDS.find((b) => b.value === band)!.ok(m.score))
       .sort((a, b) => (SORTS[sort.k](a) - SORTS[sort.k](b)) * sort.dir || a.start - b.start);
   }, [meta, q, map, band, sort]);
-  const rows = day == null ? base : base.filter((m) => m.day === day);
+  const rows = base.filter((m) => days[m.day]);
   const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
   const at = Math.min(page, pages - 1);
   const shown = rows.slice(at * PER_PAGE, (at + 1) * PER_PAGE);
-  const tabs: { day: number | null; name: string; n: number }[] = [{ day: null, name: "All dates", n: base.length }, ...DAYS.map((d) => ({ day: d, name: dayShort(d), n: base.filter((m) => m.day === d).length }))];
 
   return (
     <main className="page">
@@ -72,6 +72,14 @@ export default function MatchesPage() {
         <div className="pagehead">
           <h1>Matches</h1>
           <div className="tools">
+            <DateField
+              days={days}
+              counts={DAYS.map((d) => base.filter((m) => m.day === d).length)}
+              onChange={(v) => {
+                setDays(v);
+                setPage(0);
+              }}
+            />
             <Field
               value={q}
               onChange={(v) => {
@@ -101,26 +109,7 @@ export default function MatchesPage() {
           </div>
         </div>
         <div>
-          <div className="tabs">
-            <nav aria-label="Dates">
-              {tabs.map((t) => (
-                <button
-                  key={String(t.day)}
-                  className={`tab${t.day === day ? " on" : ""}`}
-                  onClick={() => {
-                    setDay(t.day);
-                    setPage(0);
-                  }}
-                >
-                  <span>
-                    {t.name}
-                    <span className="badge">{t.n}</span>
-                  </span>
-                </button>
-              ))}
-            </nav>
-          </div>
-          <div className="tablecard" style={{ marginTop: 16 }}>
+          <div className="tablecard">
             <table>
               <thead>
                 <tr>
