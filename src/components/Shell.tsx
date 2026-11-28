@@ -4,21 +4,21 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
 import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
-import { Bars3Icon, ClockIcon, FireIcon, MapIcon, PlayCircleIcon } from "@heroicons/react/24/outline";
-import { ClockIcon as ClockSolid, FireIcon as FireSolid, MapIcon as MapSolid } from "@heroicons/react/24/solid";
+import { Bars3Icon } from "@heroicons/react/24/outline";
 import { clockPHT, dayLabel, mmss, shortId } from "@/lib/data";
 import { loadSaved, toggleRail, useView } from "@/lib/store";
+import { ViewIcon } from "./Glyph";
 import { Field, Overlay, useMeta } from "./ui";
 
 const NAV = [
   {
     label: "Maps",
     items: [
-      { href: "/map", name: "Map", Icon: MapIcon, Solid: MapSolid },
-      { href: "/heatmaps", name: "Heatmaps", Icon: FireIcon, Solid: FireSolid },
+      { href: "/map", name: "Map", icon: "routes" as const },
+      { href: "/heatmaps", name: "Heatmaps", icon: "heat" as const },
     ],
   },
-  { label: "Match data", items: [{ href: "/matches", name: "Matches", Icon: ClockIcon, Solid: ClockSolid }] },
+  { label: "Match data", items: [{ href: "/matches", name: "Matches", icon: "time" as const }] },
 ];
 
 function RailLinks({ path }: { path: string }) {
@@ -27,11 +27,11 @@ function RailLinks({ path }: { path: string }) {
       {NAV.map((g) => (
         <div className="rail-group" key={g.label}>
           <p className="rail-label">{g.label}</p>
-          {g.items.map(({ href, name, Icon, Solid }) => {
+          {g.items.map(({ href, name, icon }) => {
             const on = path === href || path.startsWith(href + "/");
             return (
               <Link key={href} href={href} className={`rail-link${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>
-                {on ? <Solid /> : <Icon />}
+                <ViewIcon k={icon} />
                 {name}
               </Link>
             );
@@ -98,7 +98,7 @@ function Palette({ onClose }: { onClose: () => void }) {
                 onMouseEnter={() => setAt(i)}
                 onClick={() => go(m.id)}
               >
-                <PlayCircleIcon />
+                <ViewIcon k="time" />
                 <div>
                   <p className="t14">
                     {map} <span className="mono">{shortId(m.id)}</span>

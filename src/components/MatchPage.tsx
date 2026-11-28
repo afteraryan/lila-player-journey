@@ -2,18 +2,27 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type SVGProps } from "react";
-import { ArchiveBoxIcon, BoltIcon, CloudIcon, CpuChipIcon, ExclamationTriangleIcon, MagnifyingGlassIcon, MapIcon, PlayIcon, UserIcon, ViewfinderCircleIcon, XCircleIcon, ArrowTrendingUpIcon } from "@heroicons/react/20/solid";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
+import { ExclamationTriangleIcon, MagnifyingGlassIcon, PlayIcon } from "@heroicons/react/20/solid";
 import { CheckIcon, ClipboardDocumentIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { clockPHT, dayLabel, mmss, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
-import { COLOR, sprite } from "@/lib/markers";
+import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
 import { routeLength } from "@/lib/playback";
 import type { MapView } from "@/lib/mapview";
+import { Glyph, glyphIcon, viewIcon } from "./Glyph";
 import LiveMap from "./LiveMap";
 import { useMapView, ZoomButtons } from "./Stage";
 import { useMapData, useMeta } from "./ui";
 
-type Icon = ComponentType<SVGProps<SVGSVGElement>>;
+type Icon = ComponentType<{ style?: CSSProperties; className?: string }>;
+// the project's own icons
+const KillIcon = glyphIcon("kill"),
+  DeathIcon = glyphIcon("death"),
+  StormIcon = glyphIcon("storm"),
+  LootIcon = glyphIcon("loot"),
+  HumanIcon = glyphIcon("h"),
+  BotIcon = glyphIcon("b"),
+  RoutesIcon = viewIcon("routes");
 const TABS = [
   { slug: "live-map", name: "Live Map" },
   { slug: "statistics", name: "Statistics" },
@@ -199,7 +208,7 @@ function PlayerSearch({ md, selected, onSelect }: { md: MatchData; selected: num
                 setQ(null);
               }}
             >
-              <i>{j.bot ? <CpuChipIcon style={{ width: 12, height: 12 }} /> : <UserIcon style={{ width: 12, height: 12 }} />}</i>
+              <i>{j.bot ? <BotIcon style={{ width: 12, height: 12 }} /> : <HumanIcon style={{ width: 12, height: 12 }} />}</i>
               {j.name}
             </button>
           ))}
@@ -231,9 +240,9 @@ function StepChart({ times, total, color }: { times: number[]; total: number; co
 }
 
 const STAT_TABS: { slug: string; name: string; Icon: Icon; text: string }[] = [
-  { slug: "combat", name: "Combat", Icon: BoltIcon, text: "Kills and deaths logged over the match" },
-  { slug: "loot", name: "Loot", Icon: ArchiveBoxIcon, text: "Loot pickups logged over the match" },
-  { slug: "movement", name: "Movement", Icon: ArrowTrendingUpIcon, text: "Routes built from position samples, about one every 5 seconds" },
+  { slug: "combat", name: "Combat", Icon: KillIcon, text: "Kills and deaths logged over the match" },
+  { slug: "loot", name: "Loot", Icon: LootIcon, text: "Loot pickups logged over the match" },
+  { slug: "movement", name: "Movement", Icon: RoutesIcon, text: "Routes built from position samples, about one every 5 seconds" },
 ];
 
 function Statistics({ match, info, md }: { match: Match; info: MapInfo; md: MatchData }) {
@@ -490,10 +499,10 @@ function Leaderboard({ match, info, md, selected, onSelect }: { match: Match; in
 /* ---------- Timeline ---------- */
 
 const KIND: Record<string, { Icon: Icon; cls: string }> = {
-  kill: { Icon: BoltIcon, cls: "k-kill" },
-  death: { Icon: XCircleIcon, cls: "k-death" },
-  storm: { Icon: CloudIcon, cls: "k-storm" },
-  loot: { Icon: ArchiveBoxIcon, cls: "k-loot" },
+  kill: { Icon: KillIcon, cls: "k-kill" },
+  death: { Icon: DeathIcon, cls: "k-death" },
+  storm: { Icon: StormIcon, cls: "k-storm" },
+  loot: { Icon: LootIcon, cls: "k-loot" },
 };
 
 function Timeline({ id, md }: { id: string; md: MatchData }) {
@@ -557,12 +566,20 @@ function Timeline({ id, md }: { id: string; md: MatchData }) {
 
 /* ---------- Maps ---------- */
 
-const MAP_LAYERS: { slug: string; name: string; group: string; Icon: Icon; legend: [string, string][] }[] = [
-  { slug: "human-routes", name: "Human Routes", group: "Routes", Icon: MapIcon, legend: [[COLOR.human, "Route"], ["#4ade80", "First sample"], ["#ef4444", "Death"], ["#e5e5e5", "Last sample, no death"]] },
-  { slug: "bot-routes", name: "Bot Routes", group: "Routes", Icon: CpuChipIcon, legend: [[COLOR.bot, "Route"], ["#4ade80", "First sample"], ["#ef4444", "Death"], ["#e5e5e5", "Last sample, no death"]] },
-  { slug: "kills", name: "Kills", group: "Combat", Icon: ViewfinderCircleIcon, legend: [[COLOR.kill, "Kill"]] },
-  { slug: "deaths", name: "Deaths", group: "Combat", Icon: XCircleIcon, legend: [[COLOR.death, "Killed"], [COLOR.storm, "Died in the storm"]] },
-  { slug: "loot", name: "Loot Pickups", group: "Loot", Icon: ArchiveBoxIcon, legend: [[COLOR.loot, "Loot pickup"]] },
+type LegendItem = { glyph?: GlyphKey; line?: string; name: string };
+const ROUTE_LEGEND = (line: string): LegendItem[] => [
+  { line, name: "Route" },
+  { glyph: "first", name: "First position sample" },
+  { glyph: "death", name: "Killed" },
+  { glyph: "storm", name: "Died in the storm" },
+  { glyph: "last", name: "Last position sample, no death logged" },
+];
+const MAP_LAYERS: { slug: string; name: string; group: string; Icon: Icon; legend: LegendItem[] }[] = [
+  { slug: "human-routes", name: "Human Routes", group: "Routes", Icon: HumanIcon, legend: ROUTE_LEGEND(COLOR.human) },
+  { slug: "bot-routes", name: "Bot Routes", group: "Routes", Icon: BotIcon, legend: ROUTE_LEGEND(COLOR.bot) },
+  { slug: "kills", name: "Kills", group: "Combat", Icon: KillIcon, legend: [{ glyph: "kill", name: "Kill" }] },
+  { slug: "deaths", name: "Deaths", group: "Combat", Icon: DeathIcon, legend: [{ glyph: "death", name: "Killed" }, { glyph: "storm", name: "Died in the storm" }] },
+  { slug: "loot", name: "Loot Pickups", group: "Loot", Icon: LootIcon, legend: [{ glyph: "loot", name: "Loot pickup" }] },
 ];
 
 function MapsTab({ match, info, md, type, hrefFor }: { match: Match; info: MapInfo; md: MatchData; type: string | null; hrefFor: (type: string) => string }) {
@@ -571,22 +588,14 @@ function MapsTab({ match, info, md, type, hrefFor }: { match: Match; info: MapIn
   useEffect(() => {
     if (!mv) return;
     const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
-      const dot = (u: number, v: number, c: string) => {
-        ctx.beginPath();
-        ctx.arc(m.X(u), m.Y(v), 5, 0, 6.3);
-        ctx.fillStyle = c;
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = "#fff";
-        ctx.stroke();
-      };
       if (layer.group === "Routes") {
         const bot = layer.slug === "bot-routes";
         const js = md.journeys.filter((j) => j.bot === bot);
         ctx.strokeStyle = bot ? COLOR.bot : COLOR.human;
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = bot ? 2 : 2.5;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
+        if (bot) ctx.setLineDash([4, 3]);
         ctx.beginPath();
         for (const j of js)
           for (const s of j.segs) {
@@ -594,15 +603,18 @@ function MapsTab({ match, info, md, type, hrefFor }: { match: Match; info: MapIn
             for (let i = 2; i < s.length; i += 2) ctx.lineTo(m.X(s[i]), m.Y(s[i + 1]));
           }
         ctx.stroke();
+        ctx.setLineDash([]);
         for (const j of js) {
           const s = j.segs[0];
-          if (s) dot(s[0], s[1], "#4ade80");
-          dot(j.endU, j.endV, j.died ? "#ef4444" : "#e5e5e5");
+          // the pins point at the spot with their tip, so they are lifted by half their height
+          if (s) stamp(ctx, "first", m.X(s[0]), m.Y(s[1]) - 9);
+          if (j.died) stamp(ctx, j.died === 2 ? "storm" : "death", m.X(j.endU), m.Y(j.endV));
+          else stamp(ctx, "last", m.X(j.endU), m.Y(j.endV) - 9);
         }
       } else {
         for (const e of md.events) {
           const hit = layer.slug === "kills" ? e.g === "kill" : layer.slug === "deaths" ? e.g === "death" || e.g === "storm" : e.g === "loot";
-          if (hit) ctx.drawImage(sprite(e.g, e.bot), m.X(e.u) - 9, m.Y(e.v) - 9, 18, 18);
+          if (hit) stamp(ctx, e.g, m.X(e.u), m.Y(e.v));
         }
       }
     };
@@ -630,18 +642,12 @@ function MapsTab({ match, info, md, type, hrefFor }: { match: Match; info: MapIn
           <ZoomButtons mv={mv} />
         </div>
         <div className="legend">
-          {layer.legend.map(([c, n]) => (
-            <span key={n}>
-              <i style={{ background: c }} />
-              {n}
+          {layer.legend.map((l) => (
+            <span key={l.name}>
+              {l.glyph ? <Glyph k={l.glyph} size={16} /> : <i style={{ background: l.line, height: 3, borderRadius: 2 }} />}
+              {l.name}
             </span>
           ))}
-          {layer.group !== "Routes" ? (
-            <span>
-              <i style={{ background: "#1b1b1b", boxShadow: "inset 0 0 0 1.5px #b9b9b9" }} />
-              Ring: logged by a bot
-            </span>
-          ) : null}
         </div>
       </div>
     </div>

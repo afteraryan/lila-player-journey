@@ -5,7 +5,8 @@ import { CheckIcon as Check16 } from "@heroicons/react/16/solid";
 import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { ChevronDownIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { loadMap, loadMeta, type MapData, type MapId, type Meta } from "@/lib/data";
-import { paintLayerIcon } from "@/lib/markers";
+import type { GlyphKey } from "@/lib/markers";
+import { Glyph } from "./Glyph";
 import type { LayerId } from "@/lib/store";
 
 /* ---------- data hooks ---------- */
@@ -46,20 +47,10 @@ export function useMapData(id: MapId | null): MapData | null {
 
 /* ---------- small parts ---------- */
 
-/** the picture of a map layer, the same drawing the map uses */
+/** the icon of a map layer: the same glyph the map stamps */
+const LAYER_GLYPH: Record<LayerId, GlyphKey> = { routeH: "h", routeB: "b", killH: "kill", killB: "kill", deathH: "death", deathB: "death", storm: "storm", lootH: "loot", lootB: "loot" };
 export function LayerIcon({ id, size }: { id: LayerId; size: number }) {
-  return (
-    <canvas
-      className="mk"
-      width={60}
-      height={60}
-      style={{ width: size, height: size, flexShrink: 0 }}
-      aria-hidden="true"
-      ref={(el) => {
-        if (el) paintLayerIcon(el, id);
-      }}
-    />
-  );
+  return <Glyph k={LAYER_GLYPH[id]} size={size} className="mk" style={{ flexShrink: 0 }} />;
 }
 
 export function Field({
@@ -196,15 +187,19 @@ export function Select<T extends string | number | null>({
 
 /** dimmed, blurred backdrop with its content in the middle; Escape or a click outside closes it */
 export function Overlay({ onClose, children, align }: { onClose: () => void; children: ReactNode; align?: "right" }) {
+  const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // with two dialogs open, Escape closes only the one on top
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      const all = document.querySelectorAll(".overlay");
+      if (e.key === "Escape" && all[all.length - 1] === ref.current) onClose();
     };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
   return (
     <div
+      ref={ref}
       className="overlay"
       style={align === "right" ? { justifyContent: "flex-end" } : undefined}
       onPointerDown={(e) => {

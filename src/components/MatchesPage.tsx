@@ -2,10 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { PlayCircleIcon } from "@heroicons/react/24/solid";
 import { GlobeAltIcon } from "@heroicons/react/24/outline";
 import { clockPHT, dayLabel, dayShort, mmss, type MapId } from "@/lib/data";
 import { DAYS } from "@/lib/store";
+import { ViewIcon } from "./Glyph";
 import { Field, Select, useMeta } from "./ui";
 
 const PER_PAGE = 25;
@@ -95,7 +95,7 @@ export default function MatchesPage() {
                     <th>
                       <span className="started">
                         {clockPHT(m.start)}
-                        <PlayCircleIcon />
+                        <ViewIcon k="time" />
                         <span className="t12" style={{ fontWeight: 400 }}>
                           {dayLabel(m.day)}
                         </span>

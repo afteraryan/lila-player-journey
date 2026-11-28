@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { clockPHT, dayLabel, mmss, shortId, type Ev, type Journey } from "@/lib/data";
-import { COLOR, sprite } from "@/lib/markers";
+import { COLOR, MARK, sprite, stamp } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
 import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
 import { MapCard } from "./MapPicker";
@@ -77,7 +77,7 @@ export default function MapPage() {
         ctx.strokeStyle = COLOR.bot;
         ctx.globalAlpha = few ? 0.9 : 0.5;
         ctx.lineWidth = 1.4 / m.k;
-        ctx.setLineDash([5 / m.k, 5 / m.k]);
+        ctx.setLineDash([4 / m.k, 3 / m.k]);
         ctx.stroke(parts.pathB);
         ctx.setLineDash([]);
       }
@@ -93,13 +93,7 @@ export default function MapPage() {
         for (const j of [...(on.routeB ? parts.bots : []), ...(on.routeH ? parts.humans : [])]) {
           const s = j.segs[0];
           if (!s) continue;
-          ctx.beginPath();
-          ctx.arc(m.X(s[0]), m.Y(s[1]), 5, 0, 6.3);
-          ctx.fillStyle = j.bot ? COLOR.bot : COLOR.human;
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = "#fff";
-          ctx.stroke();
+          stamp(ctx, "first", m.X(s[0]), m.Y(s[1]) - 9);
         }
       }
       const vis = m.visible();
@@ -112,19 +106,20 @@ export default function MapPage() {
         if (!on[id]) continue;
         const list = parts.ev[id];
         if (!list.length) continue;
-        const sp = sprite(list[0].g, list[0].bot);
+        const sp = sprite(list[0].g);
+        const h = MARK / 2;
         for (const e of list) {
           if (e.u < vis.u0 - pad || e.u > vis.u1 + pad || e.v < vis.v0 - pad || e.v > vis.v1 + pad) continue;
           const x = m.X(e.u),
             y = m.Y(e.v);
-          ctx.drawImage(sp, x - 9, y - 9, 18, 18);
+          ctx.drawImage(sp, x - h, y - h, MARK, MARK);
           if (labels && e.n > 1) {
             const t = `×${e.n}`;
             ctx.lineWidth = 3;
             ctx.strokeStyle = "rgba(0,0,0,0.8)";
-            ctx.strokeText(t, x + 11, y);
+            ctx.strokeText(t, x + 12, y);
             ctx.fillStyle = "#fff";
-            ctx.fillText(t, x + 11, y);
+            ctx.fillText(t, x + 12, y);
           }
         }
       }

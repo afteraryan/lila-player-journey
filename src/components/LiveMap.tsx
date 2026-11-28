@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArchiveBoxIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, PauseIcon, PlayIcon, UserIcon, ViewfinderCircleIcon, XMarkIcon, ArrowsPointingOutIcon as Expand20 } from "@heroicons/react/20/solid";
+import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, PauseIcon, PlayIcon, XMarkIcon, ArrowsPointingOutIcon as Expand20 } from "@heroicons/react/20/solid";
 import { MinusIcon, PlusIcon } from "@heroicons/react/16/solid";
 import { Cog6ToothIcon } from "@heroicons/react/24/outline";
 import { mmss, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
-import { COLOR, sprite } from "@/lib/markers";
+import { COLOR, stamp } from "@/lib/markers";
 import { posAt, trailTo, type At } from "@/lib/playback";
 import type { MapView } from "@/lib/mapview";
+import { Glyph } from "./Glyph";
 import { useMapView, ZoomButtons } from "./Stage";
 import { CloseButton, Overlay, Switch } from "./ui";
 
@@ -122,7 +123,7 @@ export default function LiveMap({
           const age = now - e.t;
           if (age > MARK_SECONDS || (e.bot && !set.bots)) continue;
           ctx.globalAlpha = Math.min(1, (MARK_SECONDS - age) / 6);
-          ctx.drawImage(sprite(e.g, e.bot), m.X(e.u) - 9, m.Y(e.v) - 9, 18, 18);
+          stamp(ctx, e.g, m.X(e.u), m.Y(e.v));
         }
         ctx.globalAlpha = 1;
       }
@@ -139,35 +140,19 @@ export default function LiveMap({
         ctx.globalAlpha = gone ? 0.45 : 1;
         if (on) {
           ctx.beginPath();
-          ctx.arc(x, y, 10, 0, 6.3);
+          ctx.arc(x, y, 14, 0, 6.3);
           ctx.strokeStyle = "#fff";
           ctx.lineWidth = 1.5;
           ctx.stroke();
         }
-        if (s.state === "dead") {
-          ctx.strokeStyle = j.bot ? COLOR.bot : COLOR.human;
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.moveTo(x - 4, y - 4);
-          ctx.lineTo(x + 4, y + 4);
-          ctx.moveTo(x + 4, y - 4);
-          ctx.lineTo(x - 4, y + 4);
-          ctx.stroke();
-        } else {
-          ctx.beginPath();
-          ctx.arc(x, y, j.bot ? 4.5 : 5.5, 0, 6.3);
-          ctx.fillStyle = j.bot ? COLOR.bot : COLOR.human;
-          ctx.fill();
-          ctx.lineWidth = 2;
-          ctx.strokeStyle = j.bot ? "#1b1b1b" : "#fff";
-          ctx.stroke();
-        }
+        // a player is the person or robot icon; after a death, the death or storm icon at that spot
+        stamp(ctx, s.state === "dead" ? (j.died === 2 ? "storm" : "death") : j.bot ? "b" : "h", x, y, 22);
         if (set.names && (!gone || on)) {
           ctx.lineWidth = 3;
           ctx.strokeStyle = "rgba(0,0,0,0.85)";
-          ctx.strokeText(j.name, x, y - 11);
+          ctx.strokeText(j.name, x, y - 14);
           ctx.fillStyle = "#fff";
-          ctx.fillText(j.name, x, y - 11);
+          ctx.fillText(j.name, x, y - 14);
         }
         ctx.globalAlpha = 1;
       }
@@ -293,7 +278,7 @@ export default function LiveMap({
             {mmss(t)}
           </div>
           <div className="chip" title="Players alive, out of the players that have a file for this match">
-            <UserIcon />
+            <Glyph k="h" mono />
             <span>
               {alive}
               <small>/{md.journeys.length}</small>
@@ -323,11 +308,11 @@ export default function LiveMap({
             </div>
             <div className="pcard-body">
               <span title="Kills so far">
-                <ViewfinderCircleIcon />
+                <Glyph k="kill" />
                 {kills}
               </span>
               <span title="Loot pickups so far">
-                <ArchiveBoxIcon />
+                <Glyph k="loot" />
                 {loot}
               </span>
               <span className="gap" />

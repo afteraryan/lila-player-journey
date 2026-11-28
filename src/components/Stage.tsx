@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
-import { ArrowsPointingOutIcon, MinusIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { XMarkIcon } from "@heroicons/react/20/solid";
 import type { MapId } from "@/lib/data";
+import { Glyph } from "./Glyph";
 import { MapView, type Area, type MapViewOptions, type Tool } from "@/lib/mapview";
 
 const HAS_4K: Record<MapId, boolean> = { AmbroseValley: true, GrandRift: false, Lockdown: true };
@@ -30,13 +30,13 @@ export function ZoomButtons({ mv }: { mv: MapView | null }) {
   return (
     <div className="zoomer">
       <button onClick={() => mv?.zoomBy(1.6)} aria-label="Zoom in" title="Zoom in (+)">
-        <PlusIcon />
+        <Glyph k="plus" mono />
       </button>
       <button onClick={() => mv?.zoomBy(1 / 1.6)} aria-label="Zoom out" title="Zoom out (-)">
-        <MinusIcon />
+        <Glyph k="minus" mono />
       </button>
       <button onClick={() => mv?.fit()} aria-label="Fit the whole map" title="Fit the whole map (Home)">
-        <ArrowsPointingOutIcon />
+        <Glyph k="fit" mono />
       </button>
     </div>
   );

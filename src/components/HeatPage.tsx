@@ -7,6 +7,7 @@ import { HeatLayer } from "@/lib/heat";
 import { HEAT_GROUPS, HEAT_LAYERS, heatPoints } from "@/lib/heatlayers";
 import type { Area } from "@/lib/mapview";
 import { cut, useView } from "@/lib/store";
+import { Glyph } from "./Glyph";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
 import { useMapData, useMeta } from "./ui";
@@ -51,7 +52,7 @@ export default function HeatPage() {
       }
       return {
         key: l.slug,
-        icon: <l.Icon />,
+        icon: <Glyph k={l.glyph} />,
         name: l.name,
         value: compact(n / c.matches),
         ratio: n && total && share ? n / total / share : null,
@@ -71,7 +72,7 @@ export default function HeatPage() {
               <p className="group-label">{g}</p>
               {HEAT_LAYERS.filter((l) => l.group === g).map((l) => (
                 <Link key={l.slug} href={`/heatmaps/${l.slug}`} className={`pick-item${l.slug === slug ? " on" : ""}`} aria-current={l.slug === slug ? "page" : undefined}>
-                  <l.Icon />
+                  <Glyph k={l.glyph} mono />
                   <span>{l.name}</span>
                 </Link>
               ))}

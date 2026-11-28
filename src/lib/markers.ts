@@ -1,137 +1,70 @@
 /**
- * Map markers. One drawing is used for the map and for the layer list, so they always match.
- * Events logged by a human are a filled disc; events logged by a bot are a dark disc with a coloured ring.
+ * The project's own icon set, taken unchanged from the first viewer: solid shapes on a 24 grid,
+ * detail cut out as holes (evenodd), drawn bare in the event's colour with a thin black edge.
+ * The same shapes are used on the map, in lists, in legends and on buttons.
  */
 import type { Group } from "./data";
-import type { LayerId } from "./store";
 
-export const COLOR = {
-  kill: "#e5484d",
-  death: "#ffb224",
-  storm: "#8e4ec6",
-  loot: "#30a46c",
-  human: "#38bdf8",
-  bot: "#b9b9b9",
+export const LG = {
+  kill: "M12 2.5a9.5 9.5 0 1 0 0 19a9.5 9.5 0 0 0 0-19zm0 3.4a6.1 6.1 0 1 1 0 12.2a6.1 6.1 0 0 1 0-12.2z M10.6 0h2.8v7h-2.8z M10.6 17h2.8v7h-2.8z M0 10.6h7v2.8H0z M17 10.6h7v2.8h-7z M12 10a2 2 0 1 0 0 4a2 2 0 0 0 0-4z",
+  death:
+    "M12 2a8.5 8.5 0 0 0-8.5 8.5c0 2.8 1.3 4.9 3.2 6.3V20a1.5 1.5 0 0 0 1.5 1.5h1.3v-2.3h1.6v2.3h1.8v-2.3h1.6v2.3h1.3a1.5 1.5 0 0 0 1.5-1.5v-3.2c1.9-1.4 3.2-3.5 3.2-6.3A8.5 8.5 0 0 0 12 2z M8.6 8.3a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z M15.4 8.3a2.5 2.5 0 1 0 0 5a2.5 2.5 0 0 0 0-5z M12 13.6l1.3 2.4h-2.6z",
+  storm: "M14 1L4.5 13.5h5.8L8.5 23l11-13.5h-6z",
+  loot: "M2.5 9l2.3-4.5h14.400L21.5 9v2.200h-19z M3.5 12.800h17V20a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z M10 12.800h4V17h-4z",
+  first: "M12 1.5a7.5 7.5 0 0 0-7.5 7.5c0 5.400 7.5 13.5 7.5 13.5s7.5-8.100 7.5-13.5A7.5 7.5 0 0 0 12 1.5z M12 6a3 3 0 1 0 0 6a3 3 0 0 0 0-6z",
+  last: "M12 1.5a7.5 7.5 0 0 0-7.5 7.5c0 5.400 7.5 13.5 7.5 13.5s7.5-8.100 7.5-13.5A7.5 7.5 0 0 0 12 1.5z M12 4.300a4.700 4.700 0 0 0-4.700 4.700c0 2.900 3 7.200 4.700 9.300c1.700-2.100 4.700-6.400 4.700-9.300A4.700 4.700 0 0 0 12 4.300z",
+  h: "M12 2a4.300 4.300 0 1 0 0 8.600A4.300 4.300 0 0 0 12 2z M3.5 22c0-5.200 3.700-9 8.500-9s8.500 3.800 8.500 9z",
+  b: "M10.800 1h2.400v3.500h-2.400z M5.500 5.500h13a2.500 2.500 0 0 1 2.500 2.500v10a2.500 2.500 0 0 1-2.500 2.500h-13A2.500 2.500 0 0 1 3 18V8a2.500 2.500 0 0 1 2.500-2.500z M7 9.500h3.500V13H7z M13.500 9.500H17V13h-3.500z M8 15.500h8v1.800H8z M0.500 10.500h1.800v5H0.500z M21.700 10.500h1.800v5h-1.800z",
+  plus: "M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z",
+  minus: "M3 10h18v4H3z",
+  fit: "M10.500 0h3v4.500h2.500L12 9.500L8 4.500h2.500z M10.500 24h3v-4.500h2.500L12 14.500L8 19.500h2.500z M0 10.500v3h4.500v2.500L9.500 12L4.500 8v2.500z M24 10.500v3h-4.500v2.500L14.500 12L19.500 8v2.500z",
 } as const;
+export type GlyphKey = keyof typeof LG;
 
-const cache = new Map<string, HTMLCanvasElement>();
-
-function glyph(c: CanvasRenderingContext2D, g: Group, ink: string) {
-  c.strokeStyle = ink;
-  c.fillStyle = ink;
-  c.lineWidth = 1.7;
-  c.lineCap = "round";
-  c.lineJoin = "round";
-  c.beginPath();
-  if (g === "kill") {
-    c.arc(10, 10, 3.3, 0, Math.PI * 2);
-    c.moveTo(10, 4.2);
-    c.lineTo(10, 6.6);
-    c.moveTo(10, 13.4);
-    c.lineTo(10, 15.8);
-    c.moveTo(4.2, 10);
-    c.lineTo(6.6, 10);
-    c.moveTo(13.4, 10);
-    c.lineTo(15.8, 10);
-    c.stroke();
-  } else if (g === "death") {
-    c.lineWidth = 2;
-    c.moveTo(6.6, 6.6);
-    c.lineTo(13.4, 13.4);
-    c.moveTo(13.4, 6.6);
-    c.lineTo(6.6, 13.4);
-    c.stroke();
-  } else if (g === "storm") {
-    c.moveTo(11.4, 4.2);
-    c.lineTo(6.4, 11);
-    c.lineTo(9.6, 11);
-    c.lineTo(8.6, 15.8);
-    c.lineTo(13.6, 9);
-    c.lineTo(10.4, 9);
-    c.closePath();
-    c.fill();
-  } else {
-    c.lineWidth = 1.5;
-    c.rect(5.6, 8.2, 8.8, 6.2);
-    c.moveTo(4.8, 5.8);
-    c.lineTo(15.2, 5.8);
-    c.lineTo(15.2, 8.2);
-    c.lineTo(4.8, 8.2);
-    c.closePath();
-    c.moveTo(8.6, 10.8);
-    c.lineTo(11.4, 10.8);
-    c.stroke();
-  }
-}
-
-/** a marker drawn at 3x, 20 by 20 units */
-export function sprite(g: Group, bot: boolean): HTMLCanvasElement {
-  const key = g + (bot ? "b" : "h");
-  let cv = cache.get(key);
-  if (cv) return cv;
-  cv = document.createElement("canvas");
-  cv.width = cv.height = 60;
-  const c = cv.getContext("2d")!;
-  c.scale(3, 3);
-  const col = COLOR[g];
-  c.beginPath();
-  c.arc(10, 10, 9, 0, Math.PI * 2);
-  c.fillStyle = "rgba(0,0,0,0.55)";
-  c.fill();
-  c.beginPath();
-  c.arc(10, 10, 8, 0, Math.PI * 2);
-  if (bot) {
-    c.fillStyle = "#1b1b1b";
-    c.fill();
-    c.beginPath();
-    c.arc(10, 10, 7.2, 0, Math.PI * 2);
-    c.strokeStyle = col;
-    c.lineWidth = 1.6;
-    c.stroke();
-    glyph(c, g, col);
-  } else {
-    c.fillStyle = col;
-    c.fill();
-    glyph(c, g, g === "death" ? "#1b1b1b" : "#fff");
-  }
-  cache.set(key, cv);
-  return cv;
-}
-
-const LAYER_SPRITE: Partial<Record<LayerId, [Group, boolean]>> = {
-  killH: ["kill", false],
-  killB: ["kill", true],
-  deathH: ["death", false],
-  deathB: ["death", true],
-  storm: ["storm", false],
-  lootH: ["loot", false],
-  lootB: ["loot", true],
+export const LCOL: Record<string, string> = {
+  kill: "#ff5c5c",
+  death: "#eceef5",
+  storm: "#5cc8ff",
+  loot: "#7ee08f",
+  first: "#eceef5",
+  last: "#eceef5",
+  h: "#fdff3b",
+  b: "#a9a5f3",
 };
 
-/** draw the picture of a layer into a 60 by 60 canvas (layer list, selected area card) */
-export function paintLayerIcon(cv: HTMLCanvasElement, id: LayerId) {
-  const c = cv.getContext("2d")!;
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.clearRect(0, 0, 60, 60);
-  const s = LAYER_SPRITE[id];
-  if (s) {
-    c.drawImage(sprite(s[0], s[1]), 0, 0);
-    return;
-  }
-  c.scale(3, 3);
-  const bot = id === "routeB";
-  c.strokeStyle = c.fillStyle = bot ? COLOR.bot : COLOR.human;
-  c.lineWidth = 2;
-  c.lineCap = "round";
-  c.lineJoin = "round";
-  if (bot) c.setLineDash([2.4, 3.4]);
-  c.beginPath();
-  c.moveTo(3, 15);
-  c.bezierCurveTo(6, 6, 10, 16, 13, 9);
-  c.lineTo(17, 5);
-  c.stroke();
-  c.setLineDash([]);
-  c.beginPath();
-  c.arc(17, 5, 2.2, 0, 6.3);
-  c.fill();
+/** colours by meaning, the same values as LCOL */
+export const COLOR = {
+  kill: LCOL.kill,
+  death: LCOL.death,
+  storm: LCOL.storm,
+  loot: LCOL.loot,
+  human: LCOL.h,
+  bot: LCOL.b,
+} as const;
+
+/** map markers: each glyph is painted once to a small canvas, then stamped (28 units wide: 24 plus a 2 unit edge) */
+const SPR: Partial<Record<GlyphKey, HTMLCanvasElement>> = {};
+export function sprite(k: GlyphKey | Group): HTMLCanvasElement {
+  const key = k as GlyphKey;
+  const hit = SPR[key];
+  if (hit) return hit;
+  const S = 72,
+    c = document.createElement("canvas");
+  c.width = c.height = S;
+  const x = c.getContext("2d")!;
+  x.setTransform(S / 28, 0, 0, S / 28, S / 14, S / 14);
+  const P = new Path2D(LG[key]);
+  x.lineJoin = "round";
+  x.strokeStyle = "rgba(0,0,0,.9)";
+  x.lineWidth = 2.4;
+  x.stroke(P);
+  x.fillStyle = LCOL[key] || "#fff";
+  x.fill(P, "evenodd");
+  SPR[key] = c;
+  return c;
+}
+/** size a marker is stamped at on the map, in CSS pixels */
+export const MARK = 24;
+export function stamp(ctx: CanvasRenderingContext2D, k: GlyphKey | Group, x: number, y: number, size = MARK) {
+  ctx.drawImage(sprite(k), x - size / 2, y - size / 2, size, size);
 }

@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowsRightLeftIcon, CheckIcon } from "@heroicons/react/20/solid";
-import { GlobeAltIcon, MapIcon, PlayCircleIcon } from "@heroicons/react/24/outline";
+import { GlobeAltIcon } from "@heroicons/react/24/outline";
 import { clockPHT, dayLabel, mmss, shortId, type MapId, type Match, type Meta } from "@/lib/data";
 import { DAYS, scopeLabel, setScope, useView, type Scope } from "@/lib/store";
+import { CalendarIcon, ViewIcon } from "./Glyph";
 import { CloseButton, Field, Overlay, Select } from "./ui";
 
 const thumb = (id: MapId) => `/maps/thumb_${id}.webp`;
@@ -63,7 +64,7 @@ function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: (
                 setQ("");
               }}
             >
-              <MapIcon />
+              <ViewIcon k="routes" />
               Maps
             </button>
             <button
@@ -73,7 +74,7 @@ function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: (
                 setQ("");
               }}
             >
-              <PlayCircleIcon />
+              <ViewIcon k="time" />
               Matches
             </button>
           </nav>
@@ -148,7 +149,7 @@ function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: (
                                     {clockPHT(m.start)} <span className="mono">{shortId(m.id)}</span>
                                   </span>
                                   <span className="t12">
-                                    {meta.mapById[m.map].name} · {mmss(m.dur)} · {m.humans}H {m.bots}B
+                                    {meta.mapById[m.map].name} · {mmss(m.dur)}
                                   </span>
                                 </span>
                               </button>
@@ -181,12 +182,10 @@ function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: (
             </div>
           </div>
           <div className="acts">
-            <Select
-              label="Date"
-              dir="up"
+            <DatePick
               value={wantMatch ? wantMatch.day : want.day}
+              counts={DAYS.map((d) => meta.mapById[want.map].matches.filter((m) => m.day === d).length)}
               onChange={(day) => setWant({ map: want.map, day, match: null })}
-              options={[{ value: null, label: "All dates" }, ...DAYS.map((d) => ({ value: d as number | null, label: dayLabel(d) }))]}
             />
             <button
               className="btn primary"
@@ -202,5 +201,99 @@ function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: (
         </div>
       </div>
     </Overlay>
+  );
+}
+
+/* ---------- date: a calendar, not a list ---------- */
+
+const WEEK = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+const FIRST_DAY = 10; // the data runs from 10 to 14 February 2026
+const LEAD = 6; // 1 February 2026 is a Sunday: six empty cells before it in a Monday-first week
+
+/** the button in the footer and the February 2026 calendar it opens */
+function DatePick({ value, counts, onChange }: { value: number | null; counts: number[]; onChange: (day: number | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
+  const total = counts.reduce((a, b) => a + b, 0);
+  return (
+    <div className="select" ref={box}>
+      <button className="btn" onClick={() => setOpen((o) => !o)} aria-haspopup="dialog" aria-expanded={open}>
+        <CalendarIcon />
+        <span className="k">Date</span>
+        <span>{value == null ? "All dates" : dayLabel(value)}</span>
+      </button>
+      {open ? (
+        <div className="cal" role="dialog" aria-label="Choose a date">
+          <div className="cal-head">
+            <span className="t14">February 2026</span>
+            <span className="t12">matches per day</span>
+          </div>
+          <div className="cal-grid">
+            {WEEK.map((w) => (
+              <span key={w} className="cal-wd">
+                {w}
+              </span>
+            ))}
+            {Array.from({ length: LEAD }, (_, i) => (
+              <span key={`e${i}`} />
+            ))}
+            {Array.from({ length: 28 }, (_, i) => {
+              const date = i + 1;
+              const d = date - FIRST_DAY;
+              const has = d >= 0 && d < counts.length;
+              return has ? (
+                <button
+                  key={date}
+                  className={`cal-day${value === d ? " on" : ""}`}
+                  disabled={!counts[d]}
+                  aria-pressed={value === d}
+                  aria-label={`${dayLabel(d)}, ${counts[d]} matches`}
+                  onClick={() => {
+                    onChange(d);
+                    setOpen(false);
+                  }}
+                >
+                  <b>{date}</b>
+                  <small>{counts[d]}</small>
+                </button>
+              ) : (
+                <span key={date} className="cal-day off">
+                  <b>{date}</b>
+                </span>
+              );
+            })}
+          </div>
+          <button
+            className={`cal-all${value == null ? " on" : ""}`}
+            aria-pressed={value == null}
+            onClick={() => {
+              onChange(null);
+              setOpen(false);
+            }}
+          >
+            <span>All dates, 10 to 14 Feb</span>
+            <small>{total}</small>
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }

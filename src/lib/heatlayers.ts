@@ -1,23 +1,23 @@
-import type { ComponentType, SVGProps } from "react";
-import { ArchiveBoxIcon, BoltIcon, CpuChipIcon, UserIcon, ViewfinderCircleIcon, XCircleIcon } from "@heroicons/react/20/solid";
 import type { Ev, Journey } from "./data";
+import type { GlyphKey } from "./markers";
 
 export interface HeatDef {
   slug: string;
   name: string;
   group: string;
-  Icon: ComponentType<SVGProps<SVGSVGElement>>;
+  /** which icon of the project's set stands for it */
+  glyph: GlyphKey;
   /** what one unit of this layer is, for the "Per match" column */
   unit: string;
 }
 
 export const HEAT_LAYERS: HeatDef[] = [
-  { slug: "kill-locations", name: "Kill Locations", group: "Combat", Icon: ViewfinderCircleIcon, unit: "kills" },
-  { slug: "death-locations", name: "Death Locations", group: "Combat", Icon: XCircleIcon, unit: "deaths" },
-  { slug: "storm-deaths", name: "Storm Deaths", group: "Combat", Icon: BoltIcon, unit: "deaths" },
-  { slug: "loot-pickups", name: "Loot Pickups", group: "Loot", Icon: ArchiveBoxIcon, unit: "pickups" },
-  { slug: "human-traffic", name: "Human Traffic", group: "Movement", Icon: UserIcon, unit: "position samples" },
-  { slug: "bot-traffic", name: "Bot Traffic", group: "Movement", Icon: CpuChipIcon, unit: "position samples" },
+  { slug: "kill-locations", name: "Kill Locations", group: "Combat", glyph: "kill", unit: "kills" },
+  { slug: "death-locations", name: "Death Locations", group: "Combat", glyph: "death", unit: "deaths" },
+  { slug: "storm-deaths", name: "Storm Deaths", group: "Combat", glyph: "storm", unit: "deaths" },
+  { slug: "loot-pickups", name: "Loot Pickups", group: "Loot", glyph: "loot", unit: "pickups" },
+  { slug: "human-traffic", name: "Human Traffic", group: "Movement", glyph: "h", unit: "position samples" },
+  { slug: "bot-traffic", name: "Bot Traffic", group: "Movement", glyph: "b", unit: "position samples" },
 ];
 export const HEAT_GROUPS = ["Combat", "Loot", "Movement"];
 
