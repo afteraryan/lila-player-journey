@@ -16,15 +16,23 @@ const SPEEDS = [0.5, 1, 2, 4, 8, 16];
 const speedLabel = (s: number) => `${s}×`;
 const MARK_SECONDS = 20; // how long an event marker stays on the live map
 const FEED_SECONDS = 12; // how long a kill stays in the kill feed
-// A player icon covers this many metres of the map, so it grows as you zoom in. The glyph is three
-// quarters of it. On screen it never gets smaller than PLAYER_MIN or larger than PLAYER_MAX pixels.
+// Player icon size. Zoomed out, a player is a readable PLAYER_FAR pixels. Zoomed in (and Track player
+// zooms in), it is true to the map: PLAYER_METRES across, never under PLAYER_MIN or over PLAYER_MAX
+// pixels, so it stays smaller than a building. Between the two zoom levels it shrinks smoothly.
+const PLAYER_FAR = 22;
 const PLAYER_METRES = 6;
 const PLAYER_MIN = 12;
 const PLAYER_MAX = 40;
+const FAR_ZOOM = 1.5; // up to this zoom the icon is PLAYER_FAR
+const REAL_ZOOM = 3; // from this zoom the icon is true to the map
 const NAME_ZOOM = 1.5; // with more of the map in view than this, only humans and the selected player keep their name
 const SHOT_SECONDS = 2; // match seconds a shooting line stays after a kill
 const SHOT_REAL = 0.7; // and never less than this many real seconds, so it is seen at high speed
-const playerSize = (m: MapView) => Math.min(PLAYER_MAX, Math.max(PLAYER_MIN, ((PLAYER_METRES * 10000) / m.metres) * m.k));
+const playerSize = (m: MapView) => {
+  const real = Math.min(PLAYER_MAX, Math.max(PLAYER_MIN, ((PLAYER_METRES * 10000) / m.metres) * m.k));
+  const f = Math.min(1, Math.max(0, (m.zoom - FAR_ZOOM) / (REAL_ZOOM - FAR_ZOOM)));
+  return PLAYER_FAR + (real - PLAYER_FAR) * f * f * (3 - 2 * f);
+};
 
 /** One kill: where the shooter stood, and where the victim died when the victim has a file of its own. */
 interface Shot {
