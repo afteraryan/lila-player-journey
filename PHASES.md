@@ -166,7 +166,7 @@ A page that teaches Phase 1 from zero (rebuilt 27 Nov to show the raw rows behin
 
 ### Left open
 
-- Vercel is not connected to the GitHub repo for automatic deploys (Vercel's GitHub app has no access to the new repo). Deploys are done with one command from this machine. See backlog.
+- Vercel was not connected to the GitHub repo at first. Aryan connected it on 28 Nov 2026; every push to main now deploys.
 - Decided 27 Nov 2026 (Aryan): the repo is private for now, and LILA's raw zip is kept in the repo at `data/raw/player_data.zip`. The `exploration/` test pictures stay out.
 
 ## Phase 2: map viewer (not started)
@@ -237,6 +237,5 @@ Things we know about but have not put in a phase.
 - Show times in Philippine time.
 - Compare two dates or two groups side by side.
 - Make the repo public (or share it with LILA) before submitting. It is private since 27 Nov 2026.
-- Connect Vercel to the GitHub repo so every push deploys by itself (needs Vercel's GitHub app to be given access to the repo).
 - Bigger map pictures (4096 px) if zooming in looks blurry.
 - Load one day at a time (needs loading keyed by match, because of quirk 13).
