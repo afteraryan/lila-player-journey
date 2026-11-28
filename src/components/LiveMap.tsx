@@ -5,7 +5,7 @@ import { ChevronLeftIcon, ChevronRightIcon, ClockIcon, PauseIcon, PlayIcon, XMar
 import { MinusIcon, PlusIcon } from "@heroicons/react/16/solid";
 import { Cog6ToothIcon } from "@heroicons/react/24/outline";
 import { mmss, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
-import { COLOR, stamp } from "@/lib/markers";
+import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
 import { posAt, trailTo, type At } from "@/lib/playback";
 import type { MapView } from "@/lib/mapview";
 import { Glyph } from "./Glyph";
@@ -51,8 +51,18 @@ export default function LiveMap({
   const tRef = useRef(t);
   const following = useRef(true);
 
-  const players = useMemo(() => md.journeys.filter((j) => set.bots || !j.bot), [md, set.bots]);
+  // players picked on the timeline; none picked means everyone
+  const [picked, setPicked] = useState<number[]>([]);
+  const players = useMemo(() => md.journeys.filter((j) => (picked.length ? picked.includes(j.j) : set.bots || !j.bot)), [md, set.bots, picked]);
   const sel = md.journeys.find((j) => j.j === selected) || null;
+  // whose journey is drawn as a line: the picked players, or the selected one
+  const tracked = useMemo(() => (picked.length ? md.journeys.filter((j) => picked.includes(j.j)) : sel ? [sel] : []), [md, picked, sel]);
+  const pick = (j: number | null) => {
+    if (j == null) return setPicked([]);
+    const had = picked.includes(j);
+    setPicked(had ? picked.filter((x) => x !== j) : [...picked, j]);
+    if (!had) onSelect(j);
+  };
 
   const seek = useCallback(
     (v: number) => {
@@ -103,25 +113,29 @@ export default function LiveMap({
     if (!mv) return;
     const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
       const now = tRef.current;
-      if (set.trail && sel) {
-        ctx.strokeStyle = sel.bot ? COLOR.bot : COLOR.human;
+      if (set.trail) {
         ctx.lineWidth = 2;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
         ctx.globalAlpha = 0.9;
-        ctx.beginPath();
-        for (const s of trailTo(sel, now)) {
-          ctx.moveTo(m.X(s[0]), m.Y(s[1]));
-          for (let i = 2; i < s.length; i += 2) ctx.lineTo(m.X(s[i]), m.Y(s[i + 1]));
+        for (const p of tracked) {
+          ctx.strokeStyle = p.bot ? COLOR.bot : COLOR.human;
+          if (p.bot) ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          for (const s of trailTo(p, now)) {
+            ctx.moveTo(m.X(s[0]), m.Y(s[1]));
+            for (let i = 2; i < s.length; i += 2) ctx.lineTo(m.X(s[i]), m.Y(s[i + 1]));
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
         }
-        ctx.stroke();
         ctx.globalAlpha = 1;
       }
       if (set.events) {
         for (const e of md.events) {
           if (e.t > now) break;
           const age = now - e.t;
-          if (age > MARK_SECONDS || (e.bot && !set.bots)) continue;
+          if (age > MARK_SECONDS || (picked.length ? !picked.includes(e.j) : e.bot && !set.bots)) continue;
           ctx.globalAlpha = Math.min(1, (MARK_SECONDS - age) / 6);
           stamp(ctx, e.g, m.X(e.u), m.Y(e.v));
         }
@@ -182,7 +196,7 @@ export default function LiveMap({
         following.current = false;
       },
     });
-  }, [mv, md, players, sel, selected, set, onSelect]);
+  }, [mv, md, players, tracked, picked, selected, set, onSelect]);
 
   // a newly picked player is followed again
   useEffect(() => {
@@ -238,6 +252,31 @@ export default function LiveMap({
     const r = e.currentTarget.getBoundingClientRect();
     seek(((e.clientX - r.left) / r.width) * total);
   };
+  const scrubStart = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    scrub(e);
+  };
+  const scrubMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.buttons & 1) scrub(e);
+  };
+
+  // timeline rows: one for everyone, or one per picked player
+  const rows = picked.length
+    ? md.journeys
+        .filter((j) => picked.includes(j.j))
+        .map((j) => ({
+          key: String(j.j),
+          name: j.name,
+          glyph: (j.bot ? "b" : "h") as GlyphKey,
+          from: j.firstT,
+          to: j.endT,
+          end: (j.died === 2 ? "storm" : j.died ? "death" : "last") as GlyphKey,
+          events: md.events.filter((e) => e.j === j.j && e.g !== "death" && e.g !== "storm"),
+        }))
+    : [{ key: "all", name: "All players", glyph: null, from: 0, to: total, end: null, events: md.events.filter((e) => set.bots || !e.bot) }];
+  const tick = total > 600 ? 120 : total > 240 ? 60 : 30;
+  const ticks = Array.from({ length: Math.floor(total / tick) + 1 }, (_, i) => i * tick);
+  const pct = (v: number) => `${(Math.min(total, Math.max(0, v)) / total) * 100}%`;
 
   // the picked player's numbers so far
   let kills = 0,
@@ -323,24 +362,58 @@ export default function LiveMap({
         <ZoomButtons mv={mv} />
       </div>
       <div className="playbar">
-        <div
-          className="scrub"
-          role="slider"
-          aria-label="Match time"
-          aria-valuemin={0}
-          aria-valuemax={Math.round(total)}
-          aria-valuenow={Math.round(t)}
-          tabIndex={0}
-          onPointerDown={(e) => {
-            e.currentTarget.setPointerCapture(e.pointerId);
-            scrub(e);
-          }}
-          onPointerMove={(e) => {
-            if (e.buttons & 1) scrub(e);
-          }}
-        >
-          <div className="fill" style={{ width: `${(t / total) * 100}%` }} />
-          <div className="knob" style={{ left: `${(t / total) * 100}%` }} />
+        <div className="tline" aria-label="Match timeline">
+          <div className="tl-pick" role="group" aria-label="Players on the timeline">
+            <button className={picked.length ? "" : "on"} aria-pressed={!picked.length} onClick={() => pick(null)}>
+              All players
+            </button>
+            {md.journeys.map((j) => (
+              <button key={j.j} className={picked.includes(j.j) ? "on" : ""} aria-pressed={picked.includes(j.j)} onClick={() => pick(j.j)}>
+                <Glyph k={j.bot ? "b" : "h"} size={14} />
+                {j.name}
+              </button>
+            ))}
+          </div>
+          <div className="tl-rows">
+            <div className="tl-row axis">
+              <span className="tl-name" />
+              <div className="tl-track" onPointerDown={scrubStart} onPointerMove={scrubMove}>
+                {ticks.map((v) => (
+                  <span key={v} className="tl-tick" style={{ left: pct(v) }}>
+                    {mmss(v)}
+                  </span>
+                ))}
+                <i className="tl-knob" style={{ left: pct(t) }} />
+              </div>
+            </div>
+            {rows.map((r) => (
+              <div className="tl-row" key={r.key}>
+                <span className="tl-name">
+                  {r.glyph ? <Glyph k={r.glyph} size={14} /> : null}
+                  {r.name}
+                </span>
+                <div
+                  className="tl-track"
+                  role="slider"
+                  aria-label={`Match time, ${r.name}`}
+                  aria-valuemin={0}
+                  aria-valuemax={Math.round(total)}
+                  aria-valuenow={Math.round(t)}
+                  tabIndex={0}
+                  onPointerDown={scrubStart}
+                  onPointerMove={scrubMove}
+                >
+                  <i className="tl-span" style={{ left: pct(r.from), width: `calc(${pct(r.to)} - ${pct(r.from)})` }} />
+                  <i className="tl-done" style={{ left: pct(r.from), width: `calc(${pct(Math.min(t, r.to))} - ${pct(Math.min(t, r.from))})` }} />
+                  {r.events.map((e, i) => (
+                    <Glyph key={i} k={e.g} size={14} className={`tl-ev${e.t > t ? " later" : ""}`} style={{ left: pct(e.t) }} />
+                  ))}
+                  {r.end ? <Glyph k={r.end} size={16} className={`tl-ev${r.to > t ? " later" : ""}`} style={{ left: pct(r.to) }} /> : null}
+                  <i className="tl-head" style={{ left: pct(t) }} />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
         <div className="playrow">
           <button className="playbtn" onClick={toggle} aria-label={playing ? "Pause" : "Play"} title="Play or pause (Space)">
@@ -403,7 +476,7 @@ export default function LiveMap({
                 <Switch on={set.names} onChange={(v) => setSet({ ...set, names: v })} title="Player names" text="Label every player on the map" />
                 <Switch on={set.bots} onChange={(v) => setSet({ ...set, bots: v })} title="Bots" text="Show AI players on the map" />
                 <Switch on={set.events} onChange={(v) => setSet({ ...set, events: v })} title="Event markers" text={`Show kills, deaths and loot pickups for ${MARK_SECONDS} seconds after they happen`} />
-                <Switch on={set.trail} onChange={(v) => setSet({ ...set, trail: v })} title="Player trail" text="The selected player's path since their first position sample" />
+                <Switch on={set.trail} onChange={(v) => setSet({ ...set, trail: v })} title="Player trail" text="The path of the selected player, or of the players picked on the timeline" />
               </div>
             </div>
             <div className="drawer-foot">

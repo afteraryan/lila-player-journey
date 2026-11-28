@@ -1939,88 +1939,136 @@ td.bold {
   padding: 12px 20px;
   border-bottom: 0.8px solid var(--line);
 }
-.tl {
-  padding: 20px;
-}
-.tl li {
-  display: flex;
-  gap: 16px;
-  min-height: 68px;
-}
-.tl time {
-  width: 44px;
-  padding-top: 6px;
-  text-align: right;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--txt2);
-  font-variant-numeric: tabular-nums;
-}
-.tl .dotcol {
-  width: 32px;
+/* the horizontal timeline under the live map */
+.tline {
   display: flex;
   flex-direction: column;
-  align-items: center;
+  gap: 8px;
 }
-.tl .dot {
-  width: 32px;
-  height: 32px;
-  border-radius: 999px;
+.tl-pick {
   display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tl-pick button {
+  height: 24px;
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-.tl .dot svg {
-  width: 16px;
-  height: 16px;
-}
-.tl .stem {
-  flex: 1;
-  width: 1px;
-  background: var(--w10);
-  margin-top: 4px;
-}
-.tl li:last-child .stem {
-  display: none;
-}
-.tl .what {
-  flex: 1;
-  padding: 6px 0 24px;
-  font-size: 14px;
-  line-height: 20px;
-}
-.tl .what b {
-  font-weight: 500;
-}
-.tl .what span {
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: var(--w7);
   color: var(--txt2);
-}
-.tl .what p + p {
   font-size: 12px;
   line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.15s ease-out;
+}
+.tl-pick button:hover {
+  background: var(--w13);
+}
+.tl-pick button.on {
+  background: var(--sel-bg);
+  color: var(--sel-tx);
+}
+.tl-rows {
+  max-height: 118px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--w13) transparent;
+  border-radius: 10px;
+  background: var(--w3);
+  box-shadow: inset 0 0 0 1px var(--w7);
+  padding: 2px 12px 6px 0;
+}
+.tl-row {
+  display: flex;
+  align-items: center;
+  height: 28px;
+}
+.tl-row.axis {
+  height: 22px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.tl-name {
+  width: 108px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 12px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
   color: var(--txt2);
-  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
 }
-.tl .go {
-  margin-top: 4px;
+.tl-track {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  cursor: pointer;
+  touch-action: none;
 }
-/* the project's event colours: kill, death, storm, loot */
-.k-kill {
-  background: rgb(255 92 92 / 0.16);
-  color: #ff5c5c;
+.tl-tick {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 14px;
+  color: var(--gray9);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
-.k-death {
-  background: rgb(236 238 245 / 0.12);
-  color: #eceef5;
+.tl-tick:first-child {
+  transform: none;
 }
-.k-storm {
-  background: rgb(92 200 255 / 0.16);
-  color: #5cc8ff;
+.tl-span,
+.tl-done {
+  position: absolute;
+  top: 50%;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 999px;
+  background: var(--w10);
+  pointer-events: none;
 }
-.k-loot {
-  background: rgb(126 224 143 / 0.16);
-  color: #7ee08f;
+.tl-done {
+  background: var(--blue9);
+}
+.tl-ev {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.tl-ev.later {
+  opacity: 0.45;
+}
+.tl-head {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  pointer-events: none;
+}
+.tl-knob {
+  position: absolute;
+  bottom: -3px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 999px;
+  background: #fff;
+  pointer-events: none;
 }
 
 /* maps and statistics tabs */

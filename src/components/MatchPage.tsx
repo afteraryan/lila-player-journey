@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
-import { ExclamationTriangleIcon, MagnifyingGlassIcon, PlayIcon } from "@heroicons/react/20/solid";
+import { ExclamationTriangleIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { CheckIcon, ClipboardDocumentIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { clockPHT, dayLabel, mmss, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
 import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
@@ -18,7 +18,6 @@ type Icon = ComponentType<{ style?: CSSProperties; className?: string }>;
 // the project's own icons
 const KillIcon = glyphIcon("kill"),
   DeathIcon = glyphIcon("death"),
-  StormIcon = glyphIcon("storm"),
   LootIcon = glyphIcon("loot"),
   HumanIcon = glyphIcon("h"),
   BotIcon = glyphIcon("b"),
@@ -27,7 +26,6 @@ const TABS = [
   { slug: "live-map", name: "Live Map" },
   { slug: "statistics", name: "Statistics" },
   { slug: "leaderboard", name: "Leaderboard" },
-  { slug: "timeline", name: "Timeline" },
   { slug: "maps", name: "Maps" },
 ];
 const metres = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)}km` : `${Math.round(m)}m`);
@@ -89,7 +87,7 @@ export default function MatchPage() {
       </main>
     );
 
-  const flow = tab === "statistics" || tab === "leaderboard" || tab === "timeline";
+  const flow = tab === "statistics" || tab === "leaderboard";
   return (
     <main className="page">
       <div className={`matchcol${flow ? " flow" : ""}`}>
@@ -133,7 +131,6 @@ export default function MatchPage() {
           {tab === "live-map" ? <LiveMap key={match.id} match={match} info={info} md={md} selected={selected} onSelect={select} startAt={Number(sp.get("t")) || 0} /> : null}
           {tab === "statistics" ? <Statistics match={match} info={info} md={md} /> : null}
           {tab === "leaderboard" ? <Leaderboard match={match} info={info} md={md} selected={selected} onSelect={select} /> : null}
-          {tab === "timeline" ? <Timeline id={id} md={md} /> : null}
           {tab === "maps" ? <MapsTab match={match} info={info} md={md} type={sp.get("type")} hrefFor={(type) => `/matches/${id}/maps${q({ type })}`} /> : null}
         </div>
       </div>
@@ -493,74 +490,6 @@ function Leaderboard({ match, info, md, selected, onSelect }: { match: Match; in
         </table>
       </div>
     </>
-  );
-}
-
-/* ---------- Timeline ---------- */
-
-const KIND: Record<string, { Icon: Icon; cls: string }> = {
-  kill: { Icon: KillIcon, cls: "k-kill" },
-  death: { Icon: DeathIcon, cls: "k-death" },
-  storm: { Icon: StormIcon, cls: "k-storm" },
-  loot: { Icon: LootIcon, cls: "k-loot" },
-};
-
-function Timeline({ id, md }: { id: string; md: MatchData }) {
-  const name = useMemo(() => new Map(md.journeys.map((j) => [j.j, j.name])), [md]);
-  const rows = md.events;
-  return (
-    <div className="card16">
-      <div className="card-head">
-        <span className="t14">Match timeline</span>
-        <span className="t12">
-          {rows.length} {rows.length === 1 ? "event" : "events"}
-        </span>
-      </div>
-      <ol className="tl">
-        {rows.map((e, i) => {
-          const who = name.get(e.j) || (e.bot ? "A bot" : "A human");
-          const other = e.otherHuman ? "a human" : "a bot";
-          const K = KIND[e.g];
-          return (
-            <li key={i}>
-              <time>{mmss(e.t)}</time>
-              <div className="dotcol">
-                <span className={`dot ${K.cls}`}>
-                  <K.Icon />
-                </span>
-                <span className="stem" />
-              </div>
-              <div className="what">
-                <p>
-                  <b>{who}</b>{" "}
-                  {e.g === "kill" ? (
-                    <>
-                      <span>eliminated</span> <b>{other}</b>
-                    </>
-                  ) : e.g === "death" ? (
-                    <>
-                      <span>was eliminated by</span> <b>{other}</b>
-                    </>
-                  ) : e.g === "storm" ? (
-                    <span>died in the storm</span>
-                  ) : (
-                    <span>picked up loot</span>
-                  )}
-                </p>
-                <p>
-                  {e.g === "kill" ? "Kill" : e.g === "death" ? "Death" : e.g === "storm" ? "Storm death" : "Loot pickup"} · logged by {e.bot ? "a bot" : "a human"}
-                  {e.n > 1 ? ` · ${e.n} rows in the same second` : ""}
-                </p>
-              </div>
-              <Link className="xbtn go" href={`/matches/${id}/live-map?t=${Math.max(0, e.t - 3)}&p=${e.j}`} aria-label={`Play from ${mmss(e.t)}`} title="Watch this moment on the live map">
-                <PlayIcon />
-              </Link>
-            </li>
-          );
-        })}
-        {!rows.length ? <li className="empty-note">No kill, death or loot event was logged in this match.</li> : null}
-      </ol>
-    </div>
   );
 }
 
