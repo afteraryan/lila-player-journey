@@ -654,7 +654,7 @@ export default function MapPage() {
 
   return (
     <main className="split">
-      <div className="panel compact">
+      <div className="panel">
         <h3>Map</h3>
         <MapCard meta={meta} />
         <div className={`panel-scroll${sel ? " layers-off" : ""}`} title={sel ? "Clear the selected player to change the layers" : undefined}>
