@@ -1,9 +1,8 @@
 "use client";
 
 import { CheckIcon } from "@heroicons/react/16/solid";
-import { XMarkIcon } from "@heroicons/react/20/solid";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { clockPHT, dayLabel, loadSpawns, mmss, shortId, type Ev, type Journey, type MapId, type SpawnArea } from "@/lib/data";
 import { around, Boxes, groupPoints, iconBox, place, spread, type Placed } from "@/lib/cluster";
 import { COLOR, LCOL, MARK_FAR, markSize, sprite, trueSize, VIEW_MID, VIEW_NEAR, whoOf } from "@/lib/markers";
@@ -11,7 +10,7 @@ import type { Area, MapView } from "@/lib/mapview";
 import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
-import { Glyph } from "./Glyph";
+import PlayerCard from "./PlayerCard";
 import { CheckRow, LayerIcon, useMapData, useMeta } from "./ui";
 
 const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
@@ -76,6 +75,8 @@ const sameWho = (a: Who | null, b: Who | null) => (a && b ? a.m === b.m && a.j =
 const FADE = 0.2;
 /** how near the mouse must be to a route line to point at it, in pixels */
 const ROUTE_REACH = 6;
+/** width of the selected player's card with its gap to the edge, in pixels (see .jcard in globals.css) */
+const CARD_W = 342;
 
 /** squared distance from a point to the nearest part of a journey's route, in map units */
 function routeDist2(j: Journey, u: number, v: number): number {
@@ -208,8 +209,29 @@ export default function MapPage() {
     // loot first, kills and deaths on top of it
     const rank = { loot: 0, death: 1, storm: 1, kill: 2 };
     events.sort((a, b) => rank[a.g] - rank[b.g]);
-    return { j, events, path: routePath([j]), t: pick.t };
+    // the box around everything of this player that is drawn: the route, the events and the end point
+    const box = boxOf(j);
+    for (const [u, v] of [[j.endU, j.endV], ...events.map((e) => [e.u, e.v])]) {
+      box[0] = Math.min(box[0], u);
+      box[1] = Math.min(box[1], v);
+      box[2] = Math.max(box[2], u);
+      box[3] = Math.max(box[3], v);
+    }
+    return { j, events, path: routePath([j]), t: pick.t, box };
   }, [c, pick]);
+
+  // Selecting a player, or clicking one of their events, zooms in or out until their whole route is in
+  // view. The card lies over the right side of the map, so the route is fitted into what is left of it.
+  const showRoute = useCallback(() => {
+    if (!mv || !sel) return;
+    const [u0, v0, u1, v1] = sel.box;
+    // on a narrow map there is no room beside the card, so the route is fitted to the whole map instead
+    const beside = mv.w - CARD_W - 80 >= 200;
+    mv.fitBox(u0, v0, u1, v1, { l: 40, t: 48, b: 72, r: beside ? CARD_W + 40 : 40 });
+  }, [mv, sel]);
+  useEffect(() => {
+    showRoute();
+  }, [showRoute]);
 
   // the grouped icons of the last zoom level drawn, kept so dragging the map does not regroup them
   const grouped = useRef<{ key: string; src: unknown; items: GroupIcon[]; k: number } | null>(null);
@@ -674,21 +696,16 @@ export default function MapPage() {
           </div>
         ) : null}
         {sel && selMatch ? (
-          <section className="pickcard" aria-label="Selected player">
-            <Glyph k={sel.j.bot ? "b" : "h"} size={22} />
-            <div>
-              <p className="t14">{sel.j.name}</p>
-              <p className="t12">
-                Match {shortId(selMatch.id)} · {dayLabel(selMatch.day)} {clockPHT(selMatch.start)}
-              </p>
-            </div>
-            <button className="btn" onClick={() => router.push(`/matches/${selMatch.id}/live-map?t=${Math.max(0, sel.t - 3)}&p=${sel.j.j}`)}>
-              Open in Live Map
-            </button>
-            <button className="xbtn" onClick={() => setPick(null)} aria-label="Clear the selected player" title="Clear the selected player (Esc)">
-              <XMarkIcon />
-            </button>
-          </section>
+          <PlayerCard
+            j={sel.j}
+            events={sel.events}
+            match={selMatch}
+            peers={data?.byMatch.get(sel.j.m)?.journeys || []}
+            onPick={(j, t) => setPick({ m: sel.j.m, j, t })}
+            onShowRoute={showRoute}
+            onLive={() => router.push(`/matches/${selMatch.id}/live-map?t=${Math.max(0, sel.t - 3)}&p=${sel.j.j}`)}
+            onClose={() => setPick(null)}
+          />
         ) : null}
         <MapTools mv={mv} firstCol="Event" valueCol="Count" rowsFor={rowsFor} />
         <ZoomButtons mv={mv} />

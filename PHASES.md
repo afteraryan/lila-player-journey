@@ -183,6 +183,16 @@ To do:
 - [ ] Filters: map, date, match.
 - [ ] Legend and hover details.
 
+Added 29 Nov 2026 (branch `map-player-card`, not merged yet): the selected player's card on the Map page.
+
+- Done: selecting a player (a route, a marker, or an id in the card) shows a card on the right in place of the small bar. It lists what the player did minute by minute with icons only: first seen, loot (one icon per pickup), kills, death, storm death, last seen.
+- Done: the bar beside each minute takes the colour of the most serious event in it (death, then kill, then loot).
+- Done: a kill shows the victim and a death shows the killer. Their id is a button that selects that player, shown only when the data knows who it was.
+- Done: selecting a player or clicking one of their events zooms in or out until their whole route is in view beside the card.
+- Done: player ids. `scripts/build_player_ids.py` reads them from the raw file names into `public/data/player_ids.json`. The card shows the first 8 characters of a human's id and a bot's number.
+- Learned: the other side of a fight is rarely known. On Ambrose Valley 14 of 1,641 kills by humans can be paired with a victim, and across all three maps none of the 403 human deaths can be paired with a killer. A bot's death row does not even say whether a human or a bot killed it.
+- Pending: the card is built for a desktop window. On a narrow window it covers most of the map.
+
 What was learned: (filled in when the phase is done)
 
 ## Phase 3: timeline playback (not started)
