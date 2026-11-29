@@ -74,7 +74,26 @@ On Vercel both are set automatically by the Neon integration. `vercel env pull` 
 | `python -m pipeline.ingest --source <zip>` | Clean, check and load. Safe to run again: it replaces the days in the delivery. |
 | `python -m pytest pipeline` | Tests for the coordinate conversion and for the cleaned sample. |
 | `python -m scripts.check_api <base url>` | Compares every API answer with what the pipeline produced. |
+| `python scripts/build_viewer_data.py` | Rebuilds the files the website reads (`public/data`), then runs `build_match_score.py` too. Run it after the data changes, then commit `public/data`. |
+| `python scripts/build_match_score.py` | Rebuilds only `public/data/match_score.json` (the Match Data Score numbers) from the files already in `public/data`. |
 | `npm run dev`, `npm run build`, `npm run lint` | The usual Next.js commands. |
+
+## Match Data Score
+
+The export is a sample: most matches have one player file out of a lobby of about 50. The Match Data Score tells a level designer how much of a full match is in the data, from 0% to 100%.
+
+```
+score = 75% x (player files / 50) + 25% x (share of fights seen by both sides)
+```
+
+- **Player files**: humans plus bots with a file. A full match has 50 (10 humans, 40 bots, as LILA's README says).
+- **Fights seen by both sides**: of the kills and deaths a human logged, how many the other player's file also logged, at most 2 seconds apart. Bot-on-bot fights do not count. A match with no human fight uses the player files share for both parts.
+- Player files weigh more because a fight can only be seen by both sides when the other player has a file.
+- The best match in the data scores 48%; most matches score about 2% (one file).
+
+Where it shows: a sortable column and a filter on the Matches page (hover the column heading for the formula), and the match page header.
+
+How it is made: `scripts/build_match_score.py` counts the numbers per match from `public/data/meta.json` and `public/data/m_<Map>.json` and saves them in `public/data/match_score.json`. The website reads that file and works out the score (`scoreOf` in `src/lib/data.ts`). The file is a saved snapshot, so it must be rebuilt whenever the viewer data changes. `scripts/build_viewer_data.py` does this by itself at the end, so rebuilding the viewer data always rebuilds the scores.
 
 ## API
 
@@ -102,10 +121,13 @@ pipeline/
   maps.json       scale and origin of each map
   tests/          automated tests
 scripts/
-  check_api.py    end-to-end check of the live API
+  check_api.py           end-to-end check of the live API
+  build_viewer_data.py   the files the website reads (public/data), then the score file
+  build_match_score.py   the Match Data Score numbers (public/data/match_score.json)
 src/app/api/      the API routes
 src/lib/          shared code (event grouping, database access, request checks)
 public/maps/      web-sized minimap pictures
+public/data/      the match, path, event and score files the website reads
 data/raw/         the zip LILA provided, untouched
 PHASES.md         the build log: what was done in each phase and what was learned
 ```
