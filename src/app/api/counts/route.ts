@@ -6,7 +6,9 @@ import { json, requestParams, route, type Row } from "@/lib/server/http";
  * GET /api/counts?map=AmbroseValley[&filter...]
  * For every match of the filter, how many things each layer of the Map page
  * holds: spawns, last seen, routes, the seven event layers (summed weight n,
- * as the page counts them) and the five inferred marker types.
+ * as the page counts them) and the five inferred marker types. Map-wide, not
+ * per match: the number of exit zones (zones) and of human and bot spawn
+ * areas (areaH, areaB).
  *
  * The Map page downloads this once per map (it is as small as the match
  * table, one row per match) and adds up the rows of the matches its filters
@@ -47,7 +49,7 @@ function layerOf(kind: string, bot: boolean): (typeof COLUMNS)[number] | null {
 async function handler(request: Request) {
   const { q, post } = await requestParams(request);
   const f = readFilter(q);
-  const [, matches, events, journeys, inferred, zones] = (await Promise.all([
+  const [, matches, events, journeys, inferred, zones, areas] = (await Promise.all([
     checkFilter(f),
     sql`with chosen as (${chosen(f)}) select match_id from chosen order by started_at, match_id`,
     sql`with chosen as (${chosen(f)})
@@ -68,7 +70,8 @@ async function handler(request: Request) {
         where i.map_id = ${f.map} and i.type <> 'untracked_opponent'
         group by 1, 2`,
     sql`select count(*)::int as n from exit_zones where map_id = ${f.map}`,
-  ])) as [void, Row[], Row[], Row[], Row[], Row[]];
+    sql`select actor, count(*)::int as n from spawn_areas where map_id = ${f.map} group by actor`,
+  ])) as [void, Row[], Row[], Row[], Row[], Row[], Row[]];
 
   const idx = new MatchIndex();
   const rows: number[][] = matches.map((m) => {
@@ -91,7 +94,11 @@ async function handler(request: Request) {
     const at = AT[i.type as (typeof COLUMNS)[number]];
     if (at) rowOf(i.match_id)[at] += i.n;
   }
-  return json({ map: f.map, matches: rows.length, zones: zones[0]?.n ?? 0, columns: COLUMNS, rows, matchIds: idx.ids }, { post, canonical: canonicalOf(f, q, {}) });
+  const areasOf = (actor: string) => areas.find((a) => a.actor === actor)?.n ?? 0;
+  return json(
+    { map: f.map, matches: rows.length, zones: zones[0]?.n ?? 0, areaH: areasOf("human"), areaB: areasOf("bot"), columns: COLUMNS, rows, matchIds: idx.ids },
+    { post, canonical: canonicalOf(f, q, {}) },
+  );
 }
 
 export const GET = route(handler);

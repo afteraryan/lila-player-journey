@@ -1310,7 +1310,7 @@ export default function MapPage() {
           onChange={(val) => setLayer(l.id, val)}
           icon={l.id}
           name={l.name}
-          count={l.id === "areaH" ? (areasQ.data ? areas.filter((a) => !a.bot).length : null) : l.id === "areaB" ? (areasQ.data ? areas.filter((a) => a.bot).length : null) : (counts?.[l.id] ?? null)}
+          count={counts?.[l.id] ?? null}
           busy={busy(l.id)}
           onWarm={() => warmLayer(l.id)}
         />

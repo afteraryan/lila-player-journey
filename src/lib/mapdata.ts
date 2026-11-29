@@ -70,6 +70,8 @@ export interface ApiEvents {
 export interface ApiCounts {
   map: string;
   zones: number;
+  areaH: number;
+  areaB: number;
   columns: string[];
   rows: number[][];
   matchIds: string[];
@@ -196,7 +198,10 @@ export type CountName = string;
 export interface Counts {
   /** per column, the count of each match by its index in the map's list */
   byMatch: Record<CountName, Int32Array>;
+  /** map-wide: exit zones and spawn areas */
   zones: number;
+  areaH: number;
+  areaB: number;
 }
 export function countsOf(meta: Meta, a: ApiCounts, matches: number): Counts {
   const ks = ksOf(meta, a.matchIds);
@@ -210,7 +215,7 @@ export function countsOf(meta: Meta, a: ApiCounts, matches: number): Counts {
     }
     byMatch[name] = col;
   });
-  return { byMatch, zones: a.zones };
+  return { byMatch, zones: a.zones, areaH: a.areaH, areaB: a.areaB };
 }
 /** every count summed over the chosen matches */
 export function sumCounts(c: Counts, chosenK: readonly number[]): Record<CountName, number> {
@@ -221,6 +226,8 @@ export function sumCounts(c: Counts, chosenK: readonly number[]): Record<CountNa
     out[name] = n;
   }
   out.zones = c.zones;
+  out.areaH = c.areaH;
+  out.areaB = c.areaB;
   return out;
 }
 
