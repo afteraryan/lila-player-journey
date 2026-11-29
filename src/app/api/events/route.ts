@@ -1,6 +1,6 @@
 import { sql } from "@/lib/server/db";
 import { canonicalOf, checkFilter, chosen, GROUP_KINDS, GROUPS, groupOf, inRect, MatchIndex, otherIsHuman, readFilter, uvInt } from "@/lib/server/filter";
-import { capParam, intParam, json, listOf, oneOf, rectParam, requestParams, route, UV, type Row } from "@/lib/server/http";
+import { BadRequest, capParam, intParam, json, listOf, oneOf, rectParam, requestParams, route, UV, type Row } from "@/lib/server/http";
 
 /**
  * GET /api/events?map=GrandRift&groups=kill,death,storm&actor=all[&u0=..&v0=..&u1=..&v1=..][&cap=25000][&cell=157][&filter...]
@@ -23,6 +23,12 @@ import { capParam, intParam, json, listOf, oneOf, rectParam, requestParams, rout
 const CAP = 25_000;
 const CAP_MAX = 100_000;
 const CELL = 157; // about 10000 / 64
+/**
+ * The grouped answer has at most one entry per cell, group and actor, so its size is set by how many
+ * cells the rectangle holds. At most 128 by 128 cells (the page asks for about 64 across), so a small
+ * `cell` over a big rectangle cannot turn the grouped answer back into one entry per event.
+ */
+const MAX_CELLS = 128 * 128;
 
 async function handler(request: Request) {
   const { q, post } = await requestParams(request);
@@ -36,6 +42,10 @@ async function handler(request: Request) {
   const kinds = [...new Set(groups.flatMap((g) => GROUP_KINDS[g]))];
   const bot = actor === "all" ? null : actor === "bot";
   const r = rect ?? { u0: 0, v0: 0, u1: 1, v1: 1 };
+  const across = (a: number, b: number) => Math.max(1, Math.ceil(((b - a) * UV) / cell));
+  if (across(r.u0, r.u1) * across(r.v0, r.v1) > MAX_CELLS) {
+    throw new BadRequest(`cell is too small for this rectangle: at most ${MAX_CELLS} cells (128 by 128) in a grouped answer`);
+  }
 
   const where = rect ? sql`e.map_id = ${f.map} and ${inRect("e", rect)}` : sql`e.map_id = ${f.map}`;
 
