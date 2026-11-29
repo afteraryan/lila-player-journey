@@ -10,7 +10,8 @@
  *
  * Behind this memory is the browser's own HTTP cache: the server marks answers under the current v= to
  * be kept a day, so a new tab, a reload or a visit the next morning gets them from disk with no
- * download. Only /api/meta, kept a minute, is asked again, and a new version in it means new URLs.
+ * download. Only /api/meta is asked again (kept a minute, then for 4 more minutes used once more while
+ * the browser fetches it again in the background), and a new version in it means new URLs.
  *
  * No React here; the hooks are in src/components/useApi.ts.
  */

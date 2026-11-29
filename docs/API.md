@@ -15,7 +15,7 @@ Written 29 Nov 2026 for the branch `viewer-on-database`. Data version at the tim
 | Match ids in rows | Rows that point at a match carry `m`, an index into the answer's own `matchIds` list (not into any other answer). |
 | Cut short | Every list that can be cut short has `total` (how many exist), `cap` (the most this answer will give) and `complete` (true when nothing was left out). |
 | Errors | `400 {"error": "..."}` for bad input (every parameter is checked), `404 {"error": "..."}` for an unknown map or match, `500 {"error": "Something went wrong on the server."}`. |
-| Caching | Depends on `v=`, see "Caching" below. In short: a GET under the current `v` is kept a day by the browser, `/api/meta` a minute, anything else a minute; POST answers and errors are never stored. |
+| Caching | Depends on `v=`, see "Caching" below. In short: a GET under the current `v` is kept a day by the browser, `/api/meta` a minute (then used up to 4 more minutes while it is checked in the background), anything else a minute; POST answers and errors are never stored. |
 | Canonical query | Every filtered answer sends back `X-Canonical-Query`, the canonical form of the question (see below). |
 | Unknown parameters | Ignored. |
 
@@ -57,14 +57,20 @@ Decided 29 Nov 2026 (DECISIONS.md, "Answers are kept in the browser for a day").
 
 | Request | `Cache-Control` | Browser keeps it | Vercel's network keeps it |
 |---|---|---|---|
-| `GET /api/meta` | `public, max-age=60, s-maxage=60, stale-while-revalidate=60` | 1 minute | 1 minute, then serves it stale for up to 1 more minute while it fetches a fresh one |
+| `GET /api/meta` | `public, max-age=60, stale-while-revalidate=240`, plus `Vercel-CDN-Cache-Control: max-age=60, stale-while-revalidate=60` | 1 minute, then for up to 4 more minutes it may use it once more while it fetches a fresh one in the background | 1 minute, then serves it stale for up to 1 more minute while it fetches a fresh one |
 | A data GET whose `v` is the current one | `public, max-age=86400, s-maxage=3600, stale-while-revalidate=86400` | 1 day | 1 hour, then stale for up to 1 day while it fetches a fresh one |
 | A data GET with no `v`, or a `v` that is not the current one | `public, max-age=60, s-maxage=3600, stale-while-revalidate=86400` | 1 minute | as above |
 | Any POST | `no-store` | no | no |
 | Any 400, 404 or 500 | `no-store` | no | no |
 
 - **The current `v`** is `<last ingest run id>.<deployment>` (the deployment is `VERCEL_DEPLOYMENT_ID` on Vercel, `local` elsewhere). The server checks a request's `v` against it (one small query, run beside the route's own and remembered for a minute per server instance). So a made-up or future `v` cannot pin an answer for a day, and a deploy that changes what a route answers never meets answers the browser kept from the deployment before.
-- **What a returning visitor sees after a new ingest or deploy.** The page asks `/api/meta` on every load. The browser keeps it at most 1 minute (Chrome may serve it once more during the following minute while it refreshes it, because of `stale-while-revalidate`), and Vercel's network at most 2 minutes. So at most about 4 minutes after the ingest, a page load gets the new `v`, asks new URLs and shows the new data. An open tab keeps the `v` it started with until it is reloaded.
+- **What Vercel sends on.** When `Cache-Control` is the only cache header, Vercel uses it for its own cache and removes `s-maxage` and `stale-while-revalidate` before the answer reaches the browser: on the live site the data answers arrive as `public, max-age=86400` and `public, max-age=60`. When `Vercel-CDN-Cache-Control` is also set, Vercel uses that one for its own cache, does not pass it on, and passes `Cache-Control` on unchanged (Vercel's documentation, "Cache-Control headers", read 30 Nov 2026). `/api/meta` uses that, so its `stale-while-revalidate=240` reaches the browser.
+- **Why `/api/meta` has a browser `stale-while-revalidate`.** Vercel adds an `Age` header (how long its network has held the answer, up to a minute or two), and the browser counts that against `max-age=60`, so meta often arrived nearly or fully expired and was asked again, blocking, on most page loads; every data URL waits for its `v`. With `stale-while-revalidate=240` a browser that supports it (Chrome and Edge do) uses the meta it has at once for up to 5 minutes after it was made, and checks it in the background. Other browsers ignore the directive and behave as before.
+- **What a returning visitor sees after a new ingest or deploy: at most about 5 minutes of the old data, on one more page load.** The page asks `/api/meta` on every load. Vercel's network may hand out the old meta for up to 2 minutes after it was made; the browser may use a copy it holds until 5 minutes after the copy was made (1 minute fresh, then once more while it refreshes in the background). A copy is always made before the ingest or deploy, so from about 5 minutes after it, every page load gets the new `v`, asks new URLs and shows the new data. An open tab keeps the `v` it started with until it is reloaded.
+- **How to confirm on Vercel after a deploy:**
+  - `curl -s -D - -o /dev/null https://afterlilablack.afteraryan.com/api/meta`: expect `cache-control: public, max-age=60, stale-while-revalidate=240` and no `vercel-cdn-cache-control` line. Run it twice: the second has `x-vercel-cache: HIT` and an `age`.
+  - In Chrome DevTools (Network, "Disable cache" off), load /map, wait 2 minutes, load it again: `/api/meta` shows "(disk cache)" and a second, background request for it follows.
+  - `python -m scripts.check_api https://afterlilablack.afteraryan.com` passes.
 - **Testing knobs and filters** (`?caps=low`, `cap=`, every filter) are part of the URL, so they are separate entries and are kept like any other answer.
 - **In the tab** (`src/lib/api.ts`), answers are also kept in memory by URL, up to 600 answers or about 80 MB of JSON text; past that the least recently used answers that have arrived are dropped (never a request on its way, never `/api/meta`). Asking for a dropped answer again simply loads it again, from the browser cache when it is there.
 
