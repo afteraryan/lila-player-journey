@@ -1735,6 +1735,17 @@ td.bold {
 .matchhead .acts {
   display: flex;
   gap: 8px;
+  flex-shrink: 0;
+}
+/* on a narrow window the line of match facts is cut short instead of running under the buttons */
+.matchhead .who div {
+  min-width: 0;
+}
+.matchhead .who h3,
+.matchhead .who p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* previous and next match, with this match's place in the map's list between them */
 .matchnav {
@@ -3687,6 +3698,215 @@ button.cal-day.in.lo.hi:hover:not(:disabled) {
   .stage:has(.jcard) .zoomer {
     right: 10px;
   }
+}
+/* ---------- the player card on the Live Map: the Map page's card with its own body ---------- */
+.jcard.lcard {
+  top: 52px;
+  transform: none;
+  width: 330px;
+  max-height: calc(100% - 64px);
+}
+@media (min-width: 761px) {
+  .stage:has(.lcard) .zoomer {
+    right: 354px;
+  }
+}
+.lcard .jc-live svg {
+  width: 15px;
+  height: 15px;
+}
+.lcard .jc-body {
+  overflow: hidden;
+}
+/* the buttons down the left side, the player's numbers and events on the right */
+.lc-wrap {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+.lc-rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+  border-right: 1px solid var(--w10);
+}
+.lc-step {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 28px;
+  border-radius: 8px;
+  background: var(--w7);
+}
+.lc-step button {
+  width: 28px;
+  height: 22px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: var(--txt2);
+  transition: background 0.15s ease-out;
+}
+.lc-step button:hover:not(:disabled) {
+  background: var(--w13);
+  color: var(--txt);
+}
+.lc-step button:disabled {
+  opacity: 0.35;
+}
+.lc-step svg {
+  width: 16px;
+  height: 16px;
+}
+.lc-step > span {
+  height: 20px;
+  display: grid;
+  place-items: center;
+}
+.lc-step > span i {
+  width: 6px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--txt3);
+}
+.lc-dv {
+  width: 18px;
+  height: 1px;
+  background: var(--w17);
+}
+.lc-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--w7);
+  color: var(--txt2);
+  display: grid;
+  place-items: center;
+  transition: background 0.15s ease-out;
+}
+.lc-btn:hover {
+  background: var(--w13);
+  color: var(--txt);
+}
+.lc-btn[aria-pressed="true"] {
+  background: var(--blue9);
+  color: #fff;
+}
+.lc-btn[aria-pressed="true"]:hover {
+  background: var(--blue10);
+}
+.lc-btn svg {
+  width: 17px;
+  height: 17px;
+}
+.lc-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+/* kills, loot and distance so far, each as a ring that closes at the player's total for the match */
+.lc-rings {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 12px 8px 8px;
+  flex: none;
+}
+.lc-rings > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.lc-rg {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+}
+.lc-rg > svg:first-child {
+  position: absolute;
+  inset: 0;
+  width: 52px;
+  height: 52px;
+  transform: rotate(-90deg);
+}
+.lc-frac {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lc-frac small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--txt3);
+}
+.lc-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--txt2);
+  font-variant-numeric: tabular-nums;
+}
+.lc-mini span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.lc-out {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-top: 1px solid var(--w10);
+  font-size: 13px;
+  line-height: 16px;
+  flex: none;
+}
+.lc-out span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lc-out b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.lc-sub {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 14px 2px;
+  border-top: 1px solid var(--w10);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--txt2);
+  flex: none;
+}
+.lc-evs {
+  overflow-y: auto;
+  min-height: 56px;
+  padding: 2px 8px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--w13) transparent;
+}
+/* the time of an event comes first on the Live Map */
+.lc-evs .jc-row time {
+  order: -1;
+  margin-left: 0;
+  min-width: 30px;
+  text-align: right;
 }
 /* the layer list while a player is selected: greyed out and not clickable */
 .panel-scroll.layers-off {
