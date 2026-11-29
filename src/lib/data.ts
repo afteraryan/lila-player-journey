@@ -99,6 +99,8 @@ export interface Journey {
   endV: number;
   /** "Human", "Human 2", "Bot 3": names are made up per match, the data has none */
   name: string;
+  /** the player's id from the raw file name: a UUID for a human, a number for a bot. Empty if the id file did not load. */
+  id: string;
 }
 
 export interface MatchData {
@@ -154,12 +156,13 @@ const mapP: Partial<Record<MapId, Promise<MapData>>> = {};
 export function loadMap(id: MapId): Promise<MapData> {
   let p = mapP[id];
   if (!p) {
-    p = fetch(`/data/m_${id}.json`)
-      .then((r) => {
+    p = Promise.all([
+      fetch(`/data/m_${id}.json`).then((r) => {
         if (!r.ok) throw new Error(`m_${id}.json ${r.status}`);
-        return r.json();
-      })
-      .then((raw: { p: RawPath[]; e: RawEv[] }) => build(raw));
+        return r.json() as Promise<{ p: RawPath[]; e: RawEv[] }>;
+      }),
+      loadPlayerIds(),
+    ]).then(([raw, ids]) => build(raw, ids[id] || []));
     p.catch(() => {
       delete mapP[id];
     });
@@ -168,7 +171,19 @@ export function loadMap(id: MapId): Promise<MapData> {
   return p;
 }
 
-function build(raw: { p: RawPath[]; e: RawEv[] }): MapData {
+/** player ids by map, match and player number (see scripts/build_player_ids.py). The map still works without them. */
+let idsP: Promise<Partial<Record<MapId, string[][]>>> | null = null;
+function loadPlayerIds() {
+  if (!idsP)
+    idsP = fetch("/data/player_ids.json")
+      .then((r) => (r.ok ? r.json() : {}))
+      .catch(() => ({}));
+  return idsP;
+}
+/** a player id as shown on screen: the first 8 characters of a human's UUID, a bot's number as it is */
+export const shortPlayer = (id: string) => (id.length > 8 ? id.slice(0, 8) : id);
+
+function build(raw: { p: RawPath[]; e: RawEv[] }, ids: string[][]): MapData {
   const events: Ev[] = raw.e.map(([m, t, g, oh, bot, u, v, j, n]) => ({
     m,
     t,
@@ -217,7 +232,7 @@ function build(raw: { p: RawPath[]; e: RawEv[] }): MapData {
       endU = dv.u;
       endV = dv.v;
     }
-    return { m, j, bot: !!bot, segs, times: times || [], died, firstT: ft, lastT: lt, endT, endU, endV, name: "" };
+    return { m, j, bot: !!bot, segs, times: times || [], died, firstT: ft, lastT: lt, endT, endU, endV, name: "", id: ids[m]?.[j] || "" };
   });
   for (const jr of journeys) slot(jr.m).journeys.push(jr);
   for (const s of byMatch.values()) {

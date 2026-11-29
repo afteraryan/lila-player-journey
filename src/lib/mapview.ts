@@ -318,6 +318,25 @@ export class MapView {
     this.target = null;
     this.invalidate();
   }
+  /**
+   * Zoom in or out so that a box of the map (map units) fills the part of the view that is free.
+   * `pad` is the room to leave at each side in pixels, for example for a card that lies over the map.
+   */
+  fitBox(u0: number, v0: number, u1: number, v1: number, pad: { l?: number; t?: number; r?: number; b?: number } = {}) {
+    const l = pad.l ?? 0,
+      t = pad.t ?? 0,
+      r = pad.r ?? 0,
+      b = pad.b ?? 0;
+    const fw = Math.max(40, this.w - l - r),
+      fh = Math.max(40, this.h - t - b);
+    const k = Math.min(fw / Math.max(1, u1 - u0), fh / Math.max(1, v1 - v0));
+    this.tk = Math.min(this.fitK * MAX_ZOOM, Math.max(this.fitK, k));
+    // the middle of the box goes to the middle of the free part, which is off centre when the pads differ
+    this.target = { u: (u0 + u1) / 2 + (r - l) / 2 / this.tk, v: (v0 + v1) / 2 + (b - t) / 2 / this.tk };
+    this.anchor = null;
+    this.vx = this.vy = 0;
+    this.invalidate();
+  }
   /** glide so that this map point sits in the middle */
   centerOn(u: number, v: number) {
     this.target = { u, v };
