@@ -41,6 +41,16 @@ def get(path: str, body: dict | None = None):
     return code, json.loads(raw), f"{len(raw) // 1024} KB, {ms} ms, cache {headers.get('x-vercel-cache', 'n/a')}", headers
 
 
+def browser_cache(headers) -> dict[str, str]:
+    """The directives of the Cache-Control header the browser gets, as {name: value} ("" for a bare name like public)."""
+    out = {}
+    for part in (headers.get("cache-control") or "").split(","):
+        name, _, value = part.strip().partition("=")
+        if name:
+            out[name.lower()] = value.strip()
+    return out
+
+
 def check(name: str, ok: bool, note: str = "") -> None:
     global failures
     failures += not ok
@@ -190,21 +200,35 @@ def main() -> int:
     code, d, note, headers = get("/api/matches", {"map": "Lockdown", "excl": [i[:8] for i in ids[:3]]})
     check("POST takes the same parameters and is not cached", code == 200 and d["total"] == len(ids) - 3 and headers.get("cache-control") == "no-store", note)
 
-    # how long answers may be kept (DECISIONS.md, "Answers are kept in the browser for a day")
+    # How long answers may be kept (DECISIONS.md, "Answers are kept in the browser for a day").
+    # Only what the browser acts on is compared: max-age, stale-while-revalidate and no-store. Vercel
+    # removes s-maxage and stale-while-revalidate from a Cache-Control header that comes alone, so the
+    # full text differs between a local server and the live site while the browser's lifetimes do not.
     v = meta["v"]
     check("meta gives v= as the version and the deployment", str(v).startswith(f"{meta['version']}."), str(v))
     _, _, _, headers = get("/api/meta")
-    check("meta is kept only a minute", headers.get("cache-control") == "public, max-age=60, s-maxage=60, stale-while-revalidate=60", headers.get("cache-control", ""))
+    cc = browser_cache(headers)
+    check("meta is fresh a minute in the browser and used at most 5 minutes in all",
+          cc.get("public") == "" and cc.get("max-age") == "60" and 60 + int(cc.get("stale-while-revalidate", 0)) <= 300, headers.get("cache-control", ""))
     _, _, _, headers = get(f"/api/heatmap?map=Lockdown&layers=kills&v={v}")
-    check("an answer under the current v= is kept a day by the browser", headers.get("cache-control", "").startswith("public, max-age=86400,"), headers.get("cache-control", ""))
+    check("an answer under the current v= is kept a day by the browser", browser_cache(headers).get("max-age") == "86400", headers.get("cache-control", ""))
     _, _, _, headers = get(f"/api/matches/{match_id}?v={v}")
-    check("one match under the current v= is kept a day by the browser", headers.get("cache-control", "").startswith("public, max-age=86400,"), headers.get("cache-control", ""))
+    check("one match under the current v= is kept a day by the browser", browser_cache(headers).get("max-age") == "86400", headers.get("cache-control", ""))
     for path in ["/api/heatmap?map=Lockdown&layers=kills", f"/api/heatmap?map=Lockdown&layers=kills&v={v}9"]:
         _, _, _, headers = get(path)
-        check(f"an answer without the current v= is kept only a minute: {path}", headers.get("cache-control", "").startswith("public, max-age=60,"), headers.get("cache-control", ""))
+        check(f"an answer without the current v= is kept only a minute: {path}", browser_cache(headers).get("max-age") == "60", headers.get("cache-control", ""))
     for path in [f"/api/heatmap?map=Lockdown&layer=fun&v={v}", f"/api/matches/00000000-0000-0000-0000-000000000000?v={v}"]:
         _, _, _, headers = get(path)
-        check(f"an error answer is not stored: {path}", headers.get("cache-control") == "no-store", headers.get("cache-control", ""))
+        check(f"an error answer is not stored: {path}", "no-store" in browser_cache(headers), headers.get("cache-control", ""))
+    # On a deployment (Vercel says x-vercel-cache), the second ask of the same versioned URL comes from Vercel's network.
+    path = f"/api/heatmap?map=GrandRift&layers=loot&v={v}"
+    _, _, _, first = get(path)
+    if first.get("x-vercel-cache"):
+        _, _, _, second = get(path)
+        check("the second ask of a versioned URL is served by Vercel's network", second.get("x-vercel-cache") == "HIT",
+              f"first {first.get('x-vercel-cache')}, second {second.get('x-vercel-cache')}, age {second.get('age')}")
+    else:
+        print("SKIP  the second ask of a versioned URL is served by Vercel's network  (no x-vercel-cache header: not a Vercel deployment)")
 
     for path, want in [
         ("/api/matches", 400),
