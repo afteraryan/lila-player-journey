@@ -47,3 +47,24 @@ def test_spawn_areas_equal_the_old_file(built):
                 assert (a["died"], a["died_first_3_min"]) == (s["died"], s["died_first_3_min"])
         assert int(mine["journeys_of_actor"][mine["actor"] == "human"].iloc[0]) == data["humans_total"]
         assert int(mine["journeys_of_actor"][mine["actor"] == "bot"].iloc[0]) == data["bots_total"]
+
+
+@pytest.mark.skipif(not OLD.exists(), reason="public/data/spawn_points.json not present")
+def test_spawn_outcomes_from_the_inferred_layer_equal_the_old_file():
+    from pipeline import config as C
+    from pipeline.infer import _file_rows, infer_map
+
+    cfg = load_config()
+    raw = read_source(Path(ZIP))
+    clean = transform(raw, cfg)
+    rows = _file_rows(raw.rows)
+    rows["match_id"] = rows["match_id"].str.removesuffix(C.MATCH_ID_SUFFIX)
+    items = [i for m in cfg.maps for i in infer_map(m, clean, rows, cfg)["items"]]
+    outcomes = {(i["match_id"], i["j"]): i["type"] for i in items if i["type"] in ("extracted", "disappeared", "likely_fall_death")}
+    areas = build_spawn_areas(clean, cfg, outcomes).set_index(["map_id", "area_id"])
+    old = json.loads(OLD.read_text(encoding="utf-8"))
+    for map_id, data in old.items():
+        for s in data["spawns"]:
+            if s["type"] == "human":
+                a = areas.loc[(map_id, s["id"])]
+                assert (a["reached_exit"], a["disappeared"]) == (s["reached_exit"], s["disappeared"])
