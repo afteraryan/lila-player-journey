@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import { XMarkIcon } from "@heroicons/react/20/solid";
 import type { MapId } from "@/lib/data";
 import { Glyph } from "./Glyph";
+import { NumChip } from "./Loading";
 import { MapView, type Area, type MapViewOptions, type Tool } from "@/lib/mapview";
 
 const HAS_4K: Record<MapId, boolean> = { AmbroseValley: true, GrandRift: false, Lockdown: true };
@@ -84,6 +85,8 @@ export interface AreaRow {
   value: string;
   /** how many times the map-wide average; null when there is nothing to compare */
   ratio: number | null;
+  /** the numbers are on their way: grey chips are shown instead */
+  pending?: boolean;
 }
 
 /** share of the map the area covers (the part of it that lies on the map) */
@@ -203,11 +206,11 @@ export function MapTools({
         </div>
         <ul>
           {rows.map((r) => (
-            <li key={r.key} className={r.ratio == null ? "zero" : ""}>
+            <li key={r.key} className={r.pending ? "wait" : r.ratio == null ? "zero" : ""}>
               {r.icon}
               <span className="c1">{r.name}</span>
-              <span className="c2">{r.value}</span>
-              <span className="c3">{r.ratio == null ? <span className="ratio none">–</span> : <span className="ratio">{r.ratio.toFixed(1)}×</span>}</span>
+              <span className="c2">{r.pending ? <NumChip w={34} /> : r.value}</span>
+              <span className="c3">{r.pending ? <NumChip w={30} /> : r.ratio == null ? <span className="ratio none">–</span> : <span className="ratio">{r.ratio.toFixed(1)}×</span>}</span>
             </li>
           ))}
         </ul>

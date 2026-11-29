@@ -8,26 +8,20 @@ import { loadMap, loadMeta, type MapData, type MapId, type Meta } from "@/lib/da
 import { COLOR, type GlyphKey } from "@/lib/markers";
 import { Glyph } from "./Glyph";
 import type { LayerId } from "@/lib/store";
+import { useQuery, type Query } from "./useApi";
 
 /* ---------- data hooks ---------- */
 
-let metaNow: Meta | null = null;
+/** the maps and every match table (from /api/meta and /api/matches), with loading and error states */
+export function useMetaQuery(): Query<Meta> {
+  return useQuery("meta+matches", loadMeta);
+}
+/** the maps and every match table, or null until they have arrived */
 export function useMeta(): Meta | null {
-  const [m, setM] = useState<Meta | null>(metaNow);
-  useEffect(() => {
-    if (metaNow) return;
-    let live = true;
-    loadMeta().then((x) => {
-      metaNow = x;
-      if (live) setM(x);
-    });
-    return () => {
-      live = false;
-    };
-  }, []);
-  return m;
+  return useMetaQuery().data ?? null;
 }
 
+/** the old whole-map file, for the Map page only (it moves to the API in the next stage) */
 const mapNow: Partial<Record<MapId, MapData>> = {};
 export function useMapData(id: MapId | null): MapData | null {
   const [, bump] = useState(0);

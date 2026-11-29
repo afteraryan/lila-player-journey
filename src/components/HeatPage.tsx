@@ -4,49 +4,99 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HeatLayer } from "@/lib/heat";
-import { HEAT_GROUPS, HEAT_LAYERS, heatPoints } from "@/lib/heatlayers";
+import { HEAT_API, HEAT_GROUPS, HEAT_LAYERS } from "@/lib/heatlayers";
+import { boxSum, cellSum, gridsKey, loadGrids, peekGrids, prefetchGrids, type Grid } from "@/lib/heatgrid";
+import { filterOf, getMeta, versionOf } from "@/lib/api";
+import type { Filter } from "@/lib/filter";
+import type { Meta } from "@/lib/data";
 import type { Area, MapView } from "@/lib/mapview";
-import { cut, useView } from "@/lib/store";
+import { chosen, DURMAX, NMAX, useView, type Scope } from "@/lib/store";
 import { Glyph } from "./Glyph";
+import { LoadError, LoadPill, NumChip, RefreshBar } from "./Loading";
 import { MapCard } from "./MapPicker";
-import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
-import { useMapData, useMeta } from "./ui";
+import { areaShare, compact, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
+import { useMeta } from "./ui";
+import { useQuery } from "./useApi";
 
 /** the hover grid: cells are about this wide on screen, so they get finer as the map is zoomed in */
 const CELL_PX = 16;
-const cellSize = (m: MapView) => 10000 / 2 ** Math.round(Math.log2((10000 * m.k) / CELL_PX));
+/** never finer than the data's own cells, so the number in the tip is a real count, not a share of one */
+const cellSize = (m: MapView, grid: number) => Math.max(10000 / grid, 10000 / 2 ** Math.round(Math.log2((10000 * m.k) / CELL_PX)));
+/** after a filter change, wait this long before asking, so quick changes ask once */
+const DEBOUNCE_MS = 250;
+
+/**
+ * The API filter for a scope, once it can be made: the data version is needed, and the match ids of the
+ * map only when matches are unticked (to write their short ids). Null while waiting, or when the scope
+ * leaves no match (the picker does not allow that, but a saved scope could).
+ */
+function filterFor(scope: Scope, meta: Meta | null, version: string | null): Filter | null {
+  if (version == null) return null;
+  const info = meta?.mapById[scope.map];
+  if (!info && scope.excl.length) return null;
+  if (!scope.match && !scope.days.some(Boolean)) return null;
+  if (info && !chosen(info, scope).length) return null;
+  // without the match list, a one-match scope is passed on as it is (the server checks the id)
+  const ids = info ? info.matches.map((m) => m.id) : scope.match ? [scope.match] : [];
+  return filterOf(scope, ids, NMAX, DURMAX);
+}
 
 export default function HeatPage() {
   const params = useParams<{ layer: string }>();
   const def = HEAT_LAYERS.find((l) => l.slug === params.layer) || HEAT_LAYERS[0];
   const slug = def.slug;
   const meta = useMeta();
+  const apiMeta = useQuery("/api/meta", getMeta);
+  const version = apiMeta.data ? versionOf(apiMeta.data) : null;
   const scope = useView((s) => s.scope);
-  const data = useMapData(scope.map);
-  const info = meta?.mapById[scope.map];
-  const [canvasRef, mv] = useMapView(meta ? scope.map : null, info?.scale ?? 1000);
+  const mapMeta = apiMeta.data?.maps.find((m) => m.id === scope.map);
+  // the map picture is drawn as soon as the map's size is known (the first, smallest answer)
+  const [canvasRef, mv] = useMapView(mapMeta || meta ? scope.map : null, mapMeta?.scale ?? meta?.mapById[scope.map].scale ?? 1000);
   const heat = useRef<HeatLayer | null>(null);
   const hover = useRef<{ u: number; v: number } | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; n: number } | null>(null);
+  const [area, setArea] = useState<Area | null>(null);
 
-  const c = useMemo(() => (meta && data ? cut(meta, data, scope) : null), [meta, data, scope]);
-  const all = useMemo(() => (c ? Object.fromEntries(HEAT_LAYERS.map((l) => [l.slug, heatPoints(l.slug, c.events, c.journeys)])) : null), [c]);
+  const filter = useMemo(() => filterFor(scope, meta, version), [scope, meta, version]);
+  const ver = version ?? "";
+
+  // The box asks for all six layers, but only for those not in memory, in one request; it is declared
+  // first, so after a filter change with a box open its request also carries the layer on screen.
+  const boxQ = useQuery(area && filter ? gridsKey(filter, HEAT_API, ver) : null, () => loadGrids(filter!, HEAT_API, ver), {
+    debounce: DEBOUNCE_MS,
+    peek: () => (filter ? peekGrids(filter, HEAT_API, ver) : undefined),
+  });
+  const mainQ = useQuery(filter ? gridsKey(filter, [def.api], ver) : null, () => loadGrids(filter!, [def.api], ver), {
+    debounce: DEBOUNCE_MS,
+    peek: () => (filter ? peekGrids(filter, [def.api], ver) : undefined),
+  });
+  // the grid on screen: the answer for this layer and filter, or the last one while the new one loads
+  const shownGrid: Grid | undefined = mainQ.data?.[def.api] ?? (mainQ.data ? Object.values(mainQ.data)[0] : undefined);
+  const refreshing = mainQ.refreshing;
+  const dim = useRef(false);
+
+  useEffect(() => {
+    dim.current = refreshing;
+    mv?.invalidate();
+  }, [refreshing, mv]);
 
   useEffect(() => {
     if (!mv) return;
     const h = (heat.current ??= new HeatLayer());
-    const pts = all ? all[slug] : new Float32Array(0);
-    h.setPoints(pts);
+    const g = shownGrid;
+    if (g) h.setCells(g.dense, g.grid);
+    else h.setPoints(new Float32Array(0));
     h.refresh(mv);
     /** the cell under the cursor: its corner, its size and how many events fall in it */
     const cellAt = () => {
       const p = hover.current;
-      if (!p || mv.tool !== "pointer") return null;
-      const s = cellSize(mv);
+      if (!p || mv.tool !== "pointer" || !g) return null;
+      const s = cellSize(mv, g.grid);
       const u0 = Math.floor(p.u / s) * s,
         v0 = Math.floor(p.v / s) * s;
-      let n = 0;
-      for (let i = 0; i < pts.length; i += 3) if (pts[i] >= u0 && pts[i] < u0 + s && pts[i + 1] >= v0 && pts[i + 1] < v0 + s) n += pts[i + 2];
+      // the hover cell is a whole number of data cells, so this is an exact count
+      const per = g.grid / 10000;
+      const n = cellSum(g, Math.round(u0 * per), Math.round(v0 * per), Math.round((u0 + s) * per) - 1, Math.round((v0 + s) * per) - 1);
       return { u0, v0, s, n };
     };
     const showTip = () => {
@@ -55,7 +105,10 @@ export default function HeatPage() {
     };
     mv.on({
       draw: (ctx, m) => {
+        // while a new answer loads, the old heat stays, dimmed
+        ctx.globalAlpha = dim.current ? 0.45 : 1;
         h.draw(ctx, m);
+        ctx.globalAlpha = 1;
         const cell = cellAt();
         if (!cell) return;
         // a faint grid around the cursor that fades with distance, and the cell under it outlined
@@ -91,41 +144,57 @@ export default function HeatPage() {
         if (h.refresh(mv)) mv.invalidate();
       },
     });
-  }, [mv, all, slug]);
+    mv.invalidate();
+  }, [mv, shownGrid]);
 
+  // The card's numbers are sums of the cells inside the box. Until all six grids of this filter are in,
+  // its rows show grey chips.
+  const boxGrids = boxQ.refreshing ? undefined : boxQ.data;
   const rowsFor = (a: Area): AreaRow[] => {
-    if (!all || !c) return [];
     const share = areaShare(a);
     return HEAT_LAYERS.map((l) => {
-      const p = all[l.slug];
-      let n = 0,
-        total = 0;
-      for (let i = 0; i < p.length; i += 3) {
-        total += p[i + 2];
-        if (inArea(a, p[i], p[i + 1])) n += p[i + 2];
-      }
-      return {
-        key: l.slug,
-        icon: <Glyph k={l.glyph} />,
-        name: l.name,
-        value: compact(n / c.matches),
-        ratio: n && total && share ? n / total / share : null,
-      };
+      const g = boxGrids?.[l.api];
+      const row = { key: l.slug, icon: <Glyph k={l.glyph} />, name: l.name };
+      if (!g) return { ...row, value: "", ratio: null, pending: true };
+      const n = boxSum(g, a);
+      return { ...row, value: compact(n / Math.max(1, g.matches)), ratio: n && g.total && share ? n / g.total / share : null };
     });
   };
 
-  const empty = all && !all[slug].length;
+  // start a layer loading when the mouse rests on its link, and a map's heat from the picker
+  const warmLayer = (api: string) => filter && prefetchGrids(filter, [api], ver);
+  const warmScope = (s: Scope) => {
+    const f = filterFor(s, meta, version);
+    if (f) prefetchGrids(f, [def.api], ver);
+  };
+
+  const error = mainQ.error ?? (area ? boxQ.error : null) ?? apiMeta.error;
+  const retry = () => {
+    if (apiMeta.error) apiMeta.retry();
+    if (mainQ.error) mainQ.retry();
+    if (boxQ.error) boxQ.retry();
+  };
+  const loading = !error && (!shownGrid || refreshing);
+  const matches = shownGrid?.matches;
+  const empty = shownGrid && !refreshing && !shownGrid.total;
   return (
     <main className="split">
       <div className="panel">
         <h3>Heatmaps</h3>
-        <MapCard meta={meta} />
+        <MapCard meta={meta} onPrefetch={warmScope} />
         <nav className="pick panel-scroll" aria-label="Heatmap">
           {HEAT_GROUPS.map((g) => (
             <div className="pick-group" key={g}>
               <p className="group-label">{g}</p>
               {HEAT_LAYERS.filter((l) => l.group === g).map((l) => (
-                <Link key={l.slug} href={`/heatmaps/${l.slug}`} className={`pick-item${l.slug === slug ? " on" : ""}`} aria-current={l.slug === slug ? "page" : undefined}>
+                <Link
+                  key={l.slug}
+                  href={`/heatmaps/${l.slug}`}
+                  className={`pick-item${l.slug === slug ? " on" : ""}`}
+                  aria-current={l.slug === slug ? "page" : undefined}
+                  onMouseEnter={() => warmLayer(l.api)}
+                  onFocus={() => warmLayer(l.api)}
+                >
                   <Glyph k={l.glyph} mono />
                   <span>{l.name}</span>
                 </Link>
@@ -134,26 +203,30 @@ export default function HeatPage() {
           ))}
         </nav>
       </div>
-      <div className="stage">
+      <div className="stage" aria-busy={loading}>
         <canvas ref={canvasRef} aria-label="Heatmap" />
-        {!c ? <div className="stage-msg">Loading the map data</div> : null}
+        <RefreshBar on={refreshing && !error} label="Loading the heatmap for the new filter" />
+        {error ? <LoadError what="The heatmap" error={error} onRetry={retry} boxed /> : null}
         {empty ? (
           <div className="hint" style={{ bottom: "auto", top: 16 }}>
             Nothing of this kind was logged here
           </div>
         ) : null}
-        {tip && c ? (
+        {tip && shownGrid ? (
           <div className="maptip celltip" style={{ left: tip.x, top: tip.y }}>
             <p className="t12">{def.name}</p>
             <p className="cellnum">{compact(tip.n)}</p>
-            <p className="t12">{compact(tip.n / Math.max(1, c.matches))} per match</p>
+            <p className="t12">{compact(tip.n / Math.max(1, shownGrid.matches))} per match</p>
           </div>
         ) : null}
-        <MapTools mv={mv} firstCol="Heatmap" valueCol="Per match" rowsFor={rowsFor} />
+        <MapTools mv={mv} firstCol="Heatmap" valueCol="Per match" rowsFor={rowsFor} onArea={setArea} />
         <ZoomButtons mv={mv} />
-        <p className="datanote">
-          Data from <b>{(c?.matches ?? 0).toLocaleString("en-US")}</b> {c?.matches === 1 ? "match" : "matches"}
-        </p>
+        <div className="stagestatus">
+          {loading ? <LoadPill>Loading heatmap</LoadPill> : null}
+          <p className="datanote">
+            Data from <b>{matches == null ? <NumChip w={20} /> : matches.toLocaleString("en-US")}</b> {matches === 1 ? "match" : "matches"}
+          </p>
+        </div>
       </div>
     </main>
   );

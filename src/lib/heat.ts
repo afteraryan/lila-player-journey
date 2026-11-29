@@ -68,9 +68,14 @@ function blur(src: Float32Array, w: number, h: number, r: number) {
   }
 }
 
+/** when a data cell is wider than this many heat pixels, the cells are drawn as a smooth surface, not as points */
+const SMOOTH_FROM = 1.5;
+
 export class HeatLayer {
   /** flat [u, v, weight, u, v, weight, ...] */
   private pts: Float32Array = new Float32Array(0);
+  /** the grid of counts the points came from, when the heat is a grid of cells */
+  private cells: { dense: Float32Array; grid: number } | null = null;
   private tex: HTMLCanvasElement | null = null;
   private rect: Area | null = null;
   private madeFor = "";
@@ -78,6 +83,24 @@ export class HeatLayer {
 
   setPoints(p: Float32Array) {
     this.pts = p;
+    this.cells = null;
+    this.stamp++;
+    this.madeFor = "";
+  }
+
+  /**
+   * Heat from a grid of counts (the API's heatmap, `grid` cells per side, dense[gy * grid + gx]).
+   * Zoomed out, each cell is a point of its weight at the cell's centre, which draws the same as the
+   * single events did, since a cell is smaller than a heat pixel. Zoomed in, where a cell is several
+   * pixels wide, the counts are drawn as a smooth surface between the cell centres instead, so the
+   * picture does not break up into a lattice of dots.
+   */
+  setCells(dense: Float32Array, grid: number) {
+    const s = SIZE / grid;
+    const pts: number[] = [];
+    for (let i = 0; i < dense.length; i++) if (dense[i]) pts.push(((i % grid) + 0.5) * s, (Math.floor(i / grid) + 0.5) * s, dense[i]);
+    this.pts = Float32Array.from(pts);
+    this.cells = { dense, grid };
     this.stamp++;
     this.madeFor = "";
   }
@@ -113,7 +136,34 @@ export class HeatLayer {
     }
     const grid = new Float32Array(gw * gh);
     const p = this.pts;
-    for (let i = 0; i < p.length; i += 3) {
+    const cu = this.cells ? SIZE / this.cells.grid : 0; // map units per data cell
+    if (this.cells && cu / cell > SMOOTH_FROM) {
+      // bilinear between the cell centres; each heat pixel gets its share of the cell's count
+      const { dense, grid: g } = this.cells;
+      const mass = (cell / cu) ** 2;
+      const xi = new Int32Array(gw),
+        xt = new Float32Array(gw);
+      for (let x = 0; x < gw; x++) {
+        const fx = (r.u0 + (x + 0.5) * cell) / cu - 0.5;
+        xi[x] = Math.floor(fx);
+        xt[x] = fx - xi[x];
+      }
+      const at = (x: number, y: number) => (x < 0 || y < 0 || x >= g || y >= g ? 0 : dense[y * g + x]);
+      for (let y = 0; y < gh; y++) {
+        const fy = (r.v0 + (y + 0.5) * cell) / cu - 0.5;
+        const y0 = Math.floor(fy),
+          ty = fy - y0;
+        if (y0 < -1 || y0 >= g) continue;
+        for (let x = 0; x < gw; x++) {
+          const x0 = xi[x],
+            tx = xt[x];
+          if (x0 < -1 || x0 >= g) continue;
+          const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+          const bot = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+          grid[y * gw + x] = mass * (top * (1 - ty) + bot * ty);
+        }
+      }
+    } else for (let i = 0; i < p.length; i += 3) {
       const gx = (p[i] - r.u0) / cell - 0.5,
         gy = (p[i + 1] - r.v0) / cell - 0.5;
       const x0 = Math.floor(gx),

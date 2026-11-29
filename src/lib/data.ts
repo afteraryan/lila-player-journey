@@ -1,8 +1,12 @@
 /**
- * Loads the prebuilt viewer data in public/data and turns the compact arrays into named objects.
+ * The website's data types, and the loaders that turn the API's compact rows into named objects.
+ * Meta (maps and match tables) and single matches come from the database API (src/lib/api.ts).
+ * loadMap, loadSpawns and the player ids still read the old files in public/data for the Map page,
+ * until that page moves to the API as well.
  * Positions are whole numbers 0 to 10000: u from the left edge of the minimap, v from the top.
  * Times are seconds into the match. Dates are shown in Philippine time (UTC+8), where the game launched.
  */
+import { getAllMatches, getMeta, versionOf, type ApiMatch } from "./api";
 
 export const MAP_IDS = ["AmbroseValley", "GrandRift", "Lockdown"] as const;
 export type MapId = (typeof MAP_IDS)[number];
@@ -58,6 +62,8 @@ export interface Meta {
   maps: MapInfo[];
   byId: Map<string, Match>;
   mapById: Record<MapId, MapInfo>;
+  /** the data version from /api/meta, put in every API URL as v= */
+  version: string;
 }
 
 export interface Ev {
@@ -116,37 +122,127 @@ export interface MapData {
 
 const DAY0 = Date.UTC(2026, 1, 10);
 const PHT = 8 * 3600e3;
+/** 0 to 4 = 10 to 14 Feb, the Philippine date of a start time in milliseconds */
+const dayOf = (start: number) => Math.floor((start + PHT - DAY0) / 864e5);
+
+/** one match from a row of /api/matches (or the match of /api/matches/<id>); k is its place in the map's list */
+export function matchOf(map: MapId, k: number, r: { id: string; start: number; dur: number; humans: number; bots: number; files: number; fights: number; both: number }): Match {
+  const start = r.start * 1000;
+  return { id: r.id, map, k, start, day: dayOf(start), dur: r.dur, humans: r.humans, bots: r.bots, files: r.files, fights: r.fights, both: r.both, score: scoreOf(r.files, r.both, r.fights) };
+}
 
 let metaP: Promise<Meta> | null = null;
+/**
+ * The maps and every match of every map, from /api/meta and /api/matches (one request per map, about
+ * 35 KB compressed in all). The match tables are metadata: the picker, the Matches page and the search
+ * filter, sort and count them in the browser. The matches of a map come oldest first, so k is the same
+ * index the old m_<Map>.json rows point to (checked for all 796 matches on 29 Nov 2026).
+ */
 export function loadMeta(): Promise<Meta> {
   if (!metaP) {
-    const get = (f: string) =>
-      fetch(`/data/${f}`).then((r) => {
-        if (!r.ok) throw new Error(`${f} ${r.status}`);
-        return r.json();
-      });
-    metaP = Promise.all([get("meta.json"), get("match_score.json")])
-      .then(([raw, scores]: [{ maps: { id: MapId; name: string; scale: number; matches: [string, string, number, number, number][] }[] }, Record<string, [number, number, number]>]) => {
+    metaP = getMeta()
+      .then(async (raw) => {
+        const version = versionOf(raw);
+        const known = raw.maps.filter((mp) => (MAP_IDS as readonly string[]).includes(mp.id));
+        const tables = await Promise.all(known.map((mp) => getAllMatches(mp.id, version)));
         const byId = new Map<string, Match>();
-        const maps: MapInfo[] = raw.maps.map((mp) => {
-          const matches = mp.matches.map(([id, iso, dur, h, b], k) => {
-            const start = Date.parse(iso);
-            const day = Math.floor((start + PHT - DAY0) / 864e5);
-            const [files, both, fights] = scores[id] || [h + b, 0, 0];
-            const m: Match = { id, map: mp.id, k, start, day, dur, humans: h, bots: b, files, fights, both, score: scoreOf(files, both, fights) };
-            byId.set(id, m);
+        const maps: MapInfo[] = known.map((mp, i) => {
+          const t = tables[i];
+          const c = Object.fromEntries(t.columns.map((n, x) => [n, x]));
+          const matches = t.rows.map((row, k) => {
+            const m = matchOf(mp.id as MapId, k, {
+              id: row[c.id] as string,
+              start: row[c.start] as number,
+              dur: row[c.dur] as number,
+              humans: row[c.humans] as number,
+              bots: row[c.bots] as number,
+              files: row[c.files] as number,
+              fights: row[c.fights] as number,
+              both: row[c.both] as number,
+            });
+            byId.set(m.id, m);
             return m;
           });
-          return { id: mp.id, name: mp.name, scale: mp.scale || 900, matches };
+          return { id: mp.id as MapId, name: mp.name, scale: mp.scale || 900, matches };
         });
         const mapById = Object.fromEntries(maps.map((m) => [m.id, m])) as Record<MapId, MapInfo>;
-        return { maps, byId, mapById };
+        return { maps, byId, mapById, version };
       });
     metaP.catch(() => {
       metaP = null;
     });
   }
   return metaP;
+}
+
+/**
+ * Kill and death pairing: a kill row and a death row of another player in the same match within
+ * 2 seconds, where the victim is the kind the kill row says. Sets `other` on both. The data has no
+ * such id, so it is worked out here. `events` must be one match's events in time order.
+ */
+export function pairFights(events: Ev[]) {
+  const deaths = events.filter((e) => e.g === "death");
+  for (const k of events) {
+    if (k.g !== "kill") continue;
+    let best: Ev | null = null;
+    for (const d of deaths) {
+      if (d.other != null || d.j === k.j || d.bot === k.otherHuman) continue;
+      const dt = Math.abs(d.t - k.t);
+      if (dt <= 2 && (!best || dt < Math.abs(best.t - k.t))) best = d;
+    }
+    if (best) {
+      k.other = best.j;
+      best.other = k.j;
+    }
+  }
+}
+
+/** sorts one match's journeys humans first and names them "Human", "Human 2", "Bot 3" */
+function nameJourneys(list: Journey[]) {
+  list.sort((a, b) => Number(a.bot) - Number(b.bot) || a.j - b.j);
+  const nh = list.filter((x) => !x.bot).length;
+  let hi = 0,
+    bi = 0;
+  for (const x of list) x.name = x.bot ? `Bot ${++bi}` : nh > 1 ? `Human ${++hi}` : "Human";
+}
+
+/** where a journey ends: its first death (or storm) row if it died, else its last sample */
+function endOf(died: 0 | 1 | 2, own: Ev[], lt: number, lu: number, lv: number) {
+  const dv = died ? own.find((e) => e.g === (died === 2 ? "storm" : "death")) : undefined;
+  return dv ? { endT: Math.max(dv.t, lt), endU: dv.u, endV: dv.v } : { endT: lt, endU: lu, endV: lv };
+}
+
+/**
+ * One match for playback from /api/matches/<id>, in the shapes the old file loader made:
+ * events in time order with kills and deaths paired, journeys named, humans first.
+ * `m` is the match's index in its map's list (-1 if not known yet; playback does not use it).
+ * Journeys with a single movement sample are left out, as the old files did: they have no route.
+ */
+export function matchDataOf(a: ApiMatch, m: number): MatchData {
+  const c = Object.fromEntries(a.events.columns.map((n, i) => [n, i]));
+  const events: Ev[] = a.events.rows.map((r) => ({
+    m,
+    t: r[c.t] as number,
+    g: GROUPS[r[c.g] as number],
+    otherHuman: !!r[c.otherHuman],
+    bot: !!r[c.bot],
+    u: r[c.u] as number,
+    v: r[c.v] as number,
+    j: r[c.j] as number,
+    n: (r[c.n] as number) || 1,
+    other: null,
+  }));
+  events.sort((x, y) => x.t - y.t);
+  pairFights(events);
+  const journeys: Journey[] = a.journeys
+    .filter((j) => j.segs.length > 0)
+    .map((j) => {
+      const lt = j.lastT ?? 0;
+      const own = events.filter((e) => e.j === j.j);
+      return { m, j: j.j, bot: j.bot, segs: j.segs, times: j.times, died: j.died, firstT: j.firstT ?? 0, lastT: lt, ...endOf(j.died, own, lt, j.lastU ?? 0, j.lastV ?? 0), name: "", id: j.userId };
+    });
+  nameJourneys(journeys);
+  return { journeys, events };
 }
 
 type RawPath = [number, number, number[][], 0 | 1 | 2, number, number, number, number, number, number, number, number[][]];
@@ -205,43 +301,14 @@ function build(raw: { p: RawPath[]; e: RawEv[] }, ids: string[][]): MapData {
   for (const e of events) slot(e.m).events.push(e);
   for (const s of byMatch.values()) {
     s.events.sort((a, b) => a.t - b.t);
-    // pair kills with deaths: other player, same 2 seconds, and the victim is the kind the kill row says
-    const deaths = s.events.filter((e) => e.g === "death");
-    for (const k of s.events) {
-      if (k.g !== "kill") continue;
-      let best: Ev | null = null;
-      for (const d of deaths) {
-        if (d.other != null || d.j === k.j || d.bot === k.otherHuman) continue;
-        const dt = Math.abs(d.t - k.t);
-        if (dt <= 2 && (!best || dt < Math.abs(best.t - k.t))) best = d;
-      }
-      if (best) {
-        k.other = best.j;
-        best.other = k.j;
-      }
-    }
+    pairFights(s.events);
   }
   const journeys: Journey[] = raw.p.map(([m, bot, segs, died, ft, , , lt, lu, lv, j, times]) => {
     const own = (byMatch.get(m)?.events || []).filter((e) => e.j === j);
-    const dv = died ? own.find((e) => e.g === (died === 2 ? "storm" : "death")) : undefined;
-    let endT = lt,
-      endU = lu,
-      endV = lv;
-    if (dv) {
-      endT = Math.max(dv.t, lt);
-      endU = dv.u;
-      endV = dv.v;
-    }
-    return { m, j, bot: !!bot, segs, times: times || [], died, firstT: ft, lastT: lt, endT, endU, endV, name: "", id: ids[m]?.[j] || "" };
+    return { m, j, bot: !!bot, segs, times: times || [], died, firstT: ft, lastT: lt, ...endOf(died, own, lt, lu, lv), name: "", id: ids[m]?.[j] || "" };
   });
   for (const jr of journeys) slot(jr.m).journeys.push(jr);
-  for (const s of byMatch.values()) {
-    s.journeys.sort((a, b) => Number(a.bot) - Number(b.bot) || a.j - b.j);
-    const nh = s.journeys.filter((x) => !x.bot).length;
-    let hi = 0,
-      bi = 0;
-    for (const x of s.journeys) x.name = x.bot ? `Bot ${++bi}` : nh > 1 ? `Human ${++hi}` : "Human";
-  }
+  for (const s of byMatch.values()) nameJourneys(s.journeys);
   return { journeys, events, byMatch };
 }
 

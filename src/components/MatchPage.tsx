@@ -6,14 +6,17 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { CheckIcon, ClipboardDocumentIcon, MapIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { openMatchInMap } from "@/lib/store";
-import { clockPHT, dayLabel, mmss, scorePct, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
+import { clockPHT, dayLabel, matchDataOf, matchOf, mmss, scorePct, shortId, type Ev, type Journey, type MapId, type MapInfo, type Match, type MatchData } from "@/lib/data";
+import { getMatch, getMeta, matchUrl, prefetchMatch, versionOf } from "@/lib/api";
 import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
 import { routeLength } from "@/lib/playback";
 import type { MapView } from "@/lib/mapview";
 import { Glyph, glyphIcon, viewIcon } from "./Glyph";
 import LiveMap from "./LiveMap";
+import { Bar, LoadError, NumChip, SkeletonRows } from "./Loading";
 import { useMapView, ZoomButtons } from "./Stage";
-import { useMapData, useMeta } from "./ui";
+import { useMeta } from "./ui";
+import { useQuery } from "./useApi";
 
 type Icon = ComponentType<{ style?: CSSProperties; className?: string }>;
 // the project's own icons
@@ -83,11 +86,20 @@ export default function MatchPage() {
   const tab = TABS.some((t) => t.slug === rawTab) ? rawTab : "live-map";
   const sp = useSearchParams();
   const router = useRouter();
+  // The match itself comes in one request (/api/matches/<id>), so a link to a match opens without any
+  // map-wide data. The match tables (for "Match 3 of 566" and the arrows) load beside it.
   const meta = useMeta();
-  const match = meta?.byId.get(id);
-  const data = useMapData(match?.map ?? null);
-  const md = match && data ? data.byMatch.get(match.k) || { journeys: [], events: [] } : null;
-  const info = match && meta ? meta.mapById[match.map] : null;
+  const apiMeta = useQuery("/api/meta", getMeta).data;
+  const version = apiMeta ? versionOf(apiMeta) : null;
+  const matchQ = useQuery(version != null ? matchUrl(id, version) : null, () => getMatch(id, version ?? ""));
+  // while another match loads, the last one is not shown under this one's name
+  const raw = matchQ.refreshing ? undefined : matchQ.data;
+  const known = meta?.byId.get(id);
+  const match = known ?? (raw ? matchOf(raw.match.map as MapId, -1, { ...raw.match, dur: raw.match.durationS }) : undefined);
+  const md = useMemo(() => (raw ? matchDataOf(raw, known?.k ?? -1) : null), [raw, known?.k]);
+  const mapId = (match?.map ?? null) as MapId | null;
+  const fromApi = apiMeta?.maps.find((m) => m.id === mapId);
+  const info: MapInfo | null = mapId ? (meta?.mapById[mapId] ?? (fromApi ? { id: mapId, name: fromApi.name, scale: fromApi.scale, matches: [] } : null)) : null;
 
   const pRaw = sp.get("p");
   const firstHuman = md?.journeys.find((j) => !j.bot) ?? md?.journeys[0];
@@ -119,28 +131,39 @@ export default function MatchPage() {
     setTimeout(() => setCopied(""), 1500);
   };
 
-  if (meta && !match)
+  const status = (matchQ.error as { status?: number } | null)?.status;
+  if (status === 404 || status === 400)
     return (
       <main className="page">
-        <div className="loading">
-          No match has the ID {id}. <Link href="/matches" style={{ textDecoration: "underline" }}>See all matches</Link>
+        <div className="missing" role="alert">
+          <h1>No match with that id</h1>
+          <p>
+            No match in the data has the id <span className="mono">{id}</span>. The link may be cut short or mistyped.
+          </p>
+          <Link href="/matches" className="btn">
+            See all matches
+          </Link>
         </div>
       </main>
     );
   if (!match || !md || !info)
-    return (
-      <main className="page">
-        <div className="loading">Loading the match</div>
-      </main>
-    );
+    return <MatchWaiting id={id} tab={tab} match={match ?? null} info={info} error={matchQ.error} onRetry={matchQ.retry} q={q()} />;
 
   const flow = tab === "statistics" || tab === "leaderboard";
-  // the matches of this map are in start order, so the neighbours are the match before and the match after
-  const prev = info.matches[match.k - 1],
-    next = info.matches[match.k + 1];
+  // the matches of this map are in start order, so the neighbours are the match before and the match after;
+  // they are known once the match tables have loaded (k is -1 until then)
+  const listed = match.k >= 0;
+  const prev = listed ? info.matches[match.k - 1] : undefined,
+    next = listed ? info.matches[match.k + 1] : undefined;
   const neighbour = (m: Match | undefined, Icon: typeof ChevronLeftIcon, word: string) =>
     m ? (
-      <Link href={`/matches/${m.id}/${tab}`} aria-label={`${word} match on ${info.name}`} title={`${word} match on ${info.name}: ${dayLabel(m.day)}, ${clockPHT(m.start)}`}>
+      <Link
+        href={`/matches/${m.id}/${tab}`}
+        aria-label={`${word} match on ${info.name}`}
+        title={`${word} match on ${info.name}: ${dayLabel(m.day)}, ${clockPHT(m.start)}`}
+        onMouseEnter={() => meta && prefetchMatch(m.id, meta.version)}
+        onFocus={() => meta && prefetchMatch(m.id, meta.version)}
+      >
         <Icon />
       </Link>
     ) : (
@@ -169,12 +192,13 @@ export default function MatchPage() {
             <nav className="matchnav" aria-label="Switch match">
               {neighbour(prev, ChevronLeftIcon, "Previous")}
               <span className="pos">
-                Match <b>{match.k + 1}</b> of {info.matches.length}
+                Match {listed ? <b>{match.k + 1}</b> : <NumChip w={18} />} of {listed ? info.matches.length : <NumChip w={22} />}
               </span>
               {neighbour(next, ChevronRightIcon, "Next")}
             </nav>
             <button
               className="btn"
+              disabled={!listed}
               title={`Open this match alone in the Map view${selected != null ? " with this player selected" : ""}`}
               onClick={() => {
                 openMatchInMap(match, selected, Number(sp.get("t")) || 0);
@@ -209,6 +233,7 @@ export default function MatchPage() {
         <div className="tabbody">
           {tab === "live-map" ? <LiveMap key={match.id} match={match} info={info} md={md} selected={selected} onSelect={select} startAt={Number(sp.get("t")) || 0} startTrack={sp.get("track") === "1"}
               onOpenMap={(t) => {
+                if (!listed) return;
                 openMatchInMap(match, selected, t);
                 router.push("/map");
               }}
@@ -219,6 +244,147 @@ export default function MatchPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+/**
+ * The match page before its match has arrived: the header as far as it is known (the match tables
+ * may already be in memory), the tabs, and the tab's own shape in grey. The Live Map shows the map
+ * picture as soon as the map is known.
+ */
+function MatchWaiting({ id, tab, match, info, error, onRetry, q }: { id: string; tab: string; match: Match | null; info: MapInfo | null; error: Error | null; onRetry: () => void; q: string }) {
+  return (
+    <main className="page">
+      <div className={`matchcol${tab === "statistics" || tab === "leaderboard" ? " flow" : ""}`} aria-busy={!error}>
+        <div className="matchhead">
+          {match && info ? (
+            <div className="who">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/maps/thumb_${match.map}.webp`} alt="" />
+              <div>
+                <h3 className="h3">
+                  {info.name} <span className="mono t12">{shortId(match.id)}</span>
+                </h3>
+                <p className="t12">
+                  {dayLabel(match.day)} · {clockPHT(match.start)} PHT · {mmss(match.dur)} · {match.humans} {match.humans === 1 ? "human" : "humans"} · {match.bots} {match.bots === 1 ? "bot" : "bots"} ·{" "}
+                  <span className="headscore">Match Data Score <b>{scorePct(match.score)}</b></span>
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="skelhead" aria-label="Loading the match">
+              <Bar w={85} h={48} />
+              <div>
+                <Bar w={180} h={14} />
+                <Bar w={320} h={10} />
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="tabs tall">
+          <TabNav match={id} tab={tab}>
+            {TABS.map((t) => (
+              <Link key={t.slug} href={`/matches/${id}/${t.slug}${q}`} className={`tab${t.slug === tab ? " on" : ""}`} aria-current={t.slug === tab ? "page" : undefined}>
+                <span>{t.name}</span>
+              </Link>
+            ))}
+          </TabNav>
+        </div>
+        <div className="tabbody">
+          {error ? (
+            <div className="stage card">
+              <LoadError what="This match" error={error} onRetry={onRetry} boxed />
+            </div>
+          ) : tab === "live-map" ? (
+            <LiveMapWaiting map={(match?.map as MapId) ?? null} scale={info?.scale ?? 1000} />
+          ) : tab === "leaderboard" ? (
+            <div className="tablecard">
+              <table>
+                <thead>
+                  <tr>
+                    <th style={{ width: 56 }}>#</th>
+                    <th>Players</th>
+                    <th className="r">Kills</th>
+                    <th className="r">Loot</th>
+                    <th className="r">Distance</th>
+                    <th className="r">Last seen</th>
+                    <th className="r">Outcome</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <SkeletonRows
+                    rows={8}
+                    label="Loading the players"
+                    cells={[{ bars: [12] }, { th: true, bars: [64, [44, 16]] }, { right: true, bars: [12] }, { right: true, bars: [16] }, { right: true, bars: [40] }, { right: true, bars: [30] }, { right: true, bars: [96] }]}
+                  />
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="tablecard skelstack" aria-label="Loading the match">
+              {[220, 160, 260, 190].map((w, i) => (
+                <div className="skelline" key={i}>
+                  <Bar w={20} h={20} />
+                  <Bar w={w} />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+/** the Live Map's frame while the match loads: the map picture, and the timeline and buttons in grey */
+function LiveMapWaiting({ map, scale }: { map: MapId | null; scale: number }) {
+  const [canvasRef, mv] = useMapView(map, scale, { arrowKeys: false, fit: 0.9 });
+  return (
+    <div className="livewrap">
+      <div className="stage card waiting">
+        <canvas ref={canvasRef} aria-label="Live map" />
+        <div className="chips">
+          <div className="chip">
+            <NumChip w={30} />
+          </div>
+          <div className="chip">
+            <NumChip w={34} />
+          </div>
+        </div>
+        <ZoomButtons mv={mv} />
+      </div>
+      <div className="playbar waiting" aria-label="Loading the match timeline">
+        <div className="tline">
+          <div className="tl-bar">
+            <Bar w={112} h={32} />
+            <Bar w={180} />
+          </div>
+          <div className="tl-rows">
+            <div className="tl-row axis">
+              <span className="tl-name" />
+              <Bar w="auto" h={6} style={{ flex: 1, flexShrink: 1 }} />
+            </div>
+            <div className="tl-row">
+              <span className="tl-name">
+                <Bar w={70} />
+              </span>
+              <Bar w="auto" h={8} style={{ flex: 1, flexShrink: 1 }} />
+            </div>
+          </div>
+        </div>
+        <div className="playrow">
+          <Bar w={36} h={36} />
+          <Bar w={44} h={36} />
+          <Bar w={36} h={36} />
+          <Bar w={44} h={36} />
+          <Bar w={70} />
+          <span className="grow" />
+          <Bar w={96} h={36} />
+          <Bar w={36} h={36} />
+          <Bar w={36} h={36} />
+        </div>
+      </div>
+    </div>
   );
 }
 

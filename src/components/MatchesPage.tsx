@@ -1,13 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
+import { prefetchMatch } from "@/lib/api";
+import { LoadError, NumChip, SkeletonRows, type SkelCell } from "./Loading";
 import { ChartBarIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
 import { clockPHT, dayLabel, MAP_IDS, mmss, shortId, type MapId, type Match } from "@/lib/data";
 import { ALL_DAYS, DAYS } from "@/lib/store";
 import { DateField } from "./MapPicker";
 import { ViewIcon } from "./Glyph";
-import { Field, Select, useMeta } from "./ui";
+import { Field, Select, useMetaQuery } from "./ui";
 import { ScoreHow, ScoreMeter, Tip } from "./Score";
 import { MultiSelect } from "./MultiSelect";
 
@@ -43,9 +45,31 @@ const BANDS: { value: Band; label: string; ok: (s: number) => boolean }[] = [
   { value: "low", label: "Score under 10%", ok: (s) => s < 0.1 },
 ];
 
+/** the Matches table's rows while the match tables load: the same cells as a real row */
+const SKELETON: SkelCell[] = [
+  { th: true, bars: [38, [14, 14], 62] },
+  { bars: [64] },
+  { pic: 20, bars: [96] },
+  { right: true, bars: [34] },
+  { right: true, bars: [10] },
+  { right: true, bars: [16] },
+  { right: true, bars: [16] },
+  { right: true, bars: [[56, 6], 30] },
+];
+
 export default function MatchesPage() {
-  const meta = useMeta();
+  const metaQ = useMetaQuery();
+  const meta = metaQ.data ?? null;
   const router = useRouter();
+  // a match starts loading when the mouse rests on its row, so opening it is quicker
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const warm = (id: string) => {
+    if (rest.current) clearTimeout(rest.current);
+    if (meta) rest.current = setTimeout(() => prefetchMatch(id, meta.version), 120);
+  };
+  const cool = () => {
+    if (rest.current) clearTimeout(rest.current);
+  };
   const [q, setQ] = useState("");
   const [maps, setMaps] = useState<MapId[]>(() => [...MAP_IDS]);
   const [days, setDays] = useState<boolean[]>(ALL_DAYS);
@@ -139,7 +163,7 @@ export default function MatchesPage() {
               </thead>
               <tbody>
                 {shown.map((m) => (
-                  <tr key={m.id} className="link" onClick={() => router.push(`/matches/${m.id}/live-map`)}>
+                  <tr key={m.id} className="link" onClick={() => router.push(`/matches/${m.id}/live-map`)} onMouseEnter={() => warm(m.id)} onMouseLeave={cool}>
                     <th>
                       <span className="started">
                         {clockPHT(m.start)}
@@ -171,18 +195,21 @@ export default function MatchesPage() {
                     <td colSpan={8}>No match fits this search.</td>
                   </tr>
                 ) : null}
-                {!meta ? (
+                {metaQ.loading ? <SkeletonRows cells={SKELETON} rows={PER_PAGE} label="Loading the matches" /> : null}
+                {metaQ.error ? (
                   <tr>
-                    <td colSpan={8}>Loading the matches</td>
+                    <td colSpan={8} className="errcell">
+                      <LoadError what="The matches" error={metaQ.error} onRetry={metaQ.retry} />
+                    </td>
                   </tr>
                 ) : null}
               </tbody>
             </table>
             <div className="tablefoot">
               <span>
-                Page {at + 1} of {pages}
+                Page {at + 1} of {metaQ.loading ? <NumChip w={14} /> : pages}
                 <span className="dot">·</span>
-                {rows.length.toLocaleString("en-US")} {rows.length === 1 ? "match" : "matches"}
+                {metaQ.loading ? <NumChip w={24} /> : rows.length.toLocaleString("en-US")} {rows.length === 1 ? "match" : "matches"}
                 <span className="dot">·</span>
                 times in Philippine time (UTC+8)
               </span>
