@@ -12,7 +12,7 @@ import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type 
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
 import { Glyph } from "./Glyph";
-import { CheckRow, LayerIcon, useMapData, useMeta } from "./ui";
+import { LayerChip, LayerIcon, useMapData, useMeta } from "./ui";
 
 const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
 const GROUPS = ["Kills", "Deaths", "Loot"] as const;
@@ -625,9 +625,12 @@ export default function MapPage() {
   const category = (g: string) => (
     <fieldset className="fs" key={g} aria-label={g} disabled={!!sel}>
       {catHead(g, group(g))}
-      {group(g).map((l) => (
-        <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
-      ))}
+      {/* humans and bots side by side; the icon's colour says which, the name shows on hover */}
+      <div className="layer-pairs">
+        {group(g).map((l) => (
+          <LayerChip key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
+        ))}
+      </div>
     </fieldset>
   );
   /** the heading of a category with one checkbox for all of its layers: ticked when all are on, a dash when some are */

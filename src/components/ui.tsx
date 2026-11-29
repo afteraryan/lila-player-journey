@@ -115,28 +115,15 @@ export function Field({
   );
 }
 
-/** one row of a layer list: checkbox, small picture, name, count on the right */
-export function CheckRow({
-  checked,
-  onChange,
-  icon,
-  name,
-  count,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  icon?: LayerId;
-  name: string;
-  count: number;
-}) {
+/** a layer as a half-width item: checkbox, its map icon and count; the name shows on hover */
+export function LayerChip({ checked, onChange, icon, name, count }: { checked: boolean; onChange: (v: boolean) => void; icon: LayerId; name: string; count: number }) {
   return (
-    <label className="row" title={name}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+    <label className="row layer-half" title={name}>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={name} />
       <span className="cb">
         <Check16 />
       </span>
-      {icon ? <LayerIcon id={icon} size={24} /> : null}
-      <span className="name">{name}</span>
+      <LayerIcon id={icon} size={24} />
       <span className="num">{count.toLocaleString("en-US")}</span>
     </label>
   );
