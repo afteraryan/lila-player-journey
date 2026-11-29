@@ -465,9 +465,25 @@ export default function MapPage() {
   // A match page can ask for a player to be selected when this page opens. The request is used once:
   // it is kept until the map has gone to that player's route.
   const fitFor = useRef<Who | null>(wantedPlayer());
-  useEffect(() => clearWantedPlayer(), []);
+  // Next keeps this page mounted while another page is open, so the request can also arrive while it is
+  // hidden; its effects run again when it is shown, which is when the request is used and cleared.
+  useEffect(() => {
+    const w = wantedPlayer();
+    if (w) fitFor.current = w;
+    clearWantedPlayer();
+  }, []);
   /** the box drawn with the area tool, if there is one */
   const [area, setArea] = useState<Area | null>(null);
+  // A player is a match number and a journey number of one map, so another map lets go of the player and
+  // the box (on another map the same numbers are someone else). A new request from a match page selects
+  // its player, also when this page was already mounted.
+  const wanted = wantedPlayer();
+  const [seen, setSeen] = useState(() => ({ map: scope.map, wanted }));
+  if (seen.map !== scope.map || (wanted && wanted !== seen.wanted)) {
+    setSeen({ map: scope.map, wanted });
+    setPicked({ w: wanted, area: null });
+    if (seen.map !== scope.map) setArea(null);
+  }
   /** the player under the mouse: kept outside React state so moving the mouse only repaints the canvas */
   const hov = useRef<Who | null>(null);
   /** the canvas everything but the selected player is painted on while a player is selected */
