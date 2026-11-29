@@ -270,6 +270,15 @@ Added 29 to 30 Nov 2026 (branch `viewer-on-database`): answers are kept in the b
 - Done: measured with a persistent Chrome profile on a local production build: on the return visit only `/api/meta` (0.9 KB) went over the network of all the API requests; the Map page drew in 1.0 s instead of 2.3 s (no throttling) and 6.6 s instead of 20.7 s (3G). A faked new version made every page ask new URLs and draw. `scripts/check_api.py` checks the headers (190 checks pass).
 - Not checked: the headers as Vercel's network passes them on to the browser (the preview is behind Vercel's login).
 
+Added 30 Nov 2026 (branch `after-live-check-fixes`): fixes from a test of the live site after PR #24.
+
+- Done: `scripts/check_api.py` compares the cache lifetimes the browser gets (`max-age`, `stale-while-revalidate`, `no-store`) instead of the full header text, which Vercel shortens, and checks that a second request of the same versioned URL is a Vercel `HIT`. All 191 checks pass against the live site; against a local production build 190 pass and the Vercel check is skipped.
+- Done: the match Statistics tab no longer reads "Deaths 0" next to "Storm deaths 1, Share of deaths 100%". The numbers were right (the first card counts only deaths by a player or bot) and the labels were not; it was the same before PR #24. The cards now say "Killed by players or bots" and "Died in the storm", with "Share of all N deaths".
+- Done: `/api/meta` is sent with `stale-while-revalidate=240` for the browser and its old lifetime for Vercel's network (`Vercel-CDN-Cache-Control`), so Chrome stops waiting for it on most page loads. Worst case staleness after an ingest or deploy about 5 minutes. DECISIONS.md, "Meta is checked in the background".
+- Done: the zoom buttons stay where they are when a player card opens, on the Map page and the Live Map; the card covers them (Aryan's decision, 30 Nov 2026).
+- Done: DECISIONS.md "Performance numbers" has the numbers measured on the live site after the merge, labelled apart from the local ones.
+- Pending: confirm the `/api/meta` headers on Vercel after the merge (commands in DECISIONS.md). Scenarios 3 to 12 were not measured on the live site.
+
 ## Phase 3: timeline playback (built as the match page's Live Map)
 
 Goal: pick a match and watch it unfold.
