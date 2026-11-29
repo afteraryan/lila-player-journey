@@ -1,8 +1,8 @@
 "use client";
 
-import { XMarkIcon } from "@heroicons/react/20/solid";
+import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { ClockIcon } from "@heroicons/react/16/solid";
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import { clockPHT, dayLabel, mmss, shortId, shortPlayer, type Ev, type Journey, type Match } from "@/lib/data";
 import { COLOR, type GlyphKey } from "@/lib/markers";
 import { Glyph, ViewIcon } from "./Glyph";
@@ -48,6 +48,23 @@ function byMinute(j: Journey, events: Ev[]): { minute: number; rows: Row[]; bar:
   return out;
 }
 
+// The card's sizes in pixels, as set in globals.css (.jcard and .jc-*). They are needed to know how tall a
+// player's card will be before it is drawn.
+const TOP_H = 42 + 48 + 18; // the tabs, the day/time/counts line, the list's own padding
+const ROW_H = 28;
+const BLOCK_GAP = 5;
+const LOOT_PER_LINE = 9; // loot icons that fit on one line of a row
+const LOOT_LINE_H = 24;
+/** how tall the card of this player is, in pixels */
+export function cardHeight(j: Journey, events: Ev[]): number {
+  let h = TOP_H;
+  for (const b of byMinute(j, events)) {
+    h += BLOCK_GAP;
+    for (const r of b.rows) h += r.k === "loot" && r.n > LOOT_PER_LINE ? Math.max(ROW_H, Math.ceil(r.n / LOOT_PER_LINE) * LOOT_LINE_H + 4) : ROW_H;
+  }
+  return h;
+}
+
 /** two small grey chevrons: from the event towards the other player, or towards the death */
 function Chevrons({ left }: { left?: boolean }) {
   return (
@@ -71,6 +88,8 @@ export default function PlayerCard({
   onShowRoute,
   onLive,
   onClose,
+  step,
+  tallest,
 }: {
   j: Journey;
   events: Ev[];
@@ -83,6 +102,17 @@ export default function PlayerCard({
   onShowRoute: () => void;
   onLive: () => void;
   onClose: () => void;
+  /**
+   * Set while a drawn box holds several players: which of them this is (0 for the first, -1 when this
+   * player is not one of them), how many there are, and the way to the next (1) or the one before (-1).
+   */
+  step?: { index: number; total: number; go: (d: 1 | -1) => void };
+  /**
+   * Set while stepping through a box's players: the height in pixels of the tallest card among them.
+   * The card's top is then held where that tallest card's top is, so the buttons stay under the mouse,
+   * and each card is only as tall as its own list, growing downwards.
+   */
+  tallest?: number;
 }) {
   const blocks = useMemo(() => byMinute(j, events), [j, events]);
   const kills = events.reduce((n, e) => n + (e.g === "kill" ? e.n : 0), 0);
@@ -111,7 +141,7 @@ export default function PlayerCard({
   };
 
   return (
-    <section className="jcard" aria-label={`Selected player ${title}`}>
+    <section className={`jcard${tallest ? " held" : ""}`} style={tallest ? ({ "--jc-tallest": `${tallest}px` } as CSSProperties) : undefined} aria-label={`Selected player ${title}`}>
       <div className="jc-tabs">
         <div className="jc-tab l">
           <Glyph k={j.bot ? "b" : "h"} size={20} />
@@ -123,6 +153,22 @@ export default function PlayerCard({
           </button>
         </div>
         <div className="jc-tab r">
+          {step ? (
+            <>
+              <span className="jc-step" role="group" aria-label="Players in the selected area">
+                <button onClick={() => step.go(-1)} aria-label="Previous player in the selected area" title="Previous player in the selected area">
+                  <ChevronLeftIcon />
+                </button>
+                <span title={step.index < 0 ? `This player is not one of the ${step.total} in the selected area` : `Player ${step.index + 1} of the ${step.total} in the selected area`}>
+                  {step.index < 0 ? "–" : step.index + 1}/{step.total}
+                </span>
+                <button onClick={() => step.go(1)} aria-label="Next player in the selected area" title="Next player in the selected area">
+                  <ChevronRightIcon />
+                </button>
+              </span>
+              <i className="jc-dv" />
+            </>
+          ) : null}
           <button className="jc-x" onClick={onClose} aria-label="Clear the selected player" title="Clear the selected player (Esc)">
             <XMarkIcon />
           </button>

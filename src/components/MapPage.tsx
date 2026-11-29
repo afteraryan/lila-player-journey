@@ -7,10 +7,10 @@ import { clockPHT, dayLabel, loadSpawns, mmss, shortId, type Ev, type Journey, t
 import { around, Boxes, groupPoints, iconBox, place, spread, type Placed } from "@/lib/cluster";
 import { COLOR, LCOL, MARK_FAR, markSize, sprite, trueSize, VIEW_MID, VIEW_NEAR, whoOf } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
-import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
+import { cut, type Cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
-import PlayerCard from "./PlayerCard";
+import PlayerCard, { cardHeight } from "./PlayerCard";
 import { CheckRow, LayerIcon, useMapData, useMeta } from "./ui";
 
 const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
@@ -73,10 +73,117 @@ const sameWho = (a: Who | null, b: Who | null) => (a && b ? a.m === b.m && a.j =
  * on the map this faint. Fading it as one picture keeps a pile of icons as faint as a single one.
  */
 const FADE = 0.2;
+// How strongly the players a box selected are shown while they are not the active one (1 is full strength).
+/** their icons: loot, kills, deaths, spawn and last position */
+const BOX_ICONS = 0.34;
+/** their routes: the same strength however many players the box holds */
+const BOX_PATHS = 0.22;
 /** how near the mouse must be to a route line to point at it, in pixels */
 const ROUTE_REACH = 6;
 /** width of the selected player's card with its gap to the edge, in pixels (see .jcard in globals.css) */
-const CARD_W = 342;
+const CARD_W = 384;
+/**
+ * The players a drawn box selects: everyone with something shown on the map inside it. What counts
+ * follows the layers that are switched on: an event of a shown layer, a spawn or last position if
+ * those are shown, and the route itself if routes are shown. With only "Bot spawns" on, a box around
+ * three bot spawns selects those three bots.
+ * Their routes are drawn brighter than the rest and the card steps through them.
+ */
+interface Boxed {
+  /** in the order of their first thing in the box: earliest match first, then by the time in the match */
+  list: (Who & { t: number })[];
+  journeys: Set<Journey>;
+  pathH: Path2D;
+  pathB: Path2D;
+  /** everything they did in their matches, loot first so kills and deaths are drawn on top of it */
+  events: Ev[];
+}
+/** drawing order of events: loot at the bottom, kills on top */
+const RANK = { loot: 0, death: 1, storm: 1, kill: 2 };
+/** when a route first comes into the box, in seconds into the match; null if it never does */
+function routeEnters(j: Journey, a: Area): number | null {
+  for (let s = 0; s < j.segs.length; s++) {
+    const g = j.segs[s],
+      ts = j.times[s] || [];
+    for (let i = 0; i < g.length; i += 2) {
+      const at = ts[i / 2] ?? j.firstT;
+      if (inArea(a, g[i], g[i + 1])) return at;
+      // two samples on either side of the box: does the line between them cross it?
+      if (i >= 2 && crosses(g[i - 2], g[i - 1], g[i], g[i + 1], a)) return ts[i / 2 - 1] ?? at;
+    }
+  }
+  return null;
+}
+/** does the line from (x0, y0) to (x1, y1) pass through the box (Liang and Barsky's clipping test) */
+function crosses(x0: number, y0: number, x1: number, y1: number, a: Area): boolean {
+  let t0 = 0,
+    t1 = 1;
+  const dx = x1 - x0,
+    dy = y1 - y0;
+  for (const [p, q] of [
+    [-dx, x0 - a.u0],
+    [dx, a.u1 - x0],
+    [-dy, y0 - a.v0],
+    [dy, a.v1 - y0],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return false;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+  }
+  return true;
+}
+function playersIn(c: Cut, a: Area, on: Record<LayerId, boolean>): Boxed {
+  const first = new Map<string, Who & { t: number }>();
+  const seen = (m: number, j: number, t: number) => {
+    const key = `${m}:${j}`;
+    const old = first.get(key);
+    if (!old || t < old.t) first.set(key, { m, j, t });
+  };
+  for (const e of c.events) if (on[layerOf(e)] && inArea(a, e.u, e.v)) seen(e.m, e.j, e.t);
+  for (const j of c.journeys) {
+    if (j.bot ? on.spawnB : on.spawnH) {
+      const p = startOf(j);
+      if (p && inArea(a, p[0], p[1])) seen(j.m, j.j, j.firstT);
+    }
+    if (!j.died && (j.bot ? on.lastB : on.lastH) && inArea(a, j.endU, j.endV)) seen(j.m, j.j, j.lastT);
+    if (j.bot ? on.routeB : on.routeH) {
+      const t = routeEnters(j, a);
+      if (t != null) seen(j.m, j.j, t);
+    }
+  }
+  const start = (m: number) => c.info.matches[m]?.start ?? 0;
+  const list = [...first.values()].sort((x, y) => start(x.m) - start(y.m) || x.m - y.m || x.t - y.t || x.j - y.j);
+  const js = c.journeys.filter((j) => first.has(`${j.m}:${j.j}`));
+  // a player whose route is not in the data (a single position) cannot be shown or stepped to
+  const have = new Set(js.map((j) => `${j.m}:${j.j}`));
+  return {
+    list: list.filter((w) => have.has(`${w.m}:${w.j}`)),
+    journeys: new Set(js),
+    pathH: routePath(js.filter((j) => !j.bot)),
+    pathB: routePath(js.filter((j) => j.bot)),
+    events: c.events.filter((e) => have.has(`${e.m}:${e.j}`)).sort((x, y) => RANK[x.g] - RANK[y.g]),
+  };
+}
+/** the box around everything of a player that is drawn: the route, the events and the end point */
+function reachOf(j: Journey, events: Ev[]): [number, number, number, number] {
+  const box = boxOf(j);
+  for (const [u, v] of [[j.endU, j.endV], ...events.map((e) => [e.u, e.v])]) {
+    box[0] = Math.min(box[0], u);
+    box[1] = Math.min(box[1], v);
+    box[2] = Math.max(box[2], u);
+    box[3] = Math.max(box[3], v);
+  }
+  return box;
+}
 
 /** squared distance from a point to the nearest part of a journey's route, in map units */
 function routeDist2(j: Journey, u: number, v: number): number {
@@ -156,10 +263,14 @@ export default function MapPage() {
   const [tip, setTip] = useState<{ x: number; y: number; h: Hit } | null>(null);
   /** the selected player, and the second their Live Map opens at */
   const [pick, setPick] = useState<(Who & { t: number }) | null>(null);
+  /** the box drawn with the area tool, if there is one */
+  const [area, setArea] = useState<Area | null>(null);
   /** the player under the mouse: kept outside React state so moving the mouse only repaints the canvas */
   const hov = useRef<Who | null>(null);
   /** the canvas everything but the selected player is painted on while a player is selected */
   const restLayer = useRef<HTMLCanvasElement | null>(null);
+  /** the canvas the box's inactive players are painted on, before it goes on the map faint */
+  const boxLayer = useRef<HTMLCanvasElement | null>(null);
   const [spawns, setSpawns] = useState<Record<MapId, SpawnArea[]> | null>(null);
   useEffect(() => {
     if (!meta) return;
@@ -207,31 +318,62 @@ export default function MapPage() {
     if (!j) return null;
     const events = c.events.filter((e) => e.m === pick.m && e.j === pick.j);
     // loot first, kills and deaths on top of it
-    const rank = { loot: 0, death: 1, storm: 1, kill: 2 };
-    events.sort((a, b) => rank[a.g] - rank[b.g]);
-    // the box around everything of this player that is drawn: the route, the events and the end point
-    const box = boxOf(j);
-    for (const [u, v] of [[j.endU, j.endV], ...events.map((e) => [e.u, e.v])]) {
-      box[0] = Math.min(box[0], u);
-      box[1] = Math.min(box[1], v);
-      box[2] = Math.max(box[2], u);
-      box[3] = Math.max(box[3], v);
-    }
-    return { j, events, path: routePath([j]), t: pick.t, box };
+    events.sort((a, b) => RANK[a.g] - RANK[b.g]);
+    return { j, events, path: routePath([j]), t: pick.t };
   }, [c, pick]);
 
-  // Selecting a player, or clicking one of their events, zooms in or out until their whole route is in
-  // view. The card lies over the right side of the map, so the route is fitted into what is left of it.
-  const showRoute = useCallback(() => {
-    if (!mv || !sel) return;
-    const [u0, v0, u1, v1] = sel.box;
-    // on a narrow map there is no room beside the card, so the route is fitted to the whole map instead
-    const beside = mv.w - CARD_W - 80 >= 200;
-    mv.fitBox(u0, v0, u1, v1, { l: 40, t: 48, b: 72, r: beside ? CARD_W + 40 : 40 });
-  }, [mv, sel]);
-  useEffect(() => {
-    showRoute();
-  }, [showRoute]);
+  // the players the drawn box selects
+  const boxed = useMemo(() => (c && area ? playersIn(c, area, on) : null), [c, area, on]);
+  // The height of the tallest card among the box's players. While they are stepped through, the top of
+  // the card is held where that card's top is, so the stepper does not move under the mouse.
+  const boxedHeight = useMemo(() => {
+    if (!c || !boxed || !boxed.list.length) return undefined;
+    const mine = new Map<Journey, Ev[]>();
+    const byKey = new Map<string, Journey>();
+    for (const j of boxed.journeys) {
+      mine.set(j, []);
+      byKey.set(`${j.m}:${j.j}`, j);
+    }
+    for (const e of c.events) {
+      const j = byKey.get(`${e.m}:${e.j}`);
+      if (j) mine.get(j)!.push(e);
+    }
+    let h = 0;
+    for (const [j, ev] of mine) h = Math.max(h, cardHeight(j, ev));
+    return h;
+  }, [c, boxed]);
+  /** a new box makes its first player the active one; the view stays on the box */
+  const onArea = useCallback(
+    (a: Area | null) => {
+      setArea(a);
+      const first = a && c ? playersIn(c, a, on).list[0] : null;
+      if (first) setPick(first);
+    },
+    [c, on],
+  );
+
+  // Zooms in or out until a player's whole route is in view. The card lies over the right side of the
+  // map, so the route is fitted into what is left of it.
+  const showRoute = useCallback(
+    (w: Who) => {
+      if (!mv || !c) return;
+      const j = c.journeys.find((x) => x.m === w.m && x.j === w.j);
+      if (!j) return;
+      const [u0, v0, u1, v1] = reachOf(j, c.events.filter((e) => e.m === w.m && e.j === w.j));
+      // on a narrow map there is no room beside the card, so the route is fitted to the whole map instead
+      const beside = mv.w - CARD_W - 80 >= 200;
+      mv.fitBox(u0, v0, u1, v1, { l: 40, t: 48, b: 72, r: beside ? CARD_W + 40 : 40 });
+    },
+    [mv, c],
+  );
+  /** select a player. Without a box the map goes to their route; with a box the view stays on the box. */
+  const choose = useCallback(
+    (w: Who & { t: number }) => {
+      setPick(w);
+      if (!area) showRoute(w);
+    },
+    [area, showRoute],
+  );
 
   // the grouped icons of the last zoom level drawn, kept so dragging the map does not regroup them
   const grouped = useRef<{ key: string; src: unknown; items: GroupIcon[]; k: number } | null>(null);
@@ -493,6 +635,59 @@ export default function MapPage() {
         ctx.stroke(path);
         ctx.restore();
       };
+      // The players the box selected. Their whole journeys are shown, whatever layers are on: route,
+      // spawn, last position and every event. They are a backdrop: enough to see how much went on
+      // around the box, never enough to look active. So they are painted on a layer of their own and
+      // that layer is put on the map faint, as one picture. A pile of loot icons, or many routes
+      // crossing, is then no brighter than a single one.
+      if (boxed) {
+        const cv = boxLayer.current || (boxLayer.current = document.createElement("canvas"));
+        if (cv.width !== real.canvas.width || cv.height !== real.canvas.height) {
+          cv.width = real.canvas.width;
+          cv.height = real.canvas.height;
+        }
+        const bx = cv.getContext("2d")!;
+        const faint = (alpha: number, paint: () => void) => {
+          bx.setTransform(1, 0, 0, 1, 0, 0);
+          bx.clearRect(0, 0, cv.width, cv.height);
+          bx.setTransform(m.dpr, 0, 0, m.dpr, 0, 0);
+          paint();
+          real.save();
+          real.setTransform(1, 0, 0, 1, 0, 0);
+          real.globalAlpha = alpha;
+          real.drawImage(cv, 0, 0);
+          real.restore();
+        };
+        // the routes are the faintest part
+        faint(BOX_PATHS, () => {
+          bx.save();
+          bx.translate(m.X(0), m.Y(0));
+          bx.scale(m.k, m.k);
+          bx.lineJoin = "round";
+          bx.lineCap = "round";
+          bx.lineWidth = 1.3 / m.k;
+          bx.strokeStyle = COLOR.bot;
+          bx.stroke(boxed.pathB);
+          bx.strokeStyle = COLOR.human;
+          bx.stroke(boxed.pathH);
+          bx.restore();
+        });
+        const s2 = Math.max(13, size * 0.78),
+          h2 = s2 / 2;
+        faint(BOX_ICONS, () => {
+          for (const e of boxed.events) {
+            if ((sel && e.m === sel.j.m && e.j === sel.j.j) || off(e.u, e.v)) continue;
+            bx.drawImage(sprite(e.g, e.g === "storm" ? undefined : whoOf(e.bot)), m.X(e.u) - h2, m.Y(e.v) - h2, s2, s2);
+          }
+          for (const j of boxed.journeys) {
+            if (sel && j === sel.j) continue;
+            const who = whoOf(j.bot);
+            if (!j.died && !off(j.endU, j.endV)) bx.drawImage(sprite("last", who), m.X(j.endU) - h2, m.Y(j.endV) - h2, s2, s2);
+            const p0 = startOf(j);
+            if (p0 && !off(p0[0], p0[1])) bx.drawImage(sprite("first", who), m.X(p0[0]) - h2, m.Y(p0[1]) - h2, s2, s2);
+          }
+        });
+      }
       // the player under the mouse: their route, so it is clear what a click would select
       const h = hov.current;
       if (h && !(sel && sameWho(h, sel.j))) {
@@ -503,8 +698,8 @@ export default function MapPage() {
       if (sel) {
         const j = sel.j,
           who = whoOf(j.bot),
-          s = Math.max(22, size * 1.15);
-        lift(sel.path, j.bot, 3);
+          s = Math.max(boxed ? 26 : 22, size * (boxed ? 1.3 : 1.15));
+        lift(sel.path, j.bot, boxed ? 4 : 3);
         const put = (sp: HTMLCanvasElement, u: number, v: number) => ctx.drawImage(sp, m.X(u) - s / 2, m.Y(v) - s / 2, s, s);
         if (!j.died) put(sprite("last", who), j.endU, j.endV);
         const p0 = startOf(j);
@@ -531,6 +726,16 @@ export default function MapPage() {
         const p0 = startOf(j);
         if (p0) tryAt(p0[0], p0[1], () => ({ u: p0[0], v: p0[1], title: WHAT[j.bot ? "spawnB" : "spawnH"], m: j.m, t: j.firstT, j: j.j }));
         if (!j.died) tryAt(j.endU, j.endV, () => ({ u: j.endU, v: j.endV, title: WHAT[j.bot ? "lastB" : "lastH"], m: j.m, t: j.lastT, j: j.j }));
+        if (best) return best;
+      }
+      // everything of the box's players is drawn, so all of it can be pointed at
+      if (boxed) {
+        for (const e of boxed.events) tryAt(e.u, e.v, () => evHit(layerOf(e), e));
+        for (const j of boxed.journeys) {
+          const p0 = startOf(j);
+          if (p0) tryAt(p0[0], p0[1], () => ({ u: p0[0], v: p0[1], title: WHAT[j.bot ? "spawnB" : "spawnH"], m: j.m, t: j.firstT, j: j.j }));
+          if (!j.died) tryAt(j.endU, j.endV, () => ({ u: j.endU, v: j.endV, title: WHAT[j.bot ? "lastB" : "lastH"], m: j.m, t: j.lastT, j: j.j }));
+        }
         if (best) return best;
       }
       const groups = mv.zoom < VIEW_NEAR ? grouped.current : null;
@@ -562,7 +767,7 @@ export default function MapPage() {
       let rj: Journey | null = null,
         rd = reach * reach;
       for (const j of c ? c.journeys : []) {
-        if (!(j.bot ? on.routeB : on.routeH) && !(sel && sel.j === j)) continue;
+        if (!(j.bot ? on.routeB : on.routeH) && !(sel && sel.j === j) && !boxed?.journeys.has(j)) continue;
         const b = parts.boxes.get(j);
         if (!b || u < b[0] - reach || u > b[2] + reach || v < b[1] - reach || v > b[3] + reach) continue;
         const d = routeDist2(j, u, v);
@@ -603,11 +808,12 @@ export default function MapPage() {
       onClick: (u, v) => {
         const best = near(u, v);
         if (best?.group) mv.zoomBy(2.2, mv.X(best.u), mv.Y(best.v));
-        else if (best && best.m != null && best.j != null) setPick({ m: best.m, j: best.j, t: best.t ?? 0 });
-        else setPick(null);
+        else if (best && best.m != null && best.j != null) choose({ m: best.m, j: best.j, t: best.t ?? 0 });
+        // empty ground lets go of the player, but not while a box holds a set of players
+        else if (!boxed?.list.length) setPick(null);
       },
     });
-  }, [mv, parts, on, c, sel, areas]);
+  }, [mv, parts, on, c, sel, areas, boxed, choose]);
 
   // Esc lets go of the selected player, once no tool, selected area or measurement is left to cancel
   useEffect(() => {
@@ -701,13 +907,28 @@ export default function MapPage() {
             events={sel.events}
             match={selMatch}
             peers={data?.byMatch.get(sel.j.m)?.journeys || []}
-            onPick={(j, t) => setPick({ m: sel.j.m, j, t })}
-            onShowRoute={showRoute}
+            onPick={(j, t) => choose({ m: sel.j.m, j, t })}
+            onShowRoute={() => showRoute(sel.j)}
+            tallest={boxedHeight}
+            step={
+              boxed && boxed.list.length
+                ? {
+                    index: boxed.list.findIndex((w) => sameWho(w, sel.j)),
+                    total: boxed.list.length,
+                    go: (d) => {
+                      const n = boxed.list.length;
+                      const at = boxed.list.findIndex((w) => sameWho(w, sel.j));
+                      // from a player outside the box, forward goes to the first and back to the last
+                      setPick(boxed.list[at < 0 ? (d > 0 ? 0 : n - 1) : (at + d + n) % n]);
+                    },
+                  }
+                : undefined
+            }
             onLive={() => router.push(`/matches/${selMatch.id}/live-map?t=${Math.max(0, sel.t - 3)}&p=${sel.j.j}`)}
             onClose={() => setPick(null)}
           />
         ) : null}
-        <MapTools mv={mv} firstCol="Event" valueCol="Count" rowsFor={rowsFor} />
+        <MapTools mv={mv} firstCol="Event" valueCol="Count" rowsFor={rowsFor} onArea={onArea} />
         <ZoomButtons mv={mv} />
         <p className="datanote">
           Data from <b>{(c?.matches ?? 0).toLocaleString("en-US")}</b> {c?.matches === 1 ? "match" : "matches"}

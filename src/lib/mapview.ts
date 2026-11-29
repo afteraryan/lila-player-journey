@@ -24,6 +24,8 @@ const WHEEL_STEP = 1.08;
 const ZOOM_TAU = 55; // ms, the zoom settles in about 200 ms
 const GLIDE_TAU = 220; // ms
 const MAX_ZOOM = 16;
+const FLY_MS = 420; // ms, the shortest glide to a box of the map (fitBox)
+const FLY_MS_PER_ZOOM = 160; // ms more for every doubling or halving of the zoom, up to two
 const BACKDROP = "#2b2b2b";
 
 /**
@@ -108,6 +110,8 @@ export class MapView {
   private vx = 0;
   private vy = 0;
   private target: { u: number; v: number } | null = null;
+  /** one eased move of zoom and position together, from where the view was to where it should end */
+  private fly: { t0: number; dur: number; k0: number; k1: number; u0: number; v0: number; u1: number; v1: number } | null = null;
   private raf = 0;
   private last = 0;
   private idleTimer = 0;
@@ -306,6 +310,7 @@ export class MapView {
   }
 
   fit() {
+    this.fly = null;
     this.anchor = null;
     this.tk = this.fitK;
     this.target = { u: SIZE / 2, v: SIZE / 2 };
@@ -316,6 +321,7 @@ export class MapView {
     this.tk = Math.min(this.fitK * MAX_ZOOM, Math.max(this.fitK, this.tk * f));
     this.anchor = { sx, sy, u: this.U(sx), v: this.V(sy) };
     this.target = null;
+    this.fly = null;
     this.invalidate();
   }
   /**
@@ -332,13 +338,21 @@ export class MapView {
     const k = Math.min(fw / Math.max(1, u1 - u0), fh / Math.max(1, v1 - v0));
     this.tk = Math.min(this.fitK * MAX_ZOOM, Math.max(this.fitK, k));
     // the middle of the box goes to the middle of the free part, which is off centre when the pads differ
-    this.target = { u: (u0 + u1) / 2 + (r - l) / 2 / this.tk, v: (v0 + v1) / 2 + (b - t) / 2 / this.tk };
+    const u = (u0 + u1) / 2 + (r - l) / 2 / this.tk,
+      v = (v0 + v1) / 2 + (b - t) / 2 / this.tk;
+    // Zoom and position travel together on one eased curve, so the map glides to the box instead of
+    // jumping to the new zoom first. A bigger change of zoom gets a little more time.
+    const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const dur = still ? 0 : FLY_MS + FLY_MS_PER_ZOOM * Math.min(2, Math.abs(Math.log2(this.tk / this.k)));
+    this.fly = { t0: performance.now(), dur, k0: this.k, k1: this.tk, u0: this.cx, v0: this.cy, u1: u, v1: v };
+    this.target = null;
     this.anchor = null;
     this.vx = this.vy = 0;
     this.invalidate();
   }
   /** glide so that this map point sits in the middle */
   centerOn(u: number, v: number) {
+    this.fly = null;
     this.target = { u, v };
     this.anchor = null;
     this.invalidate();
@@ -347,6 +361,7 @@ export class MapView {
     this.vx += dx / GLIDE_TAU;
     this.vy += dy / GLIDE_TAU;
     this.target = null;
+    this.fly = null;
     this.invalidate();
   }
 
@@ -359,7 +374,18 @@ export class MapView {
       beforeX = this.cx,
       beforeY = this.cy;
 
-    if (Math.abs(this.tk - this.k) > this.k * 0.0005) {
+    if (this.fly) {
+      const f = this.fly;
+      const p = f.dur > 0 ? Math.min(1, Math.max(0, (now - f.t0) / f.dur)) : 1;
+      // slow start, slow end
+      const e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+      // zoom changes by equal steps of scale, which looks even to the eye
+      this.k = f.k0 * Math.pow(f.k1 / f.k0, e);
+      this.cx = f.u0 + (f.u1 - f.u0) * e;
+      this.cy = f.v0 + (f.v1 - f.v0) * e;
+      if (p >= 1) this.fly = null;
+      else moving = true;
+    } else if (Math.abs(this.tk - this.k) > this.k * 0.0005) {
       this.k += (this.tk - this.k) * (1 - Math.exp(-dt / ZOOM_TAU));
       moving = true;
     } else this.k = this.tk;
@@ -594,6 +620,7 @@ export class MapView {
     this.vx = this.vy = 0;
     this.target = null;
     this.anchor = null;
+    this.fly = null;
     this.tk = this.k;
     this.drag = { x: p.x, y: p.y, t: performance.now(), moved: false, id: e.pointerId };
   };
