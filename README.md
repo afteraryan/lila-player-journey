@@ -105,6 +105,7 @@ The full contract (parameters and answer shapes) is in `docs/API.md`. In short: 
 | `/api/matches?map=` | Every match of a map with its Match Data Score parts, as compact rows. |
 | `/api/matches/<id>` | One match for playback: routes split into segments, events, score parts, inferred items. |
 | `/api/heatmap?map=&layers=` | One or several heat grids, following the filter (per-day counts, or per-match counts when a match-level filter is on). |
+| `/api/heatmap/tile?map=&layer=&level=&x=&y=` | One tile of a sharper heat grid, for the part of the map the Heatmaps page is zoomed into. |
 | `/api/events?map=&groups=&actor=` | Kills, deaths, storm deaths and loot; optional rectangle; grouped per cell above a cap. |
 | `/api/journeys?map=` | One summary row per journey: first, last and end positions, died, user id. |
 | `/api/paths?map=&limit=&offset=` | Routes in pages, in segments with sample times. |
