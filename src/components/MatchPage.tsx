@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
-import { CheckIcon, ClipboardDocumentIcon, ShareIcon } from "@heroicons/react/24/outline";
+import { CheckIcon, ClipboardDocumentIcon, MapIcon, ShareIcon } from "@heroicons/react/24/outline";
+import { openMatchInMap } from "@/lib/store";
 import { clockPHT, dayLabel, mmss, scorePct, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
 import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
 import { routeLength } from "@/lib/playback";
@@ -172,6 +173,17 @@ export default function MatchPage() {
               </span>
               {neighbour(next, ChevronRightIcon, "Next")}
             </nav>
+            <button
+              className="btn"
+              title={`Open ${info.name} in the Map view${selected != null ? " with this player selected" : ""}`}
+              onClick={() => {
+                openMatchInMap(match, selected, Number(sp.get("t")) || 0);
+                router.push("/map");
+              }}
+            >
+              <MapIcon />
+              Open in Map
+            </button>
             <button className="btn" onClick={() => copy("id")}>
               {copied === "id" ? <CheckIcon className="pop" /> : <ClipboardDocumentIcon />}
               {copied === "id" ? "Copied" : "Copy ID"}

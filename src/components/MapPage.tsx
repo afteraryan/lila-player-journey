@@ -7,7 +7,7 @@ import { clockPHT, dayLabel, loadSpawns, mmss, shortId, type Ev, type Journey, t
 import { around, Boxes, groupPoints, iconBox, place, spread, type Placed } from "@/lib/cluster";
 import { COLOR, LCOL, MARK_FAR, markSize, sprite, trueSize, VIEW_MID, VIEW_NEAR, whoOf } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
-import { cut, type Cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
+import { clearWantedPlayer, cut, type Cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, wantedPlayer, type LayerId } from "@/lib/store";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
 import PlayerCard, { cardHeight } from "./PlayerCard";
@@ -262,7 +262,11 @@ export default function MapPage() {
   const [canvasRef, mv] = useMapView(meta ? scope.map : null, info?.scale ?? 1000);
   const [tip, setTip] = useState<{ x: number; y: number; h: Hit } | null>(null);
   /** the selected player, and the second their Live Map opens at */
-  const [pick, setPick] = useState<(Who & { t: number }) | null>(null);
+  const [pick, setPick] = useState<(Who & { t: number }) | null>(() => wantedPlayer());
+  // A match page can ask for a player to be selected when this page opens. The request is used once:
+  // it is kept here until the map has gone to that player's route.
+  const opened = useRef(wantedPlayer());
+  useEffect(() => clearWantedPlayer(), []);
   /** the box drawn with the area tool, if there is one */
   const [area, setArea] = useState<Area | null>(null);
   /** the player under the mouse: kept outside React state so moving the mouse only repaints the canvas */
@@ -366,6 +370,12 @@ export default function MapPage() {
     },
     [mv, c],
   );
+  useEffect(() => {
+    const w = opened.current;
+    if (!w || !mv || !c) return;
+    opened.current = null;
+    showRoute(w);
+  }, [mv, c, showRoute]);
   /** select a player. Without a box the map goes to their route; with a box the view stays on the box. */
   const choose = useCallback(
     (w: Who & { t: number }) => {
