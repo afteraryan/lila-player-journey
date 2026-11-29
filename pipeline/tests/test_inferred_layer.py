@@ -8,16 +8,31 @@ from pathlib import Path
 
 import pytest
 
-from pipeline.config import REPO_DIR
+from pipeline.config import REPO_DIR, load_config
+from pipeline.extract import read_source
 from pipeline.infer import COMBAT_EVENTS, OUT_DIR, run
+from pipeline.transform import transform
 
 ZIP = Path(os.environ.get("LILA_RAW_ZIP") or REPO_DIR / "data" / "raw" / "player_data.zip")
 pytestmark = pytest.mark.skipif(not ZIP.exists(), reason="data/raw/player_data.zip not present")
 
 
+MAPS = ["AmbroseValley", "GrandRift", "Lockdown"]
+
+
 @pytest.fixture(scope="module")
 def layer():
     return run(ZIP, write=False)
+
+
+@pytest.fixture(scope="module")
+def clean_journeys():
+    cfg = load_config()
+    return transform(read_source(ZIP), cfg).journeys
+
+
+def _written(m):
+    return json.loads((OUT_DIR / f"inferred_{m}.json").read_text(encoding="utf-8"))
 
 
 def count(out, kind):
@@ -87,13 +102,50 @@ def test_untracked_opponents(layer):
     assert untracked["Killed"] == checked["Killed"] == 3
 
 
-def test_items_point_at_the_viewer_journeys(layer):
+def test_items_carry_real_ids_not_indexes(layer):
+    for out in layer.values():
+        assert out["version"] == 2
+        for i in out["items"]:
+            assert "match" not in i
+            assert isinstance(i["match_id"], str) and not i["match_id"].endswith(".nakama-0")
+            assert isinstance(i["user_id"], str) and isinstance(i["j"], int)
+        assert [z["id"] for z in out["zones"]] == [f"exit{k}" for k in range(1, len(out["zones"]) + 1)]
+
+
+def test_items_point_at_clean_journeys(clean_journeys):
+    """(match_id, j) is a journey in the clean tables, with the same user_id."""
+    users = {(r.match_id, int(r.j)): str(r.user_id) for r in clean_journeys.itertuples()}
+    for m in MAPS:
+        for i in _written(m)["items"]:
+            assert users.get((i["match_id"], i["j"])) == i["user_id"], (m, i)
+
+
+def test_items_agree_with_the_viewer_files():
+    """The viewer shows the same player for (match_id, j) as the item names."""
+    meta = json.loads((OUT_DIR / "meta.json").read_text(encoding="utf-8"))
+    pids = json.loads((OUT_DIR / "player_ids.json").read_text(encoding="utf-8"))
+    for mp in meta["maps"]:
+        index = {row[0]: k for k, row in enumerate(mp["matches"])}
+        for i in _written(mp["id"])["items"]:
+            assert i["match_id"] in index, (mp["id"], i)
+            assert pids[mp["id"]][index[i["match_id"]]][i["j"]] == i["user_id"], (mp["id"], i)
+
+
+def test_outcomes_sit_at_the_viewer_last_position():
     """An outcome sits at the journey's last position in m_<Map>.json."""
-    for m, out in layer.items():
+    meta = json.loads((OUT_DIR / "meta.json").read_text(encoding="utf-8"))
+    for mp in meta["maps"]:
+        m = mp["id"]
+        index = {row[0]: k for k, row in enumerate(mp["matches"])}
         p = json.loads((OUT_DIR / f"m_{m}.json").read_text(encoding="utf-8"))["p"]
         last = {(r[0], r[10]): (r[7], r[8], r[9]) for r in p}
-        for i in out["items"]:
+        for i in _written(m)["items"]:
             if i["type"] in ("extracted", "disappeared", "likely_fall_death"):
-                t, u, v = last[(i["match"], i["j"])]
+                t, u, v = last[(index[i["match_id"]], i["j"])]
                 # u and v may differ by 1 from rounding (the viewer file went through the API)
                 assert t == i["t"] and abs(u - i["u"]) <= 1 and abs(v - i["v"]) <= 1, (m, i)
+
+
+def test_written_files_match_a_fresh_run(layer):
+    for m, out in layer.items():
+        assert _written(m) == json.loads(json.dumps(out)), m

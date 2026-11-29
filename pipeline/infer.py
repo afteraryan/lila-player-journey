@@ -9,10 +9,16 @@ human, which kills have no recorded other side) and writes one file per map:
 
     public/data/inferred_<MapId>.json
 
-Every item points back at a journey in public/data/m_<MapId>.json (the match
-index and the journey number `j`), carries a time and a minimap position in the
-same encoding as that file, says how sure we are, and lists the numbers that
+Every item points back at one journey by its real ids: `match_id` (the match
+UUID without the ".nakama-0" suffix), `user_id` (a UUID for a human, a number
+string for a bot) and `j`, the journey number. (match_id, j) is the key of a
+journey in the clean tables, the database `journeys` table and the viewer files.
+Each item also carries a time and a minimap position in the same encoding as
+public/data/m_<MapId>.json, says how sure we are, and lists the numbers that
 back it up. The viewer can show these in their own style or hide them all.
+
+This step reads only the clean tables, never the viewer files, so it can run
+before or after them.
 
 Nothing else in public/data is written or changed.
 """
@@ -122,15 +128,6 @@ def _minute(t: float) -> float:
     return round(float(t) / 60, 1)
 
 
-def _match_index(map_id: str) -> dict[str, int]:
-    """The viewer refers to a match by its position in meta.json, so we do too."""
-    meta = json.loads((OUT_DIR / "meta.json").read_text(encoding="utf-8"))
-    for m in meta["maps"]:
-        if m["id"] == map_id:
-            return {row[0]: i for i, row in enumerate(m["matches"])}
-    raise ValueError(f"{map_id} is not in public/data/meta.json")
-
-
 def _file_rows(raw_rows: pd.DataFrame) -> pd.DataFrame:
     """The raw rows with the same two file fixes transform.py makes, so row
     order inside a file can be used (the clean tables do not keep it)."""
@@ -212,15 +209,10 @@ def find_drops(pos: pd.DataFrame) -> pd.DataFrame:
 
 def infer_map(map_id: str, clean: Clean, rows: pd.DataFrame, cfg: C.Config) -> dict:
     mname = cfg.maps[map_id].name
-    match_ix = _match_index(map_id)
     J = clean.journeys[clean.journeys["map_id"] == map_id].copy()
     P = clean.positions[clean.positions["map_id"] == map_id].sort_values(["match_id", "j", "seq"])
     E = clean.events[clean.events["map_id"] == map_id]
     R = rows[rows["map_id"] == map_id]
-
-    missing = set(J["match_id"]) - set(match_ix)
-    if missing:
-        raise ValueError(f"{len(missing)} {map_id} matches are not in public/data/meta.json, rebuild the viewer data first")
 
     jkey = ["match_id", "j"]
     last = P.groupby(jkey).tail(1).set_index(jkey)
@@ -229,9 +221,11 @@ def infer_map(map_id: str, clean: Clean, rows: pd.DataFrame, cfg: C.Config) -> d
     J = J.set_index(jkey)
     file_rows = {k: g.sort_values("row_in_file") for k, g in R.groupby(["folder", "file"], sort=False)}
 
+    user_of = J["user_id"].astype(str).to_dict()
+
     def ref(match_id, j, t, u, v, kind, confidence, evidence, text):
         uu, vv = _uv(u, v)
-        return {"type": kind, "match": match_ix[match_id], "j": int(j), "t": int(t), "u": uu, "v": vv, "confidence": confidence, "evidence": evidence, "text": text}
+        return {"type": kind, "match_id": str(match_id), "user_id": user_of[(match_id, j)], "j": int(j), "t": int(t), "u": uu, "v": vv, "confidence": confidence, "evidence": evidence, "text": text}
 
     items: list[dict] = []
 
@@ -349,14 +343,14 @@ def infer_map(map_id: str, clean: Clean, rows: pd.DataFrame, cfg: C.Config) -> d
         item["other_side"] = other
         items.append(item)
 
-    items.sort(key=lambda i: (i["match"], i["j"], i["t"], i["type"]))
+    items.sort(key=lambda i: (i["match_id"], i["j"], i["t"], i["type"]))
     counts = {k: sum(1 for i in items if i["type"] == k) for k in RULES if k != "exit_zone"}
     counts["exit_zone"] = len(zones)
     counts["human_journeys"] = int(len(humans))
     counts["died"] = int((humans["outcome"] != "alive_at_last_sample").sum())
     counts["combat_events_checked"] = checked
     counts["combat_events_untracked"] = untracked
-    return {"version": 1, "map": map_id, "name": mname, "rules": RULES, "counts": counts, "zones": zones, "items": items}
+    return {"version": 2, "map": map_id, "name": mname, "rules": RULES, "counts": counts, "zones": zones, "items": items}
 
 
 def check_outcomes(out: dict) -> list[str]:
@@ -367,7 +361,7 @@ def check_outcomes(out: dict) -> list[str]:
     seen: dict[tuple, int] = {}
     for i in out["items"]:
         if i["type"] in OUTCOME_TYPES:
-            seen[(i["match"], i["j"])] = seen.get((i["match"], i["j"]), 0) + 1
+            seen[(i["match_id"], i["j"])] = seen.get((i["match_id"], i["j"]), 0) + 1
     if any(n > 1 for n in seen.values()):
         problems.append(f"{out['map']}: a journey has more than one outcome")
     total = c["died"] + sum(c[k] for k in OUTCOME_TYPES)

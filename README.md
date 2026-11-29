@@ -122,11 +122,20 @@ them on hover, or hide them all to show only LILA's data.
   and how sure we are: `sure` (a plain fact of the rows), `likely` or `assumption`.
 - `zones`: the exit zones of the map, with centre, number of journeys, median minute,
   days used and spread.
-- `items`: one entry per inferred thing. `match` and `j` point at the journey in
-  `public/data/m_<Map>.json` (`match` is the position in that map's match list in
-  `meta.json`). `t` is seconds into the match and `u`, `v` are the minimap position
+- `items`: one entry per inferred thing. Each one points at a journey by real ids, not
+  by a position in a file: `match_id` is the match UUID (without the `.nakama-0`
+  suffix, as in `meta.json` and the clean tables), `user_id` is the player (a UUID for
+  a human, a number string for a bot) and `j` is the journey number. `(match_id, j)`
+  is the key of a journey in the clean tables, the database `journeys` table and the
+  viewer files. `t` is seconds into the match and `u`, `v` are the minimap position
   times 10000, the same as in `m_<Map>.json`. `evidence` holds the numbers behind the
   item and `text` says it in one sentence.
+- `version` is 2. Version 1 pointed at a match by its index in `meta.json` instead.
+
+`infer.py` reads only the clean tables, never `public/data/meta.json`, so it can run in
+any order with the viewer build. The tests check that every item's `(match_id, j)`
+exists in the clean journeys with the same `user_id`, and that the viewer files show the
+same player there (`player_ids.json[map][match index][j]`).
 - `counts`: totals per type, for a summary line.
 
 ### The types
