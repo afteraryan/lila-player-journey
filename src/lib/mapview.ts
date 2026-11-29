@@ -678,7 +678,10 @@ export class MapView {
       const a = this.sel;
       this.selStart = null;
       if (a && Math.abs(a.u1 - a.u0) * this.k > 6 && Math.abs(a.v1 - a.v0) * this.k > 6) {
-        this.sel = { u0: Math.min(a.u0, a.u1), v0: Math.min(a.v0, a.v1), u1: Math.max(a.u0, a.u1), v1: Math.max(a.v0, a.v1) };
+        // in whole map units, as the API takes a rectangle, so a box worked out here and one asked of the
+        // server count the same things on its edges
+        const r = Math.round;
+        this.sel = { u0: r(Math.min(a.u0, a.u1)), v0: r(Math.min(a.v0, a.v1)), u1: r(Math.max(a.u0, a.u1)), v1: r(Math.max(a.v0, a.v1)) };
         this.onSel(this.sel);
         this.tool = "pointer";
         this.onTool("pointer");
