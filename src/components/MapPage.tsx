@@ -659,6 +659,7 @@ export default function MapPage() {
         <span className="cb">
           <CheckIcon />
         </span>
+        {total != null ? <LayerIcon id={ids[0]} size={24} /> : null}
         <span>{name}</span>
         {total != null ? <span className="num">{total.toLocaleString("en-US")}</span> : null}
       </label>
