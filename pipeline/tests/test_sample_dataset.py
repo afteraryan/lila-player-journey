@@ -75,3 +75,50 @@ def test_content_written_twice_is_kept_once(clean):
 def test_everything_lands_on_the_map(clean):
     for table in (clean.positions, clean.events):
         assert table["u"].between(0, 1).all() and table["v"].between(0, 1).all()
+
+
+def test_local_day_is_the_websites_date(clean):
+    m = clean.matches
+    # the website's five dates, 10 to 14 Feb in UTC+8
+    assert sorted(str(d) for d in m["local_day"].unique()) == ["2026-02-10", "2026-02-11", "2026-02-12", "2026-02-13", "2026-02-14"]
+    # 179 of 796 matches started on a later local date than the UTC date they ended on
+    assert int((m["local_day"] != m["day"]).sum()) == 179
+
+
+def test_match_score_parts(clean):
+    m = clean.matches
+    assert (m["files"] == m["humans"] + m["bots"]).all()
+    # the same totals scripts/build_match_score.py printed from the viewer files
+    assert int(m["fights"].sum()) == 2599
+    assert int(m["both"].sum()) == 31
+
+
+def test_per_day_heat_is_the_sum_of_per_match_heat(clean):
+    from pipeline import config as C
+    from pipeline.validate import per_day_matches_per_match
+
+    hm = clean.heat_match_cells
+    assert per_day_matches_per_match(clean.heat_cells, hm, clean.matches, "day", C.HEAT_LAYERS_PER_UTC_DAY, "heat_cells") == []
+    assert per_day_matches_per_match(clean.heat_local_cells, hm, clean.matches, "local_day", C.HEAT_LAYERS, "heat_cells_local_day") == []
+    # and the check does catch a wrong cell
+    broken = clean.heat_local_cells.copy()
+    broken.loc[broken.index[0], "n"] += 1
+    assert per_day_matches_per_match(broken, hm, clean.matches, "local_day", C.HEAT_LAYERS, "x") != []
+
+
+def test_heat_layers_count_what_the_heatmaps_page_draws(clean):
+    hm, e = clean.heat_match_cells, clean.events
+    total = hm.groupby("layer")["n"].sum()
+    # Kill Locations: Kill and BotKill rows of humans and bots
+    assert total["kills"] == e.loc[e["kind"].isin({"Kill", "BotKill"}), "n"].sum()
+    # Death Locations: Killed and BotKilled, the storm on its own layer
+    assert total["killed"] == e.loc[e["kind"].isin({"Killed", "BotKilled"}), "n"].sum()
+    assert total["storm"] == 39
+    # Human Traffic and Bot Traffic: movement samples
+    assert total["samples"] == len(clean.positions)
+    by_actor = hm[hm["layer"] == "samples"].groupby("actor")["n"].sum()
+    bots = clean.journeys.set_index(["match_id", "j"])["is_bot"]
+    is_bot = clean.positions.set_index(["match_id", "j"]).index.map(bots).to_numpy(dtype=bool)
+    assert by_actor["bot"] == int(is_bot.sum()) and by_actor["human"] == int((~is_bot).sum())
+    # the original per-day table did not change
+    assert len(clean.heat_cells) == 160588
