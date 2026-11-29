@@ -134,13 +134,13 @@ export function setScope(scope: Scope) {
 /** the player a match page asked the Map page to open with: match number in its map, player number */
 let wanted: { m: number; j: number; t: number } | null = null;
 /**
- * Called by a match page before it goes to the Map page: shows the match's map, keeps the filters if
- * they already show this match (otherwise shows every match of the map), and asks for the player.
+ * Called by a match page before it goes to the Map page: shows this match alone on its map, the same
+ * as clicking its row in the match list, and asks for the player. The filters are kept if the match
+ * passes them, so its row stays in the list; otherwise they are reset.
  */
 export function openMatchInMap(match: Match, j: number | null, t = 0) {
   const s = state.scope;
-  const shows = s.map === match.map && (s.match ? s.match === match.id : pass(match, s) && !s.excl.includes(match.id));
-  if (!shows) setScope(defaultScope(match.map));
+  setScope({ ...(s.map === match.map && pass(match, s) ? s : defaultScope(match.map)), match: match.id });
   wanted = j == null ? null : { m: match.k, j, t };
 }
 export const wantedPlayer = () => wanted;

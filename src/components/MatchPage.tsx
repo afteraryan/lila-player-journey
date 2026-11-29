@@ -175,7 +175,7 @@ export default function MatchPage() {
             </nav>
             <button
               className="btn"
-              title={`Open ${info.name} in the Map view${selected != null ? " with this player selected" : ""}`}
+              title={`Open this match alone in the Map view${selected != null ? " with this player selected" : ""}`}
               onClick={() => {
                 openMatchInMap(match, selected, Number(sp.get("t")) || 0);
                 router.push("/map");
