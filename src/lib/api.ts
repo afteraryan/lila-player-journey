@@ -201,6 +201,23 @@ export interface ApiHeat {
   matches: number;
   layers: Record<string, ApiGrid>;
 }
+/** GET /api/heatmap/tile: one tile of a sharper heatmap (heat detail on zoom) */
+export interface ApiHeatTile {
+  map: string;
+  layer: string;
+  level: number;
+  x: number;
+  y: number;
+  /** cells per side of the tile */
+  side: number;
+  /** cells per side of the whole map at this level */
+  grid: number;
+  rect: { u0: number; v0: number; u1: number; v1: number };
+  max: number;
+  total: number;
+  /** flat gx, gy, count triples, gx and gy from 0 to side - 1 inside the tile */
+  cells: number[];
+}
 
 /* ---------- from the website's choices to the API's filter ---------- */
 

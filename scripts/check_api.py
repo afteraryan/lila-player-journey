@@ -47,6 +47,56 @@ def check(name: str, ok: bool, note: str = "") -> None:
     print(f"{'PASS' if ok else 'FAIL'}  {name}  {note}")
 
 
+TILE_LAYERS = ["kills", "killed", "storm", "loot", "samples:human", "samples:bot", "deaths:human"]
+TILE_FILTERS = ["", "&days=2026-02-10,2026-02-11", "&humans=2-", "&days=2026-02-12&bots=1-&dur=300-"]
+TILE_MAX_LEVEL = 4
+
+
+def check_heat_tiles(map_id: str) -> None:
+    """Heat detail on zoom (/api/heatmap/tile): the fine cells of a tile, added up into the coarse cells
+    they lie in, must give the coarse grid of /api/heatmap exactly, for every layer and filter. A tile's
+    edges are coarse cell edges, so every coarse cell of the tile is wholly inside it. Level 1 is checked
+    over all four tiles (the whole map), the finer levels on the tiles holding the layer's busiest cells."""
+    started = time.time()
+    worst = {"cells": 0, "kb": 0}
+    for extra in TILE_FILTERS:
+        _, coarse, _, _ = get(f"/api/heatmap?map={map_id}&layers={','.join(TILE_LAYERS)}{extra}")
+        grid = coarse["grid"]
+        for spec in TILE_LAYERS:
+            want = {}
+            c = coarse["layers"][spec]["cells"]
+            for i in range(0, len(c), 3):
+                want[(c[i], c[i + 1])] = c[i + 2]
+            busiest = sorted(want, key=lambda k: -want[k])[:2] or [(grid // 2, grid // 2)]
+            ok, problems = True, []
+            for level in range(1, TILE_MAX_LEVEL + 1):
+                per = grid >> level  # coarse cells per tile side
+                tiles = {(x, y) for x in range(2**level) for y in range(2**level)} if level == 1 else {(gx // per, gy // per) for gx, gy in busiest}
+                for tx, ty in sorted(tiles):
+                    code, d, _, headers = get(f"/api/heatmap/tile?map={map_id}&layer={spec}&level={level}&x={tx}&y={ty}{extra}")
+                    if code != 200:
+                        ok, problems = False, problems + [f"level {level} tile {tx},{ty}: {code} {d.get('error')}"]
+                        continue
+                    side, cells = d["side"], d["cells"]
+                    worst["cells"] = max(worst["cells"], len(cells) // 3)
+                    worst["kb"] = max(worst["kb"], len(json.dumps(d)) // 1024)
+                    ok &= d["grid"] == grid * 2**level and side == grid and len(cells) // 3 <= side * side
+                    ok &= headers.get("cache-control", "").startswith("public")
+                    got: dict[tuple[int, int], int] = {}
+                    for i in range(0, len(cells), 3):
+                        if not (0 <= cells[i] < side and 0 <= cells[i + 1] < side):
+                            ok = False
+                        key = ((tx * side + cells[i]) >> level, (ty * side + cells[i + 1]) >> level)
+                        got[key] = got.get(key, 0) + cells[i + 2]
+                    expect = {k: n for k, n in want.items() if tx * per <= k[0] < (tx + 1) * per and ty * per <= k[1] < (ty + 1) * per}
+                    if got != expect:
+                        ok = False
+                        diff = sorted(set(got.items()) ^ set(expect.items()))[:4]
+                        problems.append(f"level {level} tile {tx},{ty}: {len(diff)}+ cells differ, e.g. {diff}")
+            check(f"{map_id}: heat tiles of {spec}{(' with ' + extra[1:]) if extra else ''} add up to the coarse grid", ok, "; ".join(problems[:3]))
+    check(f"{map_id}: largest heat tile", True, f"{worst['cells']} cells, {worst['kb']} KB uncompressed, all tile checks {time.time() - started:.1f} s")
+
+
 def main() -> int:
     cfg = C.load_config()
     clean = transform(read_source(C.REPO_DIR / "data" / "raw" / "player_data.zip"), cfg)
@@ -89,6 +139,8 @@ def main() -> int:
         _, d, note, _ = get(f"/api/heatmap?map={map_id}&layer=deaths&actor=all")
         h = hm[(hm["map_id"] == map_id) & (hm["layer"] == "deaths")]
         check(f"{map_id}: legacy heatmap parameters", d["layers"]["deaths"]["total"] == int(h["n"].sum()), note)
+
+        check_heat_tiles(map_id)
 
         j = journeys[(journeys["map_id"] == map_id) & (journeys["n_positions"] > 0)]
         _, d, note, _ = get(f"/api/journeys?map={map_id}")
@@ -140,6 +192,16 @@ def main() -> int:
         ("/api/box?map=Lockdown&layers=spawnH", 400),
         ("/api/inferences?map=Lockdown&types=guess", 400),
         ("/api/spawns?map=Nowhere", 404),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=0&x=0&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=5&x=0&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=2&x=4&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=2&x=-1&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=2&x=1.5&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=2&x=1", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=traffic&level=2&x=1&y=1", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills:alien&level=2&x=1&y=1", 400),
+        ("/api/heatmap/tile?map=Lockdown&level=2&x=1&y=1", 400),
+        ("/api/heatmap/tile?map=Nowhere&layer=kills&level=2&x=1&y=1", 404),
     ]:
         code, d, _, _ = get(path)
         check(f"bad input is refused: {path}", code == want, f"{code} {d.get('error', '')}")

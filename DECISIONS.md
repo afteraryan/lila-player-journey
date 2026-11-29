@@ -55,6 +55,45 @@ Option 1 cannot survive that: Vercel refuses any function answer over 4.5 MB, an
 - The Heatmaps page follows the picker's filters (dates, humans, bots, duration, unticked matches). The table counted per day cannot answer the match-level filters, so heat is also counted per match. The per-day table answers the common case (map and dates only); the per-match table is summed when a match-level filter is on.
 - **Box on the heatmap (Aryan, 29 Nov 2026):** nothing extra is loaded until someone draws a box. On the first box the browser fetches the other five grids once (the card shows loading numbers), and every later box and resize is instant because the card's numbers are sums of cells inside the rectangle. Rejected: asking the server for the 12 numbers on every box, because every resize of the box would show loading again. Trade-off: sums are exact to one cell (about 3.5 m on Ambrose Valley).
 
+### Heat detail on zoom (decided 29 Nov 2026)
+
+**The question.** The Heatmaps page draws from the 256 by 256 grid of `/api/heatmap`. At 1x it looks the same as the old page, which had every event in the browser. At 16x it was softer: the old page showed small separate dots for single events, the grid merged them into blobs up to twice as wide, because one cell is about 3.5 m on Ambrose Valley.
+
+**Decision (Aryan, 29 Nov 2026): detail only for the area zoomed into.**
+
+- The first load stays exactly as it was: the whole-map grid.
+- When the user zooms in and stops, the page asks the server for a sharper grid of only the part of the map on screen. Meanwhile the heat already on screen stays and then sharpens. A place already fetched is remembered and costs no request the second time.
+- The server counts the points inside the area straight from the `events` and `positions` tables (both indexed on `(map_id, u, v)`). No database reload, no new table.
+- Rejected: one very fine grid of the whole map sent up front. Its size grows with the data: traffic detail would be megabytes for a month of matches, and nobody looks at the whole map at 16x.
+- Why: the answer stays small however much data exists (it is bounded by what one screen can show), the first load does not get heavier, and the cost is paid only by someone who zooms in.
+
+**Design choices** (made by the agent building it, within the decision above):
+
+- **Fixed tiles, like map tiles.** Level `L` splits the map into `2^L` by `2^L` tiles; each tile is answered as 256 by 256 cells (the map's heat grid), so level `L` has `256 * 2^L` cells across the map and an answer never holds more than 65,536 cells. Route: `/api/heatmap/tile?map&layer&level&x&y` plus the shared filter (docs/API.md). Reason: rectangles snapped to fixed tiles give the same URL to everyone and for every pan, so Vercel's cache and the browser's memory hit; a free rectangle would almost never repeat. Rejected: arbitrary `u0, v0, u1, v1` rectangles with a cell size (no cache hits, and the server would have to cap the cell count some other way).
+- **Levels 1 to 4.** The renderer draws heat in pixels of 3 CSS pixels and switches the grid from points to a smooth surface when a data cell is wider than 1.5 heat pixels. At 16x on a 1440 by 900 window (a map area 844 px tall, 1.13 CSS px per map unit) a heat pixel is 2.6 map units; level 4 cells are 2.44 units (0.22 m on Ambrose Valley), 0.93 heat pixels, so single events draw as points, as sharp as the old page. Level 3 (4.9 units) would still be 1.9 heat pixels, too coarse. The page uses the coarsest level whose cells are at most 1.5 heat pixels: level 1 from about 1.6x, level 2 from 3.3x, level 3 from 6.5x, level 4 from 13x. On screen a tile is then 576 to 1,152 px wide, so a view needs 4 to 9 tiles. At 1x (fit) the page never asks for detail.
+- **Same counting rule as the pre-counted tables, checked.** A row belongs to cell `floor(u * grid)` clipped to the map, event layers add up `n`, samples count 1, the actor is the player who logged the row. Levels are the whole-map grid times a power of two and the stored `u, v` are the same 32 bit numbers the pipeline counted, so fine cells add up to the coarse cells exactly. `scripts/check_api.py` checks every map, the six page layers plus `deaths:human`, four filters (none, two days, `humans=2-`, a day with bots and duration), all level 1 tiles and the busiest tiles of levels 2 to 4: no cell differs. `traffic` (each journey once per cell) and `last_seen` are refused, because they cannot be split into finer cells and still add up; the page does not use them.
+- **What is drawn while tiles load.** When the view settles, the tiles of the needed level that are in memory are drawn at once; where one is missing, the part of a coarser tile already in memory is drawn instead (for example the 8x tiles after zooming from 8x to 16x), and only where nothing finer is in memory the whole-map grid. The "Loading heatmap" pill shows until the missing tiles are in, then the heat is drawn again. Inside a tile the fine cells replace the whole-map grid; outside the tiles (the margin drawn around the screen) the whole-map grid is drawn as before.
+- **The colour rule does not change.** Colours are still scaled to the busiest spot in view, coarse or detailed. So the busiest spot is red before and after the tiles arrive; what changes is that a blob splits into the separate dots it was made of.
+- **Asked only when the view settles,** with a margin of 10% of the view around it. A continuous zoom from 1x to 16x asks only for the 16x tiles. An answer for a view the user has left is not drawn (it stays in memory for later). Tiles are kept by URL, so a filter or layer change makes new keys and nothing has to be cleared; requests on their way are shared.
+- **Hover uses the detail.** Where detailed tiles are drawn, the hover square can shrink to one fine cell, and its count comes from the tile. The box card keeps using the whole-map grids (sums over a box do not need finer cells).
+- **A pan that stops before the mouse is let go now redraws the heat.** `MapView` (src/lib/mapview.ts) does not call `onIdle` after such a drag: the drag moves the view in the pointer handler, so the frame loop sees no change, and there is no glide. The old page then kept the stretched old picture, with blank heat past its edge. The Heatmaps page now listens for the pointer being let go and runs the same redraw if the view moved and is not gliding. The real fix is one line in `mapview.ts` (call `touch()` in the drag branch of `onMove`), left for whoever owns that file.
+
+**Measured (29 Nov 2026, `next dev` on a laptop in India, production Neon in Singapore).**
+
+- Human Traffic on Ambrose Valley (the heaviest page layer), zooming 1x to 16x in steps of 2 on its busiest spot: 2x asks 4 level 1 tiles (54 KB compressed in all, the largest 20.6 KB compressed, 70 KB unpacked), 4x 6 level 2 tiles (43 KB), 8x 6 level 3 tiles (22 KB), 16x 9 level 4 tiles (17 KB, 0.6 to 3.9 KB each). Each answer 0.13 to 0.6 s. Panning at 16x asks 3 tiles (a new column or row, 2 to 6 KB). Zooming back out to 1x and in again to the same place: no request.
+- In the database (`explain analyze`): level 4 traffic tile on the busiest spot with `dur=60-` (563 of 566 matches) 22 ms, using `positions_map_uv`; level 4 kills tile 9 ms using `events_map_uv`; level 1 traffic tile (a quarter of the map) 26 ms, read by a sequential scan, which Postgres rightly prefers when a quarter of the table is wanted; `humans=2-` (one match) 1.4 ms through the match's primary key.
+- From "view settled" (the first tile request starts, in the view's idle callback) to "detail drawn" (the pill goes, right after the sharp heat is drawn), Human Traffic on Ambrose Valley, Chrome DevTools presets applied after the page had loaded, a fresh browser per run, 3 runs each:
+
+  | Network | 1x to 16x in one step (9 level 4 tiles, 17 KB) | 1x to 2x (4 level 1 tiles, 54 KB) |
+  |---|---|---|
+  | No throttling | 0.77, 0.75, 0.74 s | 0.73, 0.68, 0.63 s |
+  | Fast 4G | 0.65, 0.68, 0.67 s | 0.66, 0.68, 0.72 s |
+  | Slow 4G | 1.26, 1.26, 1.28 s | 1.07, 0.97, 0.98 s |
+  | 3G | 4.43, 4.38, 4.40 s | 3.24, 3.23, 3.24 s |
+
+  The view settles 0.52 to 0.66 s after the wheel (the zoom glide, then 0.14 s of stillness). The local dev server speaks HTTP/1.1, so Chrome opens at most 6 connections and 9 tiles go in two rounds; under 3G each round pays the preset's 2 s of latency. Vercel serves HTTP/2, where all tiles can share one connection and go in one round (not measured here). Until the tiles arrive the coarse heat (or the coarser tiles) stays on screen, so a slow network delays sharpness, not the picture.
+- At real scale the level 1 and 2 tiles are the costly ones: a level 1 tile reads a quarter of the map's rows, so its time grows with the data, while a level 4 tile covers 1/256 of the map (its index scan walks a strip 1/16 of the map wide). Vercel's cache absorbs repeats (the same URL for everyone). If it becomes slow, levels 1 and 2 can be pre-counted at load like the whole-map grid; levels 3 and 4 stay counted on demand.
+
 ### How loading is shown
 
 | Case | What the user sees |

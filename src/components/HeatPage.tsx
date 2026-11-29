@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { HeatLayer } from "@/lib/heat";
-import { HEAT_API, HEAT_GROUPS, HEAT_LAYERS } from "@/lib/heatlayers";
-import { boxSum, cellSum, gridsKey, loadGrids, peekGrids, prefetchGrids, type Grid } from "@/lib/heatgrid";
+import { detailLevel, HeatLayer, tilesInView } from "@/lib/heat";
+import { HEAT_API, HEAT_GROUPS, HEAT_LAYERS, HEAT_TILE_MAX_LEVEL } from "@/lib/heatlayers";
+import { boxSum, cellSum, detailFromMemory, gridsKey, loadGrids, loadTile, peekGrids, prefetchGrids, tileSum, type Grid, type Tile } from "@/lib/heatgrid";
 import { filterOf, getMeta, versionOf } from "@/lib/api";
 import type { Filter } from "@/lib/filter";
 import type { Meta } from "@/lib/data";
@@ -74,6 +74,13 @@ export default function HeatPage() {
   const shownGrid: Grid | undefined = mainQ.data?.[def.api] ?? (mainQ.data ? Object.values(mainQ.data)[0] : undefined);
   const refreshing = mainQ.refreshing;
   const dim = useRef(false);
+  // heat detail on zoom: what the sharper tiles are asked for (read when the view settles), and whether some are on their way
+  const want = useRef<{ filter: Filter | null; spec: string; ver: string; refreshing: boolean }>({ filter: null, spec: def.api, ver, refreshing });
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  useEffect(() => {
+    want.current = { filter, spec: def.api, ver, refreshing };
+  });
 
   useEffect(() => {
     dim.current = refreshing;
@@ -86,14 +93,66 @@ export default function HeatPage() {
     const g = shownGrid;
     if (g) h.setCells(g.dense, g.grid);
     else h.setPoints(new Float32Array(0));
+    /** the sharper tiles drawn now, for the hover count */
+    let tiles: Tile[] = [];
+    /** the view the last detail was asked for; an answer for another view is not drawn */
+    let asked = "";
+    /**
+     * Heat detail on zoom. Called when the view settles: at a zoom where the whole-map grid is too coarse,
+     * the tiles covering the view are drawn from memory at once (or the coarser tiles that hold them, or
+     * the whole-map grid), the missing ones are asked for, and the heat is drawn again when they are all in.
+     */
+    const detail = () => {
+      const w = want.current;
+      // while a new filter or layer loads, the old heat stays as it is (dimmed)
+      if (!g || !w.filter || w.refreshing) {
+        setDetailLoading(false);
+        return;
+      }
+      const f = w.filter;
+      const level = detailLevel(mv, g.grid, HEAT_TILE_MAX_LEVEL);
+      const range = level ? tilesInView(mv, level) : null;
+      const view = range ? `${f.map}|${w.spec}|${w.ver}|${level}|${range.x0},${range.y0},${range.x1},${range.y1}` : "";
+      const draw = () => {
+        const d = range ? detailFromMemory(f, w.spec, level, range, w.ver) : { patches: [], used: [], missing: [] };
+        tiles = d.used;
+        h.setDetail(d.patches, `${view}|${d.used.map((t) => `${t.level}/${t.x}/${t.y}`).join(",")}`);
+        return d.missing;
+      };
+      asked = view;
+      const missing = draw();
+      if (!missing.length || !range) {
+        setDetailLoading(false);
+        return;
+      }
+      setDetailLoading(true);
+      Promise.all(missing.map(([x, y]) => loadTile(f, w.spec, level, x, y, w.ver))).then(
+        () => {
+          if (asked !== view) return; // the view moved on: the tiles stay in memory for later
+          draw();
+          setDetailLoading(false);
+          showTip();
+          if (h.refresh(mv)) mv.invalidate();
+        },
+        () => {
+          // the whole-map heat stays; the next time the view settles asks again
+          if (asked === view) setDetailLoading(false);
+        },
+      );
+    };
+    detail();
     h.refresh(mv);
     /** the cell under the cursor: its corner, its size and how many events fall in it */
     const cellAt = () => {
       const p = hover.current;
       if (!p || mv.tool !== "pointer" || !g) return null;
-      const s = cellSize(mv, g.grid);
+      // the sharpest tile drawn under the cursor, if any, else the whole-map grid
+      let t: Tile | undefined;
+      for (const x of tiles) if (p.u >= x.u0 && p.u < x.u1 && p.v >= x.v0 && p.v < x.v1 && (!t || x.level > t.level)) t = x;
+      const s = cellSize(mv, t ? t.grid : g.grid);
       const u0 = Math.floor(p.u / s) * s,
         v0 = Math.floor(p.v / s) * s;
+      if (t) return { u0, v0, s, n: tileSum(t, u0, v0, s) };
       // the hover cell is a whole number of data cells, so this is an exact count
       const per = g.grid / 10000;
       const n = cellSum(g, Math.round(u0 * per), Math.round(v0 * per), Math.round((u0 + s) * per) - 1, Math.round((v0 + s) * per) - 1);
@@ -102,6 +161,11 @@ export default function HeatPage() {
     const showTip = () => {
       const cell = cellAt();
       setTip(cell ? { x: mv.X(cell.u0 + cell.s / 2), y: mv.Y(cell.v0), n: cell.n } : null);
+    };
+    const idle = () => {
+      detail();
+      showTip();
+      if (h.refresh(mv)) mv.invalidate();
     };
     mv.on({
       draw: (ctx, m) => {
@@ -138,14 +202,38 @@ export default function HeatPage() {
         setTip(null);
         mv.invalidate();
       },
-      // the view stopped moving: draw the heat again at this zoom
-      onIdle: () => {
-        showTip();
-        if (h.refresh(mv)) mv.invalidate();
-      },
+      // the view stopped moving: draw the heat again at this zoom, sharper where tiles are in memory, and ask for the rest
+      onIdle: idle,
     });
     mv.invalidate();
-  }, [mv, shownGrid]);
+    // MapView does not call onIdle after a drag that stops before the mouse is let go (the drag moves the
+    // view outside its frame loop, so the frame sees no change, and there is no glide). Without this the
+    // heat would not be drawn again after such a pan. If the map glides on, its own onIdle comes later.
+    const canvas = canvasRef.current;
+    let downAt: { cx: number; cy: number } | null = null;
+    let timer = 0;
+    const onDown = () => {
+      downAt = { cx: mv.cx, cy: mv.cy };
+    };
+    const onUp = () => {
+      const moved = downAt && (downAt.cx !== mv.cx || downAt.cy !== mv.cy);
+      downAt = null;
+      if (!moved) return;
+      const at = { cx: mv.cx, cy: mv.cy };
+      clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (mv.cx === at.cx && mv.cy === at.cy) idle();
+      }, 160);
+    };
+    canvas?.addEventListener("pointerdown", onDown);
+    canvas?.addEventListener("pointerup", onUp);
+    return () => {
+      asked = "";
+      clearTimeout(timer);
+      canvas?.removeEventListener("pointerdown", onDown);
+      canvas?.removeEventListener("pointerup", onUp);
+    };
+  }, [mv, shownGrid, canvasRef]);
 
   // The card's numbers are sums of the cells inside the box. Until all six grids of this filter are in,
   // its rows show grey chips.
@@ -175,7 +263,7 @@ export default function HeatPage() {
     if (mainQ.error) mainQ.retry();
     if (boxQ.error) boxQ.retry();
   };
-  const loading = !error && (!shownGrid || refreshing);
+  const loading = !error && (!shownGrid || refreshing || detailLoading);
   const matches = shownGrid?.matches;
   const empty = shownGrid && !refreshing && !shownGrid.total;
   return (
