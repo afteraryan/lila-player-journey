@@ -89,7 +89,8 @@ export default function MatchPage() {
   // The match itself comes in one request (/api/matches/<id>), so a link to a match opens without any
   // map-wide data. The match tables (for "Match 3 of 566" and the arrows) load beside it.
   const meta = useMeta();
-  const apiMeta = useQuery("/api/meta", getMeta).data;
+  const apiMetaQ = useQuery("/api/meta", getMeta);
+  const apiMeta = apiMetaQ.data;
   const version = apiMeta ? versionOf(apiMeta) : null;
   const matchQ = useQuery(version != null ? matchUrl(id, version) : null, () => getMatch(id, version ?? ""));
   // while another match loads, the last one is not shown under this one's name
@@ -147,7 +148,21 @@ export default function MatchPage() {
       </main>
     );
   if (!match || !md || !info)
-    return <MatchWaiting id={id} tab={tab} match={match ?? null} info={info} error={matchQ.error} onRetry={matchQ.retry} q={q()} />;
+    // the match is asked for only once /api/meta has given the data version, so its failure is shown here too
+    return (
+      <MatchWaiting
+        id={id}
+        tab={tab}
+        match={match ?? null}
+        info={info}
+        error={matchQ.error ?? apiMetaQ.error}
+        onRetry={() => {
+          if (apiMetaQ.error) apiMetaQ.retry();
+          if (matchQ.error) matchQ.retry();
+        }}
+        q={q()}
+      />
+    );
 
   const flow = tab === "statistics" || tab === "leaderboard";
   // the matches of this map are in start order, so the neighbours are the match before and the match after;
