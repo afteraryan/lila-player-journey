@@ -35,11 +35,11 @@ Costs accepted: more parts that can fail, about 3 to 4 extra hours, and the free
 | Phase | What it delivers | Status | Dates |
 |---|---|---|---|
 | 0 | Understand the brief and the data | Done | 26 Nov 2026 |
-| 1 | Data pipeline, database and API: raw files cleaned and loaded, server code that answers questions about them | Done | 27 Nov 2026 |
+| 1 | Data pipeline, database and API: raw files cleaned and loaded, server code that answers questions about them | Done; extended on 29 Nov with the tables and routes the website reads (stage A) | 27 and 29 Nov 2026 |
 | 2 | Map viewer: paths on the right map, humans vs bots, event markers, filters | Built as the selection Artifact, moved into the Next.js app on 28 Nov; reads only the database API since 29 Nov | 27 to 29 Nov 2026 |
-| 3 | Timeline playback: watch one match unfold | Five mockups made, design not chosen | |
-| 4 | Heatmaps: kill zones, death zones, busy areas | Built in the viewer; human and bot toggles pending | 28 Nov 2026 |
-| 5 | Go live and write up: deploy, README, ARCHITECTURE.md, INSIGHTS.md, final polish | Not started | |
+| 3 | Timeline playback: watch one match unfold | Built as the match page's Live Map (play, scrub, speeds, kill feed, player card); reads its one match from the database API since 29 Nov | 28 to 29 Nov 2026 |
+| 4 | Heatmaps: kill zones, death zones, busy areas | Built; reads grids of counts from the database API since 29 Nov, with sharper tiles when zoomed in; human and bot toggles pending | 28 to 29 Nov 2026 |
+| 5 | Go live and write up: deploy, README, ARCHITECTURE.md, INSIGHTS.md, final polish | Started: live on Vercel since 28 Nov and the README is current; ARCHITECTURE.md and INSIGHTS.md not written yet | 28 Nov 2026 onward |
 
 Rule: finish and polish one phase before going deep into the next.
 
@@ -169,7 +169,7 @@ A page that teaches Phase 1 from zero (rebuilt 27 Nov to show the raw rows behin
 - Vercel was not connected to the GitHub repo at first. Aryan connected it on 28 Nov 2026; every push to main now deploys.
 - Decided 27 Nov 2026 (Aryan): the repo is private for now, and LILA's raw zip is kept in the repo at `data/raw/player_data.zip`. The `exploration/` test pictures stay out.
 
-## Phase 2: map viewer (not started)
+## Phase 2: map viewer (built; reads only the database API since 29 Nov 2026)
 
 Goal: open the site, pick a map, see paths and markers in the right place.
 
@@ -253,7 +253,7 @@ Added 29 Nov 2026 (branch `viewer-on-database`, stage B2): the Map page reads fr
 - Learned: a layer that is off still needs a count in the side panel; asking the events route for counts would have meant a request on every filter change. Counting per match once, like the match table, keeps filters instant.
 - Pending: the review of the whole branch, the measurements before and after for the pull request, and the pull request itself (stage C).
 
-## Phase 3: timeline playback (not started)
+## Phase 3: timeline playback (built as the match page's Live Map)
 
 Goal: pick a match and watch it unfold.
 
@@ -264,7 +264,7 @@ To do:
 
 What was learned: (filled in when the phase is done)
 
-## Phase 4: heatmaps (not started)
+## Phase 4: heatmaps (built)
 
 Goal: see at a glance where kills, deaths and traffic concentrate.
 
@@ -281,11 +281,11 @@ Added 29 Nov 2026 (branch `heat-detail-on-zoom`, off `viewer-on-database`): heat
 - Done: the Heatmaps page asks for the tiles covering the view when the view settles at a zoom where the whole-map grid is too coarse, draws what it has at once (coarser tiles in memory, else the whole-map grid), shows the "Loading heatmap" pill, and draws the sharp heat when the tiles arrive. Tiles stay in memory by URL; going back to a place costs no request. The hover count uses the tiles.
 - Done: at 16x the page now shows the same separate dots for single events as the old page; compared side by side with the live site at 1x, 4x, 8x and 16x for kill locations, loot, human and bot traffic on Ambrose Valley and kills and human traffic on Lockdown and Grand Rift.
 - Done: `scripts/check_api.py` checks that the fine cells add up exactly to the whole-map grid (every map, seven layers, four filters) and that bad tile parameters are refused.
-- Learned: `MapView` does not call `onIdle` after a drag that stops before the mouse is let go, so the heat was never drawn again after such a pan (also on the live site). The Heatmaps page works around it; the one-line fix belongs in `src/lib/mapview.ts`.
+- Learned: `MapView` does not call `onIdle` after a drag that stops before the mouse is let go, so the heat was never drawn again after such a pan (also on the live site). Fixed in `src/lib/mapview.ts` during the review of `viewer-on-database`, which also fixes the Map page's rectangle requests.
 - Learned: in this sample only one match has two or more humans (Ambrose Valley, 13 Feb), so `humans=2-` gives a one-match heatmap.
 - Pending: if level 1 and 2 tiles get slow at real scale (they read a quarter and a sixteenth of the map's rows), pre-count those two levels at load.
 
-## Phase 5: go live and write up (not started)
+## Phase 5: go live and write up (started: live on Vercel, documents not written yet)
 
 Goal: everything LILA needs is in the public repo and the link works without help.
 
