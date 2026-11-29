@@ -83,8 +83,8 @@ export interface EventLayer extends Wide<ApiEvents> {
   /** zoomed in on a layer that was cut short: the answer for the visible rectangle */
   rect: ApiEvents | undefined;
 }
-/** the cell size for a rectangle's grouped answer: about 64 cells across it, as the map-wide one */
-export const cellFor = (r: { u0: number; u1: number }) => Math.max(1, Math.ceil((r.u1 - r.u0) / 64));
+/** the cell size for a rectangle's grouped answer: about 64 cells across its longer side, as the map-wide one (the server allows 128) */
+export const cellFor = (r: { u0: number; v0: number; u1: number; v1: number }) => Math.max(1, Math.ceil(Math.max(r.u1 - r.u0, r.v1 - r.v0) / 64));
 
 export function useEventLayer(want: boolean, spec: EventSpec, cap: number | undefined, map: string | null, filter: Filter | null, v: string | null, rect: { u0: number; v0: number; u1: number; v1: number } | null): EventLayer {
   const extra: Extra = { groups: spec.groups, actor: spec.actor === "all" ? null : spec.actor, cap };
@@ -93,7 +93,7 @@ export function useEventLayer(want: boolean, spec: EventSpec, cap: number | unde
   const needR = want && !!base && !base.complete && !!rect && !!filter && v != null;
   const rextra: Extra | null = needR ? { ...extra, ...rect!, cell: cellFor(rect!) } : null;
   const urlR = rextra ? routeUrl("events", filter!, rextra, v!) : null;
-  const qR = useQuery<ApiEvents>(urlR, () => askRoute<ApiEvents>("events", filter!, rextra!, v!), { debounce: 300 });
+  const qR = useQuery<ApiEvents>(urlR, () => askRoute<ApiEvents>("events", filter!, rextra!, v!), { debounce: 300, debounceFirst: true });
   const rNow = urlR ? peek<ApiEvents>(urlR) : undefined;
   const r = needR ? (rNow ?? (qR.data && qR.data.map === map ? qR.data : undefined)) : undefined;
   return {
@@ -113,12 +113,6 @@ export function useEventLayer(want: boolean, spec: EventSpec, cap: number | unde
 /** routes per page: small enough that they appear in a few batches */
 export const PAGE = 300;
 const pageExtra = (actor: string, cap: number | undefined, offset: number): Extra => ({ actor, cap, limit: PAGE, offset: offset || null });
-/**
- * The URL of a later page from the first page's URL. In the canonical query the route's own parameters
- * are sorted (actor, cap, limit, offset) and v comes last, so offset goes right after limit; this is
- * the same URL routeUrl gives for that page.
- */
-const pageUrl = (url0: string, offset: number) => url0.replace(`limit=${PAGE}`, `limit=${PAGE}&offset=${offset}`);
 
 export interface Pages {
   /** the pages that have arrived, in order, stopping at the first one still missing */
@@ -154,7 +148,8 @@ export function usePages(want: boolean, filter: Filter | null, actor: "human" | 
       loaded = p0.rows.length;
       done = true;
       for (let o = PAGE; o < (end ?? 0); o += PAGE) {
-        const p = peek<ApiPaths>(pageUrl(url0!, o));
+        // the same URL askRoute keeps the page under (url0 says which filter and version these are)
+        const p = peek<ApiPaths>(routeUrl("paths", filter!, pageExtra(actor, cap, o), v!));
         if (!p) {
           done = false;
           break;

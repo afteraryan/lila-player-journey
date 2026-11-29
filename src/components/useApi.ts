@@ -25,6 +25,8 @@ export interface Query<T> {
 export interface QueryOptions<T> {
   /** wait this long before asking when older data is on screen, so quick changes ask once (ms) */
   debounce?: number;
+  /** wait `debounce` also for the first question, with nothing on screen yet (for questions asked while the view moves) */
+  debounceFirst?: boolean;
   /** an answer worked out without a request, for example from other answers already in memory */
   peek?: () => T | undefined;
 }
@@ -38,7 +40,7 @@ export function useQuery<T>(key: string | null, load: () => Promise<T>, opts: Qu
   if (key != null && hit !== undefined && (shown?.key !== key || shown.data !== hit)) setShown({ key, data: hit });
 
   const stale = shown != null;
-  const wait = stale ? (opts.debounce ?? 0) : 0;
+  const wait = stale || opts.debounceFirst ? (opts.debounce ?? 0) : 0;
   const has = hit !== undefined;
   useEffect(() => {
     if (key == null || has) return;
