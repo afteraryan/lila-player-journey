@@ -654,7 +654,7 @@ export default function LiveMap({
             {`−${JUMP_SECONDS}s`}
           </button>
           <button className="playbtn" onClick={toggle} aria-label={playing ? "Pause" : "Play"} title="Play or pause (Space)">
-            {playing ? <PauseIcon /> : <PlayIcon />}
+            {playing ? <PauseIcon key="pause" className="pop" /> : <PlayIcon key="play" className="pop" />}
           </button>
           <button className="sqbtn jump" onClick={() => seek(tRef.current + JUMP_SECONDS)} aria-label={`Forward ${JUMP_SECONDS} seconds`} title={`Forward ${JUMP_SECONDS} seconds`}>
             {`+${JUMP_SECONDS}s`}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckIcon as Check16 } from "@heroicons/react/16/solid";
 import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { ChevronDownIcon, XMarkIcon } from "@heroicons/react/24/outline";
@@ -44,6 +44,29 @@ export function useMapData(id: MapId | null): MapData | null {
   }, [id]);
   return id ? mapNow[id] || null : null;
 }
+
+/* ---------- motion ---------- */
+
+/** how long a popup takes to close; matches the "out" animations in globals.css */
+export const LEAVE_MS = 120;
+
+/**
+ * Keeps a popup on the page for a moment after it is closed, so it can play its closing animation.
+ * Returns whether to render it, and whether it is on its way out.
+ */
+export function usePresence(open: boolean): [boolean, boolean] {
+  const [mounted, setMounted] = useState(open);
+  if (open && !mounted) setMounted(true);
+  useEffect(() => {
+    if (open || !mounted) return;
+    const t = setTimeout(() => setMounted(false), LEAVE_MS);
+    return () => clearTimeout(t);
+  }, [open, mounted]);
+  return [open || mounted, !open && mounted];
+}
+
+/** inside an Overlay: closes it after its closing animation */
+const LeaveCtx = createContext<((done: () => void) => void) | null>(null);
 
 /* ---------- small parts ---------- */
 
@@ -161,6 +184,7 @@ export function Select<T extends string | number | null>({
       window.removeEventListener("keydown", esc, true);
     };
   }, [open]);
+  const [shown, leaving] = usePresence(open);
   const cur = options.find((o) => o.value === value);
   return (
     <div className="select" ref={ref}>
@@ -172,8 +196,8 @@ export function Select<T extends string | number | null>({
         </span>
         <ChevronDownIcon />
       </button>
-      {open ? (
-        <div className={`menu ${dir}`} role="listbox">
+      {shown ? (
+        <div className={`menu ${dir}${leaving ? " out" : ""}`} role="listbox">
           {options.map((o) => (
             <button
               key={String(o.value)}
@@ -198,32 +222,46 @@ export function Select<T extends string | number | null>({
 /** dimmed, blurred backdrop with its content in the middle; Escape or a click outside closes it */
 export function Overlay({ onClose, children, align }: { onClose: () => void; children: ReactNode; align?: "right" }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [leaving, setLeaving] = useState(false);
+  /** play the closing animation, then run done (onClose, or a close button's own handler) */
+  const leave = useCallback(
+    (done: () => void) => {
+      if (leaving) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return done();
+      setLeaving(true);
+      setTimeout(done, LEAVE_MS);
+    },
+    [leaving],
+  );
   useEffect(() => {
     // with two dialogs open, Escape closes only the one on top
     const esc = (e: KeyboardEvent) => {
       const all = document.querySelectorAll(".overlay");
-      if (e.key === "Escape" && all[all.length - 1] === ref.current) onClose();
+      if (e.key === "Escape" && all[all.length - 1] === ref.current) leave(onClose);
     };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [onClose]);
+  }, [onClose, leave]);
   return (
-    <div
-      ref={ref}
-      className="overlay"
-      style={align === "right" ? { justifyContent: "flex-end" } : undefined}
-      onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      {children}
-    </div>
+    <LeaveCtx.Provider value={leave}>
+      <div
+        ref={ref}
+        className={`overlay${align === "right" ? " right" : ""}${leaving ? " out" : ""}`}
+        style={align === "right" ? { justifyContent: "flex-end" } : undefined}
+        onPointerDown={(e) => {
+          if (e.target === e.currentTarget) leave(onClose);
+        }}
+      >
+        {children}
+      </div>
+    </LeaveCtx.Provider>
   );
 }
 
 export function CloseButton({ onClick, big }: { onClick: () => void; big?: boolean }) {
+  const leave = useContext(LeaveCtx);
   return (
-    <button className={`xbtn${big ? " big" : ""}`} onClick={onClick} aria-label="Close">
+    <button className={`xbtn${big ? " big" : ""}`} onClick={() => (leave ? leave(onClick) : onClick())} aria-label="Close">
       <XMarkIcon />
     </button>
   );

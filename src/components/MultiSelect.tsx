@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckIcon as Check16 } from "@heroicons/react/16/solid";
 import { ChevronDownIcon } from "@heroicons/react/24/outline";
+import { usePresence } from "./ui";
 
 export interface MultiOption<T> {
   value: T;
@@ -47,6 +48,7 @@ export function MultiSelect<T extends string>({
       window.removeEventListener("keydown", esc, true);
     };
   }, [open]);
+  const [shown, leaving] = usePresence(open);
   const all = value.length === options.length;
   const label = all ? allLabel : value.length === 0 ? "No map" : value.length === 1 ? options.find((o) => o.value === value[0])?.label : `${value.length} maps`;
   const toggle = (v: T) => onChange(options.map((o) => o.value).filter((x) => (x === v ? !value.includes(x) : value.includes(x))));
@@ -60,8 +62,8 @@ export function MultiSelect<T extends string>({
         </span>
         <ChevronDownIcon />
       </button>
-      {open ? (
-        <div className="menu down multi" role="listbox" aria-multiselectable="true">
+      {shown ? (
+        <div className={`menu down multi${leaving ? " out" : ""}`} role="listbox" aria-multiselectable="true">
           <label className="row">
             <input type="checkbox" checked={all} onChange={() => onChange(all ? [] : options.map((o) => o.value))} />
             <span className="cb">

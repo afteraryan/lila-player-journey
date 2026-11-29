@@ -5,7 +5,7 @@ import { CheckIcon, ChevronUpDownIcon } from "@heroicons/react/20/solid";
 import { clockPHT, dayLabel, mmss, type MapId, type Match, type Meta } from "@/lib/data";
 import { ALL_DAYS, DAYS, daysText, defaultScope, DURMAX, filtersDefault, NMAX, pass, scopeLine, setScope, useView, type Range, type Scope } from "@/lib/store";
 import { CalendarIcon } from "./Glyph";
-import { CloseButton, Overlay } from "./ui";
+import { CloseButton, Overlay, usePresence } from "./ui";
 
 const thumb = (id: MapId) => `/maps/thumb_${id}.webp`;
 
@@ -255,6 +255,7 @@ export function DateField({ days, counts, onChange }: { days: boolean[]; counts:
       window.removeEventListener("keydown", esc, true);
     };
   }, [open]);
+  const [shown, leaving] = usePresence(open);
   const sel = days.map((v, i) => (v ? i : -1)).filter((i) => i >= 0);
   const allOn = sel.length === days.length;
   const lo = sel[0],
@@ -276,8 +277,8 @@ export function DateField({ days, counts, onChange }: { days: boolean[]; counts:
         <span>{daysText(days)}</span>
         <CalendarIcon />
       </button>
-      {open ? (
-        <div className="cal" role="dialog" aria-label="Choose dates">
+      {shown ? (
+        <div className={`cal${leaving ? " out" : ""}`} role="dialog" aria-label="Choose dates">
           <div className="cal-head">
             <span className="t14">February 2026</span>
           </div>

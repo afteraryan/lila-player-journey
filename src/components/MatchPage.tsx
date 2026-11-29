@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { CheckIcon, ClipboardDocumentIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { clockPHT, dayLabel, mmss, scorePct, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
@@ -30,6 +30,52 @@ const TABS = [
 ];
 const metres = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)}km` : `${Math.round(m)}m`);
 const sum = (ev: Ev[], f: (e: Ev) => boolean) => ev.reduce((a, e) => a + (f(e) ? e.n : 0), 0);
+
+/**
+ * Where the blue tab line stood when a tab was clicked. Each tab is its own page (Next keeps the old one
+ * hidden), so the new page's tab row reads this to slide its line from the old spot.
+ */
+let lineFrom: { match: string; x: number; w: number; at: number } | null = null;
+
+/** the row of tabs with one blue line under the open tab that slides when the tab changes */
+function TabNav({ match, tab, children }: { match: string; tab: string; children: ReactNode }) {
+  const nav = useRef<HTMLElement>(null);
+  const [line, setLine] = useState<{ x: number; w: number; move: boolean } | null>(null);
+  useLayoutEffect(() => {
+    const on = nav.current?.querySelector<HTMLElement>(".tab.on");
+    if (!on) return;
+    const to = { x: on.offsetLeft, w: on.offsetWidth };
+    const from = lineFrom && lineFrom.match === match && performance.now() - lineFrom.at < 2000 ? lineFrom : null;
+    if (!from || (from.x === to.x && from.w === to.w)) {
+      setLine({ ...to, move: false });
+      return;
+    }
+    // start where the line was, then slide to the open tab once that has been drawn
+    setLine({ x: from.x, w: from.w, move: false });
+    let r2 = 0;
+    const r1 = requestAnimationFrame(() => {
+      r2 = requestAnimationFrame(() => setLine({ ...to, move: true }));
+    });
+    return () => {
+      cancelAnimationFrame(r1);
+      cancelAnimationFrame(r2);
+    };
+  }, [match, tab]);
+  return (
+    <nav
+      ref={nav}
+      aria-label="Match views"
+      className={line ? "slide" : undefined}
+      onClickCapture={(e) => {
+        const cur = nav.current?.querySelector<HTMLElement>(".tab.on");
+        if (cur && (e.target as HTMLElement).closest(".tab")) lineFrom = { match, x: cur.offsetLeft, w: cur.offsetWidth, at: performance.now() };
+      }}
+    >
+      {children}
+      {line ? <span className={`tabline${line.move ? " move" : ""}`} style={{ transform: `translateX(${line.x}px)`, width: line.w }} aria-hidden="true" /> : null}
+    </nav>
+  );
+}
 
 export default function MatchPage() {
   const { id, tab: rawTab } = useParams<{ id: string; tab: string }>();
@@ -127,23 +173,23 @@ export default function MatchPage() {
               {neighbour(next, ChevronRightIcon, "Next")}
             </nav>
             <button className="btn" onClick={() => copy("id")}>
-              {copied === "id" ? <CheckIcon /> : <ClipboardDocumentIcon />}
+              {copied === "id" ? <CheckIcon className="pop" /> : <ClipboardDocumentIcon />}
               {copied === "id" ? "Copied" : "Copy ID"}
             </button>
             <button className="btn primary" onClick={() => copy("link")}>
-              {copied === "link" ? <CheckIcon /> : <ShareIcon />}
+              {copied === "link" ? <CheckIcon className="pop" /> : <ShareIcon />}
               {copied === "link" ? "Link copied" : "Share"}
             </button>
           </div>
         </div>
         <div className="tabs tall">
-          <nav aria-label="Match views">
+          <TabNav match={id} tab={tab}>
             {TABS.map((t) => (
               <Link key={t.slug} href={`/matches/${id}/${t.slug}${q()}`} className={`tab${t.slug === tab ? " on" : ""}`} aria-current={t.slug === tab ? "page" : undefined}>
                 <span>{t.name}</span>
               </Link>
             ))}
-          </nav>
+          </TabNav>
           <div className="side">
             <PlayerSearch md={md} selected={selected} onSelect={select} />
           </div>

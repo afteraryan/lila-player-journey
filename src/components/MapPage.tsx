@@ -29,6 +29,8 @@ const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "k
 /** is this layer drawn as groups at this zoom (storm deaths never are) */
 const isGrouped = (id: LayerId, zoom: number) => id !== "storm" && zoom < VIEW_NEAR;
 const WIDE_RADIUS = 52;
+/** how long a map layer takes to fade in or out when its box is ticked */
+const LAYER_FADE_MS = 180;
 const CLOSE_RADIUS = 46;
 const FINE_ZOOM = 3;
 const FINE_RADIUS = 30;
@@ -212,11 +214,44 @@ export default function MapPage() {
   // the grouped icons of the last zoom level drawn, kept so dragging the map does not regroup them
   const grouped = useRef<{ key: string; src: unknown; items: GroupIcon[]; k: number } | null>(null);
 
+  /** how much of each layer is showing, 0 to 1: ticking a box fades its layer in or out instead of popping */
+  const shown = useRef<Record<string, number> | null>(null);
+  useEffect(() => {
+    // every layer starts at 0, so the icons and routes fade in once the data has loaded
+    const cur = (shown.current ||= Object.fromEntries(LAYERS.map((l) => [l.id, 0])));
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      for (const l of LAYERS) cur[l.id] = on[l.id] ? 1 : 0;
+      mv?.invalidate();
+      return;
+    }
+    if (!mv || !c) return;
+    let raf = 0,
+      last = performance.now();
+    const step = (now: number) => {
+      const d = (now - last) / LAYER_FADE_MS;
+      last = now;
+      let busy = false;
+      for (const l of LAYERS) {
+        const want = on[l.id] ? 1 : 0,
+          v = cur[l.id];
+        if (v === want) continue;
+        cur[l.id] = want > v ? Math.min(want, v + d) : Math.max(want, v - d);
+        if (cur[l.id] !== want) busy = true;
+      }
+      mv.invalidate();
+      raf = busy ? requestAnimationFrame(step) : 0;
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [on, mv, c]);
+
   useEffect(() => {
     if (!mv) return;
-    const groupsFor = (ctx: CanvasRenderingContext2D, m: MapView) => {
+    /** the share of a layer showing right now, between 0 and 1 while it fades */
+    const A = (id: LayerId) => shown.current?.[id] ?? 0;
+    const groupsFor =(ctx: CanvasRenderingContext2D, m: MapView) => {
       if (!parts) return null;
-      const ids = DRAW_ORDER.filter((id) => on[id] && isGrouped(id, m.zoom));
+      const ids = DRAW_ORDER.filter((id) => A(id) > 0 && isGrouped(id, m.zoom));
       const wide = m.zoom < VIEW_MID,
         fine = m.zoom >= FINE_ZOOM;
       // the zoom where this set of groups begins, and the map scale there
@@ -273,11 +308,12 @@ export default function MapPage() {
       ctx.lineJoin = "round";
       ctx.lineCap = "round";
       // spawn areas lie on the ground, under everything: humans first, bots on top with a dashed edge
-      const shownAreas = areas.filter((a) => (a.bot ? on.areaB : on.areaH)).sort((a, b) => Number(a.bot) - Number(b.bot));
+      const areaA = (a: SpawnArea) => A(a.bot ? "areaB" : "areaH");
+      const shownAreas = areas.filter((a) => areaA(a) > 0).sort((a, b) => Number(a.bot) - Number(b.bot));
       for (const a of shownAreas) {
         ctx.beginPath();
         ctx.arc(a.u, a.v, a.r, 0, 6.3);
-        ctx.globalAlpha = a.bot ? 0.3 : 0.2;
+        ctx.globalAlpha = (a.bot ? 0.3 : 0.2) * areaA(a);
         ctx.fillStyle = a.bot ? COLOR.bot : COLOR.human;
         ctx.fill();
       }
@@ -285,27 +321,27 @@ export default function MapPage() {
         ctx.beginPath();
         ctx.arc(a.u, a.v, a.r, 0, 6.3);
         ctx.setLineDash(a.bot ? [5 / m.k, 3 / m.k] : []);
-        ctx.globalAlpha = 0.35;
+        ctx.globalAlpha = 0.35 * areaA(a);
         ctx.strokeStyle = "#000";
         ctx.lineWidth = 2.6 / m.k;
         ctx.stroke();
-        ctx.globalAlpha = 0.9;
+        ctx.globalAlpha = 0.9 * areaA(a);
         ctx.strokeStyle = a.bot ? COLOR.bot : COLOR.human;
         ctx.lineWidth = 1.4 / m.k;
         ctx.stroke();
       }
       ctx.setLineDash([]);
-      if (on.routeB) {
+      if (A("routeB") > 0) {
         ctx.strokeStyle = COLOR.bot;
-        ctx.globalAlpha = few ? 0.9 : 0.5;
+        ctx.globalAlpha = (few ? 0.9 : 0.5) * A("routeB");
         ctx.lineWidth = 1.4 / m.k;
         ctx.setLineDash([4 / m.k, 3 / m.k]);
         ctx.stroke(parts.pathB);
         ctx.setLineDash([]);
       }
-      if (on.routeH) {
+      if (A("routeH") > 0) {
         ctx.strokeStyle = COLOR.human;
-        ctx.globalAlpha = few ? 0.95 : Math.min(0.8, Math.max(0.14, 12 / Math.max(1, parts.humans.length)) + m.zoom * 0.07);
+        ctx.globalAlpha = (few ? 0.95 : Math.min(0.8, Math.max(0.14, 12 / Math.max(1, parts.humans.length)) + m.zoom * 0.07)) * A("routeH");
         ctx.lineWidth = (few ? 2.2 : 1.4) / m.k;
         ctx.stroke(parts.pathH);
       }
@@ -324,6 +360,7 @@ export default function MapPage() {
         for (const a of shownAreas) {
           const x = m.X(a.u),
             y = m.Y(a.v) - a.r * m.k - 8;
+          ctx.globalAlpha = areaA(a);
           ctx.lineWidth = 3;
           ctx.strokeStyle = "rgba(0,0,0,0.8)";
           ctx.strokeText(a.id, x, y);
@@ -331,6 +368,7 @@ export default function MapPage() {
           ctx.fillText(a.id, x, y);
         }
       }
+      ctx.globalAlpha = 1;
       ctx.textAlign = "left";
       // last positions and spawns: bots under humans
       const ends: [LayerId, Journey[], "first" | "last"][] = [
@@ -340,14 +378,16 @@ export default function MapPage() {
         ["spawnH", parts.humans, "first"],
       ];
       for (const [id, list, g] of ends) {
-        if (!on[id]) continue;
-        const sp = sprite(g, id.endsWith("B") ? "b" : "h");
+        if (!A(id)) continue;
+        ctx.globalAlpha = A(id);
+        const sp = sprite(g,id.endsWith("B") ? "b" : "h");
         for (const j of list) {
           const p = g === "first" ? startOf(j) : [j.endU, j.endV];
           if (!p || off(p[0], p[1])) continue;
           ctx.drawImage(sp, m.X(p[0]) - size / 2, m.Y(p[1]) - size / 2, size, size);
         }
       }
+      ctx.globalAlpha = 1;
       const groups = m.zoom < VIEW_NEAR ? groupsFor(ctx, m) : null;
       if (groups) {
         // a group sits where its events are at the present zoom, plus the nudge it got at its zoom step
@@ -367,6 +407,7 @@ export default function MapPage() {
           const e = parts.ev[a.id][0];
           // drawn at the present icon size, so a single marker here matches the ungrouped ones around it
           const d = a.n > 1 ? big : size;
+          ctx.globalAlpha = A(a.id);
           ctx.drawImage(sprite(e.g, whoOf(e.bot)), x - d / 2, y - d / 2, d, d);
         }
         // count badges go on top of every icon, so an icon never hides a number
@@ -374,6 +415,7 @@ export default function MapPage() {
         ctx.textAlign = "center";
         for (const { a, x, y } of seen) {
           if (!a.badge) continue;
+          ctx.globalAlpha = A(a.id);
           const bx = x + (a.badge.x - a.x),
             by = y + (a.badge.y - a.y);
           ctx.beginPath();
@@ -387,9 +429,11 @@ export default function MapPage() {
           ctx.fillText(a.badge.t, bx + a.badge.w / 2, by + 7.5);
         }
         ctx.textAlign = "left";
+        ctx.globalAlpha = 1;
       }
       for (const id of DRAW_ORDER) {
-        if (!on[id] || isGrouped(id, m.zoom)) continue;
+        if (!A(id) || isGrouped(id, m.zoom)) continue;
+        ctx.globalAlpha = A(id);
         const list = parts.ev[id];
         if (!list.length) continue;
         const sp = sprite(list[0].g, id === "storm" ? undefined : whoOf(list[0].bot));
