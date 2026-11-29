@@ -1,16 +1,16 @@
 ---
 name: notes
-description: Save a passing thought from Aaryan into aaryannotes.md to come back to later, or show and tidy the saved notes. Use when he types /notes, says "note this", "remind me later", "put this in my notes", "I don't know, park this", or asks what is in his notes.
+description: Save a passing thought from Aryan into aryannotes.md to come back to later, or show and tidy the saved notes. Use when he types /notes, says "note this", "remind me later", "put this in my notes", "I don't know, park this", or asks what is in his notes.
 ---
 
-# Aaryan's notes
+# Aryan's notes
 
-`aaryannotes.md` at the repo root holds things on Aaryan's mind that he wants to
+`aryannotes.md` at the repo root holds things on Aryan's mind that he wants to
 come back to later. They are not tasks yet and have no phase.
 
 ## Adding a note (`/notes <thought>`, or "note this: ...")
 
-1. Read `aaryannotes.md`.
+1. Read `aryannotes.md`.
 2. Add one line at the top of the **Open** section, under the comment:
    `- [ ] YYYY-MM-DD: <the thought>` using today's date.
 3. Keep his words. Only fix obvious typos and make it understandable on its own
