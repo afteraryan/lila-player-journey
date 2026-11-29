@@ -30,9 +30,9 @@ const KINDS: Record<string, string[]> = {
   loot: ["Loot"],
 };
 
-function wholeParam(q: URLSearchParams, name: string, max: number): number {
+function wholeParam(q: URLSearchParams, name: string, max: number, min = 0): number {
   const value = q.get(name);
-  if (value === null || !/^\d{1,3}$/.test(value) || Number(value) > max) throw new BadRequest(`${name} must be a whole number from 0 to ${max}`);
+  if (value === null || !/^\d{1,3}$/.test(value) || Number(value) < min || Number(value) > max) throw new BadRequest(`${name} must be a whole number from ${min} to ${max}`);
   return Number(value);
 }
 
@@ -49,8 +49,8 @@ async function handler(request: Request) {
   const { q, post } = await requestParams(request);
   const f = readFilter(q);
   const layer = layerParam(q);
-  const level = wholeParam(q, "level", HEAT_TILE_MAX_LEVEL);
-  if (level < 1) throw new BadRequest(`level must be a whole number from 1 to ${HEAT_TILE_MAX_LEVEL} (level 0 is /api/heatmap)`);
+  if (q.get("level") === "0") throw new BadRequest(`level must be a whole number from 1 to ${HEAT_TILE_MAX_LEVEL} (level 0 is /api/heatmap)`);
+  const level = wholeParam(q, "level", HEAT_TILE_MAX_LEVEL, 1);
   const tiles = 2 ** level;
   const x = wholeParam(q, "x", tiles - 1);
   const y = wholeParam(q, "y", tiles - 1);
