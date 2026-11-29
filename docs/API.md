@@ -15,7 +15,7 @@ Written 29 Nov 2026 for the branch `viewer-on-database`. Data version at the tim
 | Match ids in rows | Rows that point at a match carry `m`, an index into the answer's own `matchIds` list (not into any other answer). |
 | Cut short | Every list that can be cut short has `total` (how many exist), `cap` (the most this answer will give) and `complete` (true when nothing was left out). |
 | Errors | `400 {"error": "..."}` for bad input (every parameter is checked), `404 {"error": "..."}` for an unknown map or match, `500 {"error": "Something went wrong on the server."}`. |
-| Caching | GET answers: `Cache-Control: public, max-age=60, s-maxage=3600, stale-while-revalidate=86400`. POST answers: `no-store`. |
+| Caching | Depends on `v=`, see "Caching" below. In short: a GET under the current `v` is kept a day by the browser, `/api/meta` a minute, anything else a minute; POST answers and errors are never stored. |
 | Canonical query | Every filtered answer sends back `X-Canonical-Query`, the canonical form of the question (see below). |
 | Unknown parameters | Ignored. |
 
@@ -32,7 +32,7 @@ Every data route (matches, heatmap, events, journeys, paths, box, inferences) ta
 | `bots` | `lo-hi` or `lo-` | Bot files in the match. | `0-` |
 | `dur` | `lo-hi` or `lo-` | Match duration in seconds. | `0-` |
 | `excl` | `e325a53a,29be90a4` | Matches left out (unticked in the list): the first 8 characters of each match id, or the full id when two matches of the map share their first 8 characters. A short id that stands for two matches gives a 400 asking for the full id. | none |
-| `v` | the `version` from `/api/meta` | Ignored by the server. Put it in every URL so a new load of the data gives new cache keys. | none |
+| `v` | the `v` from `/api/meta` (for example `3.dpl_abc`) | Does not change the answer. Put it in every URL: a new load of the data or a new deploy gives new cache keys, and only an answer under the current `v` is kept a day by the browser (see "Caching"). | none |
 
 Mapping from the website's `Scope`: `days[i] === true` gives the date `2026-02-10` plus `i` days; leave `days` out when every day is ticked. `hum: [a, b]` gives `humans=a-b`, or `humans=a-` when `b >= NMAX` (20); leave it out for `[0, NMAX]`. Same for `bot`. `dur: [a, b]` gives `dur=a-b`, or `dur=a-` when `b >= DURMAX` (900); leave it out for `[0, DURMAX]`. `excl` gives `excl=` with `exclId(id, allIdsOfTheMap)` for each id. `match` gives `match=`.
 
@@ -51,6 +51,23 @@ POST /api/heatmap
 
 POST answers are not cached by Vercel (`no-store`); keep them for the rare long list. A frontend can avoid it: when more than half the matches are unticked, it is usually cheaper to send the other filters and fewer exclusions, but the API does not offer an "only these matches" list.
 
+### Caching
+
+Decided 29 Nov 2026 (DECISIONS.md, "Answers are kept in the browser for a day"). Headers set in `src/lib/server/http.ts`:
+
+| Request | `Cache-Control` | Browser keeps it | Vercel's network keeps it |
+|---|---|---|---|
+| `GET /api/meta` | `public, max-age=60, s-maxage=60, stale-while-revalidate=60` | 1 minute | 1 minute, then serves it stale for up to 1 more minute while it fetches a fresh one |
+| A data GET whose `v` is the current one | `public, max-age=86400, s-maxage=3600, stale-while-revalidate=86400` | 1 day | 1 hour, then stale for up to 1 day while it fetches a fresh one |
+| A data GET with no `v`, or a `v` that is not the current one | `public, max-age=60, s-maxage=3600, stale-while-revalidate=86400` | 1 minute | as above |
+| Any POST | `no-store` | no | no |
+| Any 400, 404 or 500 | `no-store` | no | no |
+
+- **The current `v`** is `<last ingest run id>.<deployment>` (the deployment is `VERCEL_DEPLOYMENT_ID` on Vercel, `local` elsewhere). The server checks a request's `v` against it (one small query, run beside the route's own and remembered for a minute per server instance). So a made-up or future `v` cannot pin an answer for a day, and a deploy that changes what a route answers never meets answers the browser kept from the deployment before.
+- **What a returning visitor sees after a new ingest or deploy.** The page asks `/api/meta` on every load. The browser keeps it at most 1 minute (Chrome may serve it once more during the following minute while it refreshes it, because of `stale-while-revalidate`), and Vercel's network at most 2 minutes. So at most about 4 minutes after the ingest, a page load gets the new `v`, asks new URLs and shows the new data. An open tab keeps the `v` it started with until it is reloaded.
+- **Testing knobs and filters** (`?caps=low`, `cap=`, every filter) are part of the URL, so they are separate entries and are kept like any other answer.
+- **In the tab** (`src/lib/api.ts`), answers are also kept in memory by URL, up to 600 answers or about 80 MB of JSON text; past that the least recently used answers that have arrived are dropped (never a request on its way, never `/api/meta`). Asking for a dropped answer again simply loads it again, from the browser cache when it is there.
+
 ### The legacy date range
 
 `from` and `to` (UTC dates the matches ended, `YYYY-MM-DD`) from the first API still work on every filtered route and narrow the filter further. The website should use `days`.
@@ -61,11 +78,12 @@ Example values in the JSON below are real answers (shortened with `...`). Exampl
 
 ### GET /api/meta
 
-The maps, their dates and the data version. No parameters.
+The maps, their dates and the data version. No parameters. `version` is the id of the last ingest run; `v` is what to put in data URLs as `v=` (the version and the deployment, see "Caching"). Kept by the browser for a minute only.
 
 ```json
 {
   "version": 3,
+  "v": "3.dpl_abc",
   "timeZone": "UTC+8",
   "maps": [
     {

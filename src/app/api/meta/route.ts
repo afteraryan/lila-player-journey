@@ -1,14 +1,17 @@
 import { connection } from "next/server";
 import { sql } from "@/lib/server/db";
-import { json, route, type Row } from "@/lib/server/http";
+import { json, noteVersion, route, urlVersion, type Row } from "@/lib/server/http";
 
 /**
  * GET /api/meta
  * Everything the website needs before the user has chosen anything: the maps,
  * which days have data on each map, and which load of the data this is.
  *
- * `version` is the id of the last ingest run. Put it in data URLs as v=<version>
- * so a new load of the data gives new cache keys.
+ * `version` is the id of the last ingest run. `v` is what to put in data URLs
+ * as v=: the version and the deployment, so a new load of the data or a new
+ * deploy gives new cache keys. Answers under the current `v` are kept by the
+ * browser for a day; this answer only a minute (src/lib/server/http.ts), so a
+ * new load or deploy is seen within minutes.
  * `days` are UTC dates the matches ended on (how LILA files its data).
  * `localDays` are the local dates (UTC+8) the matches started on: the
  * website's dates and what the days filter of every data route uses.
@@ -29,8 +32,11 @@ export const GET = route(async () => {
   const per = (list: Row[], id: string) =>
     list.filter((d) => d.map_id === id).map((d) => ({ day: d.day, matches: d.matches, humans: d.humans, bots: d.bots }));
 
+  const version = runs[0] ? Number(runs[0].run_id) : null;
+  noteVersion(version);
   return json({
-    version: runs[0] ? Number(runs[0].run_id) : null,
+    version,
+    v: urlVersion(version),
     timeZone: "UTC+8",
     maps: maps.map((m) => {
       const mapDays = per(days, m.map_id);
@@ -49,5 +55,5 @@ export const GET = route(async () => {
     }),
     localDays: [...new Set(localDays.map((d) => d.day as string))].sort(),
     dataLoadedAt: runs[0]?.finished_at ?? null,
-  });
+  }, { meta: true });
 });

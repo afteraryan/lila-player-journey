@@ -190,6 +190,22 @@ def main() -> int:
     code, d, note, headers = get("/api/matches", {"map": "Lockdown", "excl": [i[:8] for i in ids[:3]]})
     check("POST takes the same parameters and is not cached", code == 200 and d["total"] == len(ids) - 3 and headers.get("cache-control") == "no-store", note)
 
+    # how long answers may be kept (DECISIONS.md, "Answers are kept in the browser for a day")
+    v = meta["v"]
+    check("meta gives v= as the version and the deployment", str(v).startswith(f"{meta['version']}."), str(v))
+    _, _, _, headers = get("/api/meta")
+    check("meta is kept only a minute", headers.get("cache-control") == "public, max-age=60, s-maxage=60, stale-while-revalidate=60", headers.get("cache-control", ""))
+    _, _, _, headers = get(f"/api/heatmap?map=Lockdown&layers=kills&v={v}")
+    check("an answer under the current v= is kept a day by the browser", headers.get("cache-control", "").startswith("public, max-age=86400,"), headers.get("cache-control", ""))
+    _, _, _, headers = get(f"/api/matches/{match_id}?v={v}")
+    check("one match under the current v= is kept a day by the browser", headers.get("cache-control", "").startswith("public, max-age=86400,"), headers.get("cache-control", ""))
+    for path in ["/api/heatmap?map=Lockdown&layers=kills", f"/api/heatmap?map=Lockdown&layers=kills&v={v}9"]:
+        _, _, _, headers = get(path)
+        check(f"an answer without the current v= is kept only a minute: {path}", headers.get("cache-control", "").startswith("public, max-age=60,"), headers.get("cache-control", ""))
+    for path in [f"/api/heatmap?map=Lockdown&layer=fun&v={v}", f"/api/matches/00000000-0000-0000-0000-000000000000?v={v}"]:
+        _, _, _, headers = get(path)
+        check(f"an error answer is not stored: {path}", headers.get("cache-control") == "no-store", headers.get("cache-control", ""))
+
     for path, want in [
         ("/api/matches", 400),
         ("/api/matches?map=Ambrose%27%3B--", 400),

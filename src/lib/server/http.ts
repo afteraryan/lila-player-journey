@@ -1,5 +1,6 @@
 import { unstable_rethrow } from "next/navigation";
 import { FilterError, GET_EXCL_MAX } from "@/lib/filter";
+import { sql } from "@/lib/server/db";
 
 /**
  * Small helpers shared by every API route: reading and checking query
@@ -104,23 +105,72 @@ export function botFilter(actor: "human" | "bot" | "all"): boolean | null {
 }
 
 /**
- * The data only changes when the ingest script runs, so answers can be kept:
- * Vercel's network serves a stored answer for an hour, then keeps serving it
- * for up to a day while it fetches a fresh one in the background. Most visits
- * therefore never reach the function or the database.
+ * How long answers are kept (DECISIONS.md, "Answers are kept in the browser for a day").
+ *
+ * The data only changes when the ingest script runs, and every data URL the
+ * website asks carries the data version as v=. A new ingest gives a new
+ * version and therefore new URLs, so an answer under a URL with the current
+ * version can be kept for a long time:
+ *
+ * - CACHE_VERSIONED: a GET whose v= is the current one (urlVersion below: the
+ *   ingest run id and the deployment). The browser keeps
+ *   it a day (across tabs, reloads and return visits); Vercel's network keeps
+ *   it an hour, then serves it for up to a day while it fetches a fresh one.
+ * - CACHE_SHORT: a GET with no v= or with a v= that is not the current one.
+ *   The browser keeps it only a minute, so nothing gets pinned for a day under
+ *   a URL that does not change when the data does.
+ * - CACHE_META: /api/meta, which tells the website the version. Kept a minute
+ *   by the browser and by Vercel's network, so a visitor picks up a new ingest
+ *   within minutes and from then on asks new URLs.
+ * - POST answers and error answers are never stored.
  */
-const CACHE = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400";
+const CACHE_SHORT = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400";
+const CACHE_VERSIONED = "public, max-age=86400, s-maxage=3600, stale-while-revalidate=86400";
+const CACHE_META = "public, max-age=60, s-maxage=60, stale-while-revalidate=60";
+const NO_STORE = "no-store";
 
 /**
- * Sends JSON. GET answers get the caching header above. POST answers (the
- * variant for filters too long for a URL) are never stored. `canonical` is
- * the canonical query of the question, sent back in a header so a client can
- * check it builds the same URL.
+ * Sends JSON. GET answers get CACHE_SHORT here; route() below raises it to
+ * CACHE_VERSIONED when the URL's v= is the current version. POST answers (the
+ * variant for filters too long for a URL) are never stored. `meta` marks the
+ * answer of /api/meta. `canonical` is the canonical query of the question,
+ * sent back in a header so a client can check it builds the same URL.
  */
-export function json(data: unknown, opts: { post?: boolean; canonical?: string } = {}): Response {
-  const headers: Record<string, string> = { "Cache-Control": opts.post ? "no-store" : CACHE };
+export function json(data: unknown, opts: { post?: boolean; canonical?: string; meta?: boolean } = {}): Response {
+  const headers: Record<string, string> = { "Cache-Control": opts.post ? NO_STORE : opts.meta ? CACHE_META : CACHE_SHORT };
   if (opts.canonical) headers["X-Canonical-Query"] = opts.canonical;
   return Response.json(data, { headers });
+}
+
+/**
+ * The deployment this server runs. It is part of the v= the website puts in data URLs, because the
+ * browser keeps those answers a day: a deploy that changes what a route answers must not be handed
+ * answers the browser kept from the deployment before. ("local" outside Vercel.)
+ */
+const DEPLOY = (process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 12) ?? "local").replace(/[^A-Za-z0-9_-]/g, "");
+
+/** the value for v= in data URLs: the last ingest run id and the deployment, "" before the first load of the database */
+export const urlVersion = (runId: number | null) => (runId == null ? "" : `${runId}.${DEPLOY}`);
+
+/** the current v=, remembered by this server instance for a minute */
+let versionMemo: { v: string; at: number } | null = null;
+const VERSION_TTL = 60_000;
+
+/** /api/meta tells this instance the run id it just read, so the next check needs no query */
+export function noteVersion(runId: number | null) {
+  versionMemo = { v: urlVersion(runId), at: Date.now() };
+}
+
+/** the current v= ("" when the database was never loaded, null when it could not be read) */
+async function currentVersion(): Promise<string | null> {
+  if (versionMemo && Date.now() - versionMemo.at < VERSION_TTL) return versionMemo.v;
+  try {
+    const runs = (await sql`select run_id from ingest_runs order by run_id desc limit 1`) as Row[];
+    noteVersion(runs[0] ? Number(runs[0].run_id) : null);
+    return versionMemo!.v;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -154,23 +204,32 @@ export async function requestParams(request: Request): Promise<{ q: URLSearchPar
   return { q, post: true };
 }
 
-/** Wraps a route so bad input gives a clear 400 and anything else a plain 500. */
+const failure = (message: string, status: number) => Response.json({ error: message }, { status, headers: { "Cache-Control": NO_STORE } });
+
+/**
+ * Wraps a route so bad input gives a clear 400 and anything else a plain 500
+ * (never stored), and so a GET answer whose v= is the current data version is
+ * kept by the browser for a day.
+ */
 export function route<Ctx>(handler: (request: Request, ctx: Ctx) => Promise<Response>) {
   return async (request: Request, ctx: Ctx): Promise<Response> => {
     try {
-      return await handler(request, ctx);
+      const v = request.method === "GET" ? new URL(request.url).searchParams.get("v") : null;
+      // asked at the same time as the handler's own queries, so it adds no wait
+      const current = v ? currentVersion() : null;
+      const res = await handler(request, ctx);
+      if (current && res.status === 200 && res.headers.get("Cache-Control") === CACHE_SHORT && (await current) === v) {
+        res.headers.set("Cache-Control", CACHE_VERSIONED);
+      }
+      return res;
     } catch (error) {
       // Next.js signals "this route must run at request time" by throwing.
       // That is not a failure, so hand it back to Next.js untouched.
       unstable_rethrow(error);
-      if (error instanceof BadRequest || error instanceof FilterError) {
-        return Response.json({ error: error.message }, { status: 400 });
-      }
-      if (error instanceof NotFound) {
-        return Response.json({ error: error.message }, { status: 404 });
-      }
+      if (error instanceof BadRequest || error instanceof FilterError) return failure(error.message, 400);
+      if (error instanceof NotFound) return failure(error.message, 404);
       console.error(error);
-      return Response.json({ error: "Something went wrong on the server." }, { status: 500 });
+      return failure("Something went wrong on the server.", 500);
     }
   };
 }

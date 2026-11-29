@@ -264,6 +264,12 @@ Added 29 Nov 2026 (branch `viewer-on-database`, stage C): the review of the whol
 - Learned: in `next dev` this worktree's pages reloaded themselves in a loop (Turbopack's HMR socket sent `restart` for the entry chunk list on every connect). It did not follow the code: the same commit stopped doing it once the dev cache in `.next/dev` was rebuilt, and origin/main and every commit of the branch then loaded once. Deleting `.next/dev` and restarting `next dev` clears it. A production build has no HMR socket.
 - Learned: Next keeps pages already visited mounted and hidden, so a page can be in the DOM several times (several Heatmaps canvases after switching layers). Tests must pick the visible one.
 
+Added 29 to 30 Nov 2026 (branch `viewer-on-database`): answers are kept in the browser for a day (Aryan's decision of 29 Nov 2026). Design and reasons in DECISIONS.md, "Answers are kept in the browser for a day"; headers in `docs/API.md`, "Caching".
+
+- Done: an answer under the current `v=` is sent with `max-age=86400`, so the browser's HTTP cache keeps it across tabs, reloads and return visits. `v` is now the ingest run id and the deployment, and the server checks it before saying "keep a day". `/api/meta` is kept a minute, so a new ingest or deploy is seen within about 4 minutes. Errors and POST answers are `no-store`. The tab's memory is bounded (600 answers or about 80 MB, least recently used dropped first).
+- Done: measured with a persistent Chrome profile on a local production build: on the return visit only `/api/meta` (0.9 KB) went over the network of all the API requests; the Map page drew in 1.0 s instead of 2.3 s (no throttling) and 6.6 s instead of 20.7 s (3G). A faked new version made every page ask new URLs and draw. `scripts/check_api.py` checks the headers (190 checks pass).
+- Not checked: the headers as Vercel's network passes them on to the browser (the preview is behind Vercel's login).
+
 ## Phase 3: timeline playback (built as the match page's Live Map)
 
 Goal: pick a match and watch it unfold.
