@@ -934,7 +934,7 @@ export default function MapPage() {
                   }
                 : undefined
             }
-            onLive={() => router.push(`/matches/${selMatch.id}/live-map?t=${Math.max(0, sel.t - 3)}&p=${sel.j.j}`)}
+            onLive={() => router.push(`/matches/${selMatch.id}/live-map?t=${Math.max(0, sel.t - 3)}&p=${sel.j.j}&track=1`)}
             onClose={() => setPick(null)}
           />
         ) : null}

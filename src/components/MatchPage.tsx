@@ -207,7 +207,7 @@ export default function MatchPage() {
           </div>
         </div>
         <div className="tabbody">
-          {tab === "live-map" ? <LiveMap key={match.id} match={match} info={info} md={md} selected={selected} onSelect={select} startAt={Number(sp.get("t")) || 0} /> : null}
+          {tab === "live-map" ? <LiveMap key={match.id} match={match} info={info} md={md} selected={selected} onSelect={select} startAt={Number(sp.get("t")) || 0} startTrack={sp.get("track") === "1"} /> : null}
           {tab === "statistics" ? <Statistics match={match} info={info} md={md} /> : null}
           {tab === "leaderboard" ? <Leaderboard match={match} info={info} md={md} selected={selected} onSelect={select} /> : null}
           {tab === "maps" ? <MapsTab match={match} info={info} md={md} type={sp.get("type")} hrefFor={(type) => `/matches/${id}/maps${q({ type })}`} /> : null}

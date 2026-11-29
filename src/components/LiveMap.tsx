@@ -46,6 +46,7 @@ export default function LiveMap({
   selected,
   onSelect,
   startAt,
+  startTrack,
 }: {
   match: Match;
   info: MapInfo;
@@ -53,6 +54,8 @@ export default function LiveMap({
   selected: number | null;
   onSelect: (j: number | null) => void;
   startAt: number;
+  /** open with the camera already following the selected player: set when the Map page's card opened this */
+  startTrack?: boolean;
 }) {
   const [canvasRef, mv] = useMapView(match.map, info.scale, { arrowKeys: false, fit: 0.9 });
   const wrap = useRef<HTMLDivElement>(null);
@@ -60,7 +63,7 @@ export default function LiveMap({
   const [t, setT] = useState(Math.min(total, Math.max(0, startAt)));
   const [playing, setPlaying] = useState(false);
   const [si, setSi] = useState(3);
-  const [set, setSet] = useState<Settings>({ follow: false, names: true, bots: true, events: true, trail: true, shots: true });
+  const [set, setSet] = useState<Settings>({ follow: !!startTrack, names: true, bots: true, events: true, trail: true, shots: true });
   const [drawer, setDrawer] = useState(false);
   const [keys, setKeys] = useState(false);
   const tRef = useRef(t);
@@ -325,6 +328,19 @@ export default function LiveMap({
     }
     mv.invalidate();
   }, [mv, t, sel, set.follow]);
+
+  // opened with tracking on: zoom in on the selected player once the map is ready
+  const zoomedIn = useRef(!startTrack);
+  useEffect(() => {
+    if (!mv || zoomedIn.current) return;
+    zoomedIn.current = true;
+    const s = sel && posAt(sel, tRef.current);
+    if (!s) return;
+    if (mv.zoom >= VIEW_NEAR) return mv.centerOn(s.u, s.v);
+    // one glide that zooms in and brings the player to the middle: a box around them as wide as the close view
+    const half = Math.min(mv.w, mv.h) / (mv.fitK * VIEW_NEAR) / 2;
+    mv.fitBox(s.u - half, s.v - half, s.u + half, s.v + half);
+  }, [mv, sel]);
 
   /** camera follows the selected player: zoom in on them and keep them in the middle */
   const track = (v: boolean) => {
