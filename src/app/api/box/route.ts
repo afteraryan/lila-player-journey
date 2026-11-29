@@ -16,7 +16,9 @@ import { segments } from "@/lib/server/journeys";
  * routeH routeB (a route segment that has a sample inside the box or whose
  * line crosses it).
  *
- * Each player comes with the time of the first such thing; players are
+ * Players with a single movement sample are left out, as on the Map page
+ * (they have no route to show or step to). Each player comes with the time
+ * of the first such thing; players are
  * ordered by match start, match id, that time, then journey number.
  */
 const CAP = 5000;
@@ -157,7 +159,7 @@ async function handler(request: Request) {
           from journeys j join matches m using (match_id)
           join unnest(${keys.map((k) => k.match_id)}::uuid[], ${keys.map((k) => k.j)}::smallint[]) as k(match_id, j)
             on k.match_id = j.match_id and k.j = j.j
-          where j.n_positions > 0`) as Row[])
+          where j.n_positions > 1`) as Row[])
     : [];
   const byKey = new Map(info.map((r) => [`${r.match_id}:${r.j}`, r]));
   const players = keys

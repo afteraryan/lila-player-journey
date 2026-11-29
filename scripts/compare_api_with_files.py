@@ -97,13 +97,16 @@ def grid_from_api(layer: dict) -> collections.Counter:
     return collections.Counter({(flat[i], flat[i + 1]): flat[i + 2] for i in range(0, len(flat), 3)})
 
 
-def compare_grids(name: str, api: collections.Counter, files: collections.Counter, expected_note: str = "") -> None:
+def compare_grids(name: str, api: collections.Counter, files: collections.Counter, expected_note: str = "", explained: int = 0) -> None:
+    """`explained`: how many more the API may count than the files, for a known reason given in expected_note."""
     keys = set(api) | set(files)
     differ = [k for k in keys if api.get(k, 0) != files.get(k, 0)]
     ta, tf = sum(api.values()), sum(files.values())
     moved = sum(abs(api.get(k, 0) - files.get(k, 0)) for k in differ)
     line = f"heat {name}: total api {ta} files {tf}; {len(differ)} of {len(keys)} cells differ (sum of differences {moved})"
-    if ta != tf:
+    if ta != tf and explained and ta - tf == explained:
+        note(line + f" [explained: {expected_note}; {explained} such samples]")
+    elif ta != tf:
         problem(line + (f" [{expected_note}]" if expected_note else ""))
     elif differ:
         note(line + " (same total: points on a cell edge, rounded to whole numbers in the files)")
@@ -308,6 +311,10 @@ def main() -> int:
                         pc["rounding" if close(a, b) else "position"] += 1
                         if not close(a, b):
                             problem(f"{map_id}: route {key} position api {a} files {b}")
+        isolated_by = collections.Counter()
+        in_segs = {(k_of[mid], j): sum(len(x) // 2 for x in segs) for mid, j, bot, segs, times in rows_p}
+        for key, r in api_by.items():
+            isolated_by[(key[0], r["bot"])] += r["samples"] - in_segs.get(key, 0)
         print(f"  compared {len(rows_p)} routes; position values off by 1 (rounding): {pc['rounding']}; other differences {dict((k, v) for k, v in pc.items() if k != 'rounding') or 'none'}")
 
         # 4. events
@@ -378,11 +385,11 @@ def main() -> int:
             amap, fmap = {}, {}
             for r in api_i["rows"]:
                 d = dict(zip(ic, r))
-                key = (imids[d["m"]], d["j"], d["type"], d["t"], json.dumps(d["evidence"], sort_keys=True))
+                key = (imids[d["m"]], d["j"], d["type"], d["t"], tuple(sorted(d["evidence"].items())))
                 ai[key] += 1
                 amap[key] = d
             for i in fi["items"]:
-                key = (i["match_id"], i["j"], i["type"], i["t"], json.dumps(i["evidence"], sort_keys=True))
+                key = (i["match_id"], i["j"], i["type"], i["t"], tuple(sorted(i["evidence"].items())))
                 fit[key] += 1
                 fmap[key] = i
             x, y = ai - fit, fit - ai
@@ -422,7 +429,8 @@ def main() -> int:
             api_total = api_h["layers"][f"samples:{actor}"]["total"]
             isolated[actor] = api_total - len(pts)
             compare_grids(f"{map_id} samples:{actor}", grid_from_api(api_h["layers"][f"samples:{actor}"]), grid_from_points(pts),
-                          "the files drop samples that are not part of a two-sample segment; the API counts every sample")
+                          "the files drop samples that are not part of a two-sample segment; the API counts every sample",
+                          sum(n for (k, b), n in isolated_by.items() if b == botflag))
         # the per-match table must give the same grid as the per-day one
         api_m2, _ = get("/api/heatmap", {"map": map_id, "layers": "kills,killed,storm,loot,samples:human,samples:bot", "humans": "0-100000"})
         if api_m2["source"] != "match" or api_m2["layers"] != api_h["layers"]:
@@ -449,14 +457,15 @@ def main() -> int:
             for actor, botflag in (("human", 0), ("bot", 1)):
                 pts = [(s[i], s[i + 1], 1) for p in fpaths if p[1] == botflag and p[0] in ok_k for s in p[2] for i in range(0, len(s), 2)]
                 compare_grids(f"{map_id} {label} samples:{actor}", grid_from_api(api_f["layers"][f"samples:{actor}"]), grid_from_points(pts),
-                              "the files drop samples that are not part of a two-sample segment")
+                              "the files drop samples that are not part of a two-sample segment",
+                              sum(n for (k, b), n in isolated_by.items() if b == botflag and k in ok_k))
 
         # 9. box select, against the Map page's rule run on the files
         starts = {k: dt.datetime.fromisoformat(m[1].replace("Z", "+00:00")).timestamp() for k, m in enumerate(files_matches)}
         boxes = [
             ((4000, 4000, 6000, 6000), ["killH", "deathH", "storm", "routeH"]),
             ((2000, 6000, 3500, 7500), ["spawnH", "spawnB", "lastH", "lastB"]),
-            ((5000, 1000, 5600, 1600), ["lootH", "lootB", "killB", "deathB", "routeB", "routeH"]),
+            ((3000, 3000, 5000, 5000), ["lootH", "lootB", "killB", "deathB", "routeB", "routeH"]),
         ]
         for (u0, v0, u1, v1), on in boxes:
             api_b, ms = get("/api/box", {"map": map_id, "u0": u0, "v0": v0, "u1": u1, "v1": v1, "layers": ",".join(on)})

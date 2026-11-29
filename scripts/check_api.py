@@ -94,7 +94,7 @@ def main() -> int:
         _, d, note, _ = get(f"/api/journeys?map={map_id}")
         check(f"{map_id}: journey summaries", d["total"] == len(j) == len(d["rows"]) and d["complete"], f"{d['total']} journeys, {note}")
         _, d, note, _ = get(f"/api/paths?map={map_id}&actor=human&limit=2000")
-        jh = j[~j["is_bot"]]
+        jh = j[~j["is_bot"] & (j["n_positions"] > 1)]
         check(f"{map_id}: human routes", d["total"] == len(jh) == len(d["rows"]) and d["complete"] and d["next"] is None, f"{d['total']} journeys, {note}")
         _, d, note, _ = get(f"/api/paths?map={map_id}&limit=7&cap=10&offset=7")
         check(f"{map_id}: routes past the cap", len(d["rows"]) == 3 and not d["complete"] and d["next"] is None, note)
@@ -104,7 +104,7 @@ def main() -> int:
         _, d, note, _ = get(f"/api/inferences?map={map_id}")
         check(f"{map_id}: inferred layer", d["complete"] and "untracked_opponent" not in {r[3] for r in d["rows"]} and len(d["zones"]) > 0, f"{d['total']} items, {note}")
         _, d, note, _ = get(f"/api/box?map={map_id}&u0=0&v0=0&u1=10000&v1=10000&layers=spawnH,spawnB")
-        check(f"{map_id}: a box over the whole map with spawns on holds every journey", d["total"] == len(j), f"{d['total']} players, {note}")
+        check(f"{map_id}: a box over the whole map with spawns on holds every journey with a route", d["total"] == int((j["n_positions"] > 1).sum()), f"{d['total']} players, {note}")
 
     # one whole match, the one with the most recorded players
     match_id = journeys.groupby("match_id").size().idxmax()

@@ -9,7 +9,9 @@ import { segments } from "@/lib/server/journeys";
  * map. Each route is split into segments after a gap of more than 60 s, with
  * the time of every sample (the format of the old viewer files).
  *
- * Journeys are in a fixed order (oldest match first, then journey number).
+ * Journeys with a single movement sample have no line and are left out
+ * (they are in /api/journeys). Journeys are in a fixed order (oldest match
+ * first, then journey number).
  * The server serves at most `cap` of them over all pages: `total` says how
  * many match the filter, `complete` whether `cap` covers them all, `next` the
  * offset of the next page (null after the last page within the cap). So the
@@ -38,7 +40,7 @@ async function handler(request: Request) {
             picked as (
               select j.match_id, j.j, j.is_bot, c.started_at
               from journeys j join chosen c using (match_id)
-              where j.n_positions > 0 and (${bot}::boolean is null or j.is_bot = ${bot}::boolean)
+              where j.n_positions > 1 and (${bot}::boolean is null or j.is_bot = ${bot}::boolean)
               order by c.started_at, j.match_id, j.j
               limit ${take} offset ${offset})
             select p.match_id, p.j, p.is_bot,
@@ -50,7 +52,7 @@ async function handler(request: Request) {
             order by p.started_at, p.match_id, p.j`,
     sql`with chosen as (${chosen(f)})
         select count(*)::int as total from journeys j join chosen c using (match_id)
-        where j.n_positions > 0 and (${bot}::boolean is null or j.is_bot = ${bot}::boolean)`,
+        where j.n_positions > 1 and (${bot}::boolean is null or j.is_bot = ${bot}::boolean)`,
   ])) as [void, Row[], Row[]];
 
   const total: number = count[0].total;
