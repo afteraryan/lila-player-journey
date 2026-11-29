@@ -165,7 +165,8 @@ export default function HeatPage() {
   const warmLayer = (api: string) => filter && prefetchGrids(filter, [api], ver);
   const warmScope = (s: Scope) => {
     const f = filterFor(s, meta, version);
-    if (f) prefetchGrids(f, [def.api], ver);
+    // with a box open the card needs all six layers, asked for together
+    if (f) prefetchGrids(f, area ? HEAT_API : [def.api], ver);
   };
 
   const error = mainQ.error ?? (area ? boxQ.error : null) ?? apiMeta.error;

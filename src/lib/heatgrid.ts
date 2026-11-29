@@ -69,7 +69,7 @@ export function boxSum(g: Grid, a: { u0: number; v0: number; u1: number; v1: num
 const base = (f: Filter, version: string) => canonicalQuery(f, {}, version);
 const layerKey = (b: string, spec: string) => `heat|${b}|${spec}`;
 /** the key one question for several layers is kept under */
-export const gridsKey = (f: Filter, specs: readonly string[], version: string) => `heat|${base(f, version)}|${[...specs].sort().join(",")}`;
+export const gridsKey = (f: Filter, specs: readonly string[], version: string) => `heat-set|${base(f, version)}|${[...specs].sort().join(",")}`;
 
 /** several layers for one filter: the ones not in memory or on their way are asked for in one request */
 export function loadGrids(f: Filter, specs: readonly string[], version: string): Promise<Record<string, Grid>> {
