@@ -201,6 +201,13 @@ def main() -> int:
         ("/api/events?map=Lockdown&from=yesterday", 400),
         ("/api/events?map=Lockdown&u0=1&v0=2", 400),
         ("/api/events?map=Lockdown&cap=0", 400),
+        # a grouped answer may not hold more than 128 by 128 cells
+        ("/api/events?map=Lockdown&cell=10", 400),
+        ("/api/events?map=Lockdown&u0=0&v0=0&u1=2000&v1=2000&cell=10", 400),
+        # maxima that keep every answer under Vercel's 4.5 MB
+        ("/api/journeys?map=Lockdown&cap=35001", 400),
+        ("/api/box?map=Lockdown&layers=spawnH&u0=0&v0=0&u1=10&v1=10&cap=40001", 400),
+        ("/api/inferences?map=Lockdown&cap=15001", 400),
         ("/api/paths?map=Lockdown&limit=-1", 400),
         ("/api/journeys?map=Lockdown&humans=5-2", 400),
         ("/api/journeys?map=Lockdown&days=10-02-2026", 400),

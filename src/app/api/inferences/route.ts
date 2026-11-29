@@ -17,7 +17,7 @@ import { BadRequest, capParam, json, requestParams, route, type Row } from "@/li
 const TYPES = ["extracted", "disappeared", "likely_fall_death", "kill_and_died_same_moment", "human_like_bot", "untracked_opponent"] as const;
 const DEFAULT_TYPES = TYPES.filter((t) => t !== "untracked_opponent");
 const CAP = 10_000;
-const CAP_MAX = 50_000;
+const CAP_MAX = 15_000; // about 220 bytes an item unpacked: 3.3 MB, under the 4.5 MB a Vercel function may answer
 const USER = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{1,20})$/i;
 
 async function handler(request: Request) {

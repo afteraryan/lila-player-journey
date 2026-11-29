@@ -190,7 +190,7 @@ Event markers of a map.
 | `actor` | who logged the row: `human`, `bot`, `all` | `all` | |
 | `u0`, `v0`, `u1`, `v1` | a rectangle, whole numbers 0 to 10000, edges inside; all four or none | the whole map | `u1 >= u0`, `v1 >= v0` |
 | `cap` | the most single events to return | 25000 | 1 to 100000 |
-| `cell` | cell size in map units for the grouped answer | 157 (about 10000 / 64) | 1 to 10000 |
+| `cell` | cell size in map units for the grouped answer | 157 (about 10000 / 64) | 1 to 10000, and at most 128 by 128 cells in the rectangle (a 400 otherwise) |
 
 `cap` is above the sample's largest map (Ambrose Valley has 11,266 event rows) so the whole map comes as single events today. Lower it (for example `cap=1000`) to test the grouped answer. Legacy: `markers` = `groups`, `limit` = `cap`.
 
@@ -314,7 +314,7 @@ The players a box drawn on the Map page selects, with the rule of `playersIn` in
 |---|---|
 | `u0, v0, u1, v1` | the rectangle, required, whole numbers 0 to 10000, edges inside |
 | `layers` | required, the Map page's layer ids that are on: `killH killB deathH deathB storm lootH lootB` (an event of that layer inside), `spawnH spawnB` (the first movement sample inside), `lastH lastB` (the last sample of a journey with no death inside), `routeH routeB` (a route sample inside, or a route line crossing the box) |
-| `cap` | default 5000, 1 to 50000 |
+| `cap` | default 5000, 1 to 40000 |
 
 ```json
 {
@@ -378,7 +378,7 @@ The inferred layer (`pipeline/infer.py`), kept apart from LILA's data.
 |---|---|---|
 | `types` | some of `extracted`, `disappeared`, `likely_fall_death`, `kill_and_died_same_moment`, `human_like_bot`, `untracked_opponent` | every type except `untracked_opponent` |
 | `user` | one player's id | none |
-| `cap` | the most items | 10000 (1 to 50000) |
+| `cap` | the most items | 10000 (1 to 15000) |
 
 `untracked_opponent` (one item per human kill or death whose other side has no file: 1,924 on Ambrose Valley, 2,565 in all) is left out by default. Ask for it by name, best with `match=` (one match) or `user=` (one player); `/api/matches/<id>` also carries it.
 
@@ -411,13 +411,17 @@ Examples: default types 17 KB, 0.48 s; `types=untracked_opponent` for the whole 
 | Route | Cap | The sample's largest map | Why |
 |---|---|---|---|
 | events | 25,000 single events, up to 100,000 by parameter | 11,266 rows on Ambrose Valley | Above today's sample so the page looks the same; at about 30 bytes a row compressed to 8, 25,000 rows stay near 250 KB. Above it the picture changes to grouped counts, not the request size. |
-| journeys | 20,000, up to 100,000 | 836 | Summary rows are about 45 bytes compressed; 20,000 is under 1 MB. |
+| journeys | 20,000, up to 35,000 | 836 | Summary rows are about 45 bytes compressed and 110 unpacked; 20,000 is under 1 MB compressed, 35,000 is 3.8 MB unpacked. |
 | paths | 5,000 journeys over all pages, up to 20,000; pages of 500, up to 2,000 | 836 | Nobody reads 5,000 overlapping lines; the traffic heatmap carries the rest. Pages keep each answer near 150 KB and let the page draw in batches. |
-| box | 5,000 players, up to 50,000 | 385 in the compared boxes | The card steps through players one by one. |
-| inferences | 10,000 items, up to 50,000 | 2,179 with every type | |
+| box | 5,000 players, up to 40,000 (about 90 bytes a row unpacked, 3.6 MB) | 385 in the compared boxes | The card steps through players one by one. |
+| inferences | 10,000 items, up to 15,000 | 2,179 with every type | About 220 bytes an item unpacked (the sentence and its evidence), so 15,000 is 3.3 MB. |
 | matches | page of 1,000, up to 5,000 | 566 | The default page must hold a whole map of the sample. |
 
-Vercel refuses any function answer over 4.5 MB; every maximum above stays under it for this data's row sizes.
+Vercel refuses any function answer over 4.5 MB (the body before compression); every maximum above stays under it for this data's row sizes, measured unpacked on 29 Nov 2026 (journeys 110 bytes a row, events 32, routes 840, box 90, inferences 220, matches 100). The maxima of journeys, box and inferences were lowered that day (from 100,000, 50,000 and 50,000), because at those sizes the answer would have been 10 MB, 4.3 MB and 10 MB.
+
+The grouped answer of `/api/events` is bounded by its cells: `cell` must leave at most 128 by 128 cells in the rectangle (the whole map at the default 157 is 64 by 64), so it stays at most one entry per cell, group and actor.
+
+One answer is not bounded this way: `/api/heatmap` with many layers at once. Each layer is at most 65,536 cells (about 0.9 MB unpacked when every cell has something), and the Heatmaps page asks for six at once when a box is drawn. Today's layers are sparse (the six together are 63 KB compressed); at a full month the traffic layers would fill most cells, and six full layers would come near the limit. Splitting that request per layer would fix it.
 
 ## How the Map page uses the caps (stage B2)
 

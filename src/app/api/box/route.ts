@@ -22,7 +22,7 @@ import { segments } from "@/lib/server/journeys";
  * ordered by match start, match id, that time, then journey number.
  */
 const CAP = 5000;
-const CAP_MAX = 50_000;
+const CAP_MAX = 40_000; // about 90 bytes a row unpacked: 3.6 MB, under the 4.5 MB a Vercel function may answer
 const EVENT_LAYERS: Record<string, [string[], boolean | null]> = {
   killH: [["Kill", "BotKill"], false],
   killB: [["Kill", "BotKill"], true],

@@ -17,7 +17,7 @@ import { capParam, json, oneOf, requestParams, route, type Row } from "@/lib/ser
  * `complete` says whether that was all of them.
  */
 const CAP = 20_000;
-const CAP_MAX = 100_000;
+const CAP_MAX = 35_000; // about 110 bytes a row unpacked: 3.8 MB, under the 4.5 MB a Vercel function may answer
 const COLUMNS = ["m", "j", "user", "bot", "died", "firstT", "firstU", "firstV", "lastT", "lastU", "lastV", "endT", "endU", "endV", "samples"] as const;
 
 async function handler(request: Request) {
