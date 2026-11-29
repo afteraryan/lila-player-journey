@@ -229,7 +229,16 @@ Added 29 Nov 2026 (branch `viewer-on-database`, stage A of moving the viewer ont
 - Learned: Vercel preview deployments of this project read the same Neon database as production (all database variables are set for Production, Preview and Development, and an 11 hour old preview showed the new load time right after the reload). The final pull request's preview therefore has the new tables.
 - Pending: stages B and later: the Map, Heatmaps, Matches and match pages read from these routes, then the files in `public/data` are deleted.
 
-What was learned: (filled in when the phase is done)
+Added 29 Nov 2026 (branch `viewer-on-database`, stage B1): the Matches page, the match pages, the map picker, the search and the Heatmaps page read from the API.
+
+- Done: a small client data layer. `src/lib/api.ts` asks a route in the canonical form of the shared filter with the data version as `v=`, and keeps every answer in memory by its URL for the life of the tab (requests on their way are shared, failures are forgotten so Retry asks again). `src/components/useApi.ts` has `useQuery`: the last answer stays on screen while a new question loads, late answers to an old question are dropped, and an answer already in memory shows in the same render with no request.
+- Done: loading pieces in the site's dark style (`src/components/Loading.tsx`, one marked block at the end of `globals.css`): skeleton rows in the shape of the real rows that appear only after 0.15 s, a thin moving bar over a panel whose data is being refreshed with the old content dimmed, grey chips for numbers not known yet, a "Loading heatmap" pill beside the "Data from N matches" note, and an error with a Retry button where the content would be.
+- Done: the maps and the match tables come from `/api/meta` and `/api/matches` (one request per map, 27 KB compressed in all). The `Meta` and `Match` objects are built exactly as before; for all 796 matches the order, dates, counts and score parts equal the old `meta.json` and `match_score.json`, so the Map page (still on the files) keeps working with the same match numbers.
+- Done: a match page asks only for its match (`/api/matches/<id>`, about 7 KB). Kills and deaths are paired in the browser as before. Compared with the old file loader for all 796 matches: journeys, names, player ids, times, deaths, end points and the pairing are identical; positions differ by at most 1 unit of 10,000 (rounding), and a few events in the same second come in another order. The match loads when the mouse rests on its row. A link to an unknown id shows "No match with that id".
+- Done: the Heatmaps page asks for one grid of counts for the layer on screen, with the picker's whole filter. A box loads the other five layers in one request, then every box, resize and layer switch is worked out from memory. A filter already seen, a layer already seen and going back to a match cost no request.
+- Learned: drawn as points at the cell centres the heat looks the same as before at 1x. Zoomed in to 16x a 256 cell grid would show as a lattice of dots, so there the cells are drawn as a smooth surface between their centres. It is softer than the single events were: a hot spot is up to about twice as wide and can sit up to one cell (about 3.5 m on Ambrose Valley) from where the events really are.
+- Learned: the box card's numbers now differ from the old ones by cell-edge rounding only (a 203 m by 178 m box on Ambrose Valley: kills 1.13 per match against 1.14, loot 2.80 against 2.90, ratios within 0.1).
+- Pending: stage B2: the Map page (routes, events, spawns, last seen, the inferred layer, box select) moves to the API, then `public/data` is deleted.
 
 ## Phase 3: timeline playback (not started)
 
@@ -275,7 +284,7 @@ What was learned: (filled in when the phase is done)
 Things we know about but have not put in a phase.
 
 - Heatmap: a Humans and Bots toggle under each heat (traffic, kill zones, death zones), like the normal and storm death toggles, so a viewer can see bot kill zones, human kill zones or both (Aryan, 28 Nov 2026). Replaces the open questions about bots in the heat.
-- In progress (29 Nov 2026, branch `viewer-on-database`): move the viewer from the static JSON files onto the API and database. Stage A (database, pipeline and API) is built; the pages are next. See the Phase 2 entry of 29 Nov and DECISIONS.md.
+- In progress (29 Nov 2026, branch `viewer-on-database`): move the viewer from the static JSON files onto the API and database. Stage A (database, pipeline and API) is built; stage B1 (Matches, match pages, picker, search, Heatmaps) is done; the Map page is next (stage B2). See the Phase 2 entry of 29 Nov and DECISIONS.md.
 - Spawn areas and the inferred layer are counted over one delivery and replace what the database holds for its maps. With deliveries that each hold only some days they must be counted again over everything in the database.
 - Rewrite the viewer (`src/viewer/viewer.js`, plain DOM and canvas code moved as it is) into React components, if time allows.
 

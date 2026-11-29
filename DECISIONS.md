@@ -90,6 +90,21 @@ Made by the agent building stage A, within the rules above. Each can be changed;
 - **Spawn areas and the inferred layer are counted over the delivery.** With one delivery holding all the data, as now, that is exact. With many deliveries they must be counted again over the whole database; noted in PHASES.md.
 - **Previews share the production database.** The Neon integration on this project does not make a database branch per preview: every database variable is set for Production, Preview and Development, and old previews showed the new load right after the reload. So a pull request's preview always sees production data, and a reload is seen by every deployment at once. This is why every schema change had to be additive.
 
+### Design choices made while moving the pages onto the API (stage B1, 29 Nov 2026)
+
+Made by the agent building stage B1 (Matches, match pages, picker, search, Heatmaps), within the rules above.
+
+- **The browser's memory is keyed by the request URL.** The URL is the canonical query with `v=` (the data version), so it is the same key Vercel's cache uses, and a new load of the data makes new keys at once. Answers stay for the life of the tab; requests on their way are shared; a failed request is not kept, so Retry asks again. Rejected: a data-fetching library (SWR, React Query): the needs are small (one cache, stale-while-loading, drop late answers) and a library would add its own caching rules on top of the URL rule.
+- **Heat layers are kept one by one.** Each layer of a heat answer is stored under its own key (filter plus layer), so a question for several layers asks only for the missing ones, in one request. This is what makes "the first box loads five layers once, then every box is instant" work, and also makes switching back to a layer already seen free.
+- **Heat is drawn from cells as points, or as a surface when zoomed in.** Each of the 256 by 256 cells becomes a point of its weight at the cell's centre and goes through the existing renderer (screen-fixed blur, colours scaled to the busiest spot in view). Where a cell is wider than 1.5 heat pixels (zoomed in) the counts are spread bilinearly between cell centres instead, so the picture never shows the grid. Trade-off: at 16x hot spots are softer and up to one cell off; at 1x the picture matches the old one.
+- **The hover tip never shows a cell smaller than a data cell.** Zoomed in, the hover square stops shrinking at one data cell (about 39 map units), so "N per match" is a real count and not a share of a cell.
+- **The box card counts cells whose centre is inside the box.** Sums use a running-total table per layer, so any box costs four lookups per layer. "Per match" divides by the `matches` of the answer; "vs. avg" is the box's share of the layer's total divided by the box's share of the map, as before.
+- **The match tables of all three maps load together** (27 KB compressed) and build the same `Meta` as the old `meta.json`. The Matches page, the search and the picker need all of them, and the Map page still indexes its file by the same match numbers.
+- **A match page shows its match before the match tables arrive.** It asks for `/api/meta` (for `v=`) and then the match; the header, the playback and the tabs work from that one answer. "Match 3 of 566", the arrows and "Open in Map" wait for the match tables (grey chips until then).
+- **No stale match under another match's name.** When the id changes, the old match is not kept on screen while the new one loads (unlike heat, where the old picture dimmed is right).
+- **Journeys with one movement sample are left out of playback,** as the old files did: they have no route to draw and would count as a player who is never on the map.
+- **Filter changes in the picker ask once.** The picker already applies its filters only on Apply; the heat request also waits 0.25 s while old heat is on screen, so quick changes ask once. Hovering a map tile, a heat layer link, Apply or a match row for 0.12 s starts the request early.
+
 ### Delivery
 
 One pull request into main (Aryan). The production Neon database is reloaded once, with Aryan's approval of 29 Nov 2026: existing tables keep their shape and new ones are added, so the live site keeps working while the pull request is open.
