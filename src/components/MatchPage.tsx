@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 import { ChevronLeftIcon, ChevronRightIcon, ExclamationTriangleIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
-import { CheckIcon, ClipboardDocumentIcon, ShareIcon } from "@heroicons/react/24/outline";
+import { CheckIcon, ClipboardDocumentIcon, MapIcon, ShareIcon } from "@heroicons/react/24/outline";
+import { openMatchInMap } from "@/lib/store";
 import { clockPHT, dayLabel, mmss, scorePct, shortId, type Ev, type Journey, type MapInfo, type Match, type MatchData } from "@/lib/data";
 import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
 import { routeLength } from "@/lib/playback";
@@ -172,6 +173,17 @@ export default function MatchPage() {
               </span>
               {neighbour(next, ChevronRightIcon, "Next")}
             </nav>
+            <button
+              className="btn"
+              title={`Open this match alone in the Map view${selected != null ? " with this player selected" : ""}`}
+              onClick={() => {
+                openMatchInMap(match, selected, Number(sp.get("t")) || 0);
+                router.push("/map");
+              }}
+            >
+              <MapIcon />
+              Open in Map
+            </button>
             <button className="btn" onClick={() => copy("id")}>
               {copied === "id" ? <CheckIcon className="pop" /> : <ClipboardDocumentIcon />}
               {copied === "id" ? "Copied" : "Copy ID"}
@@ -195,7 +207,12 @@ export default function MatchPage() {
           </div>
         </div>
         <div className="tabbody">
-          {tab === "live-map" ? <LiveMap key={match.id} match={match} info={info} md={md} selected={selected} onSelect={select} startAt={Number(sp.get("t")) || 0} /> : null}
+          {tab === "live-map" ? <LiveMap key={match.id} match={match} info={info} md={md} selected={selected} onSelect={select} startAt={Number(sp.get("t")) || 0} startTrack={sp.get("track") === "1"}
+              onOpenMap={(t) => {
+                openMatchInMap(match, selected, t);
+                router.push("/map");
+              }}
+            /> : null}
           {tab === "statistics" ? <Statistics match={match} info={info} md={md} /> : null}
           {tab === "leaderboard" ? <Leaderboard match={match} info={info} md={md} selected={selected} onSelect={select} /> : null}
           {tab === "maps" ? <MapsTab match={match} info={info} md={md} type={sp.get("type")} hrefFor={(type) => `/matches/${id}/maps${q({ type })}`} /> : null}
