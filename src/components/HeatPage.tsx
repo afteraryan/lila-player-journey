@@ -206,34 +206,10 @@ export default function HeatPage() {
       onIdle: idle,
     });
     mv.invalidate();
-    // MapView does not call onIdle after a drag that stops before the mouse is let go (the drag moves the
-    // view outside its frame loop, so the frame sees no change, and there is no glide). Without this the
-    // heat would not be drawn again after such a pan. If the map glides on, its own onIdle comes later.
-    const canvas = canvasRef.current;
-    let downAt: { cx: number; cy: number } | null = null;
-    let timer = 0;
-    const onDown = () => {
-      downAt = { cx: mv.cx, cy: mv.cy };
-    };
-    const onUp = () => {
-      const moved = downAt && (downAt.cx !== mv.cx || downAt.cy !== mv.cy);
-      downAt = null;
-      if (!moved) return;
-      const at = { cx: mv.cx, cy: mv.cy };
-      clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (mv.cx === at.cx && mv.cy === at.cy) idle();
-      }, 160);
-    };
-    canvas?.addEventListener("pointerdown", onDown);
-    canvas?.addEventListener("pointerup", onUp);
     return () => {
       asked = "";
-      clearTimeout(timer);
-      canvas?.removeEventListener("pointerdown", onDown);
-      canvas?.removeEventListener("pointerup", onUp);
     };
-  }, [mv, shownGrid, canvasRef]);
+  }, [mv, shownGrid]);
 
   // The card's numbers are sums of the cells inside the box. Until all six grids of this filter are in,
   // its rows show grey chips.
