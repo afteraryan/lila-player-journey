@@ -16,7 +16,7 @@ parquet files  ->  ingest script  ->  Postgres  ->  API routes  ->  website
 ```
 
 1. **Ingest script** (`pipeline/`). Reads the raw files, fixes the quirks in the data, checks the result and loads it into the database. It runs once per delivery of data, not on every visit.
-2. **Database** (Postgres on Neon). Holds matches, player journeys, movement samples, events, and heatmaps that are already counted.
+2. **Database** (Postgres on Neon). Holds matches, player journeys, movement samples, events, heatmaps that are already counted (per day and per match), spawn areas and the inferred layer.
 3. **API** (`src/app/api/`). The browser never downloads the dataset. It asks small questions (one map, one date range, one match) and gets small answers.
 4. **Website** (`src/app/`). Draws the minimap, paths, markers, heatmaps and playback.
 
@@ -72,9 +72,11 @@ On Vercel both are set automatically by the Neon integration. `vercel env pull` 
 |---|---|
 | `python -m pipeline.ingest --source <zip> --dry-run` | Clean and check the data without touching the database. |
 | `python -m pipeline.ingest --source <zip>` | Clean, check and load. Safe to run again: it replaces the days in the delivery. |
+| | The load also writes the per-match heat, spawn areas (`pipeline/spawns.py`) and the inferred layer (`pipeline/infer.py`), in the same transaction. |
 | `python -m pytest pipeline` | Tests for the coordinate conversion and for the cleaned sample. |
 | `python -m pipeline.infer --source <zip>` | Writes the inferred layer, `public/data/inferred_<Map>.json`. Changes nothing else. |
 | `python -m scripts.check_api <base url>` | Compares every API answer with what the pipeline produced. |
+| `python -m scripts.compare_api_with_files <base url>` | Compares the API's answers with the old viewer files in `public/data`, field by field, for all three maps. |
 | `python scripts/build_viewer_data.py` | Rebuilds the files the website reads (`public/data`), then runs `build_match_score.py` too. Run it after the data changes, then commit `public/data`. |
 | `python scripts/build_match_score.py` | Rebuilds only `public/data/match_score.json` (the Match Data Score numbers) from the files already in `public/data`. |
 | `npm run dev`, `npm run build`, `npm run lint` | The usual Next.js commands. |
@@ -94,20 +96,24 @@ score = 75% x (player files / 50) + 25% x (share of fights seen by both sides)
 
 Where it shows: a sortable column and a filter on the Matches page (hover the column heading for the formula), and the match page header.
 
-How it is made: `scripts/build_match_score.py` counts the numbers per match from `public/data/meta.json` and `public/data/m_<Map>.json` and saves them in `public/data/match_score.json`. The website reads that file and works out the score (`scoreOf` in `src/lib/data.ts`). The file is a saved snapshot, so it must be rebuilt whenever the viewer data changes. `scripts/build_viewer_data.py` does this by itself at the end, so rebuilding the viewer data always rebuilds the scores.
+In the database the pipeline counts the same three numbers per match (`match_score_parts` in `pipeline/transform.py`, columns `files`, `fights`, `both_logged` of `matches`, served by `/api/matches`); they equal `match_score.json` for every match. Until the pages read the API: `scripts/build_match_score.py` counts the numbers per match from `public/data/meta.json` and `public/data/m_<Map>.json` and saves them in `public/data/match_score.json`. The website reads that file and works out the score (`scoreOf` in `src/lib/data.ts`). The file is a saved snapshot, so it must be rebuilt whenever the viewer data changes. `scripts/build_viewer_data.py` does this by itself at the end, so rebuilding the viewer data always rebuilds the scores.
 
 ## API
 
-All endpoints are `GET` and return JSON. Positions are fractions of the minimap picture: `u` from 0 (left) to 1 (right), `v` from 0 (top) to 1 (bottom).
+The full contract (parameters and answer shapes) is in `docs/API.md`. In short: every data route takes the same match filter in the query string (`map`, and optionally `match`, `days`, `humans`, `bots`, `dur`, `excl`), built in its one canonical form by `canonicalQuery` in `src/lib/filter.ts` so equal questions hit Vercel's cache. Positions are whole numbers 0 to 10000 on the minimap. Every list that can be cut short says `total` and `complete`. Very long `excl` lists go in a POST with the same parameters as JSON.
 
 | Endpoint | Returns |
 |---|---|
-| `/api/meta` | The maps, the days that have data, when the data was loaded. |
-| `/api/matches?map=&from=&to=&limit=&offset=` | Matches on a map in a date range, one page at a time. |
-| `/api/matches/<id>` | One match: every player's path and every event, for playback. |
-| `/api/heatmap?map=&layer=&actor=&from=&to=` | A grid of counts. Layers: traffic, kills, deaths, storm, loot, last_seen. |
-| `/api/events?map=&markers=&actor=&from=&to=&limit=` | Event markers across matches. Markers: kill, death, storm, loot. |
-| `/api/paths?map=&actor=&from=&to=&limit=` | Paths of many players on a map, newest first. |
+| `/api/meta` | The maps, their dates, the data version (put it in URLs as `v=`). |
+| `/api/matches?map=` | Every match of a map with its Match Data Score parts, as compact rows. |
+| `/api/matches/<id>` | One match for playback: routes split into segments, events, score parts, inferred items. |
+| `/api/heatmap?map=&layers=` | One or several heat grids, following the filter (per-day counts, or per-match counts when a match-level filter is on). |
+| `/api/events?map=&groups=&actor=` | Kills, deaths, storm deaths and loot; optional rectangle; grouped per cell above a cap. |
+| `/api/journeys?map=` | One summary row per journey: first, last and end positions, died, user id. |
+| `/api/paths?map=&limit=&offset=` | Routes in pages, in segments with sample times. |
+| `/api/box?map=&u0=&v0=&u1=&v1=&layers=` | The players a box on the Map page selects. |
+| `/api/spawns?map=` | Spawn areas. |
+| `/api/inferences?map=&types=` | The inferred layer: rules, exit zones and items with evidence. |
 
 ## The inferred layer is kept apart from LILA's data
 

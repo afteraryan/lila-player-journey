@@ -216,6 +216,19 @@ Added 29 Nov 2026 (branch `inferred-layer-app`, replaces PR #20): the inferred l
 - Learned: seen on the map, 4 of the 6 exit zones on Ambrose Valley sit right next to a spawn area, and most are inside the map rather than at its edge.
 - Pending: inferred items are not included when a box selects players. No heatmap of last positions yet.
 
+Added 29 Nov 2026 (branch `viewer-on-database`, stage A of moving the viewer onto the database; the pages do not use it yet): database, pipeline and API. The decisions are in DECISIONS.md, the API contract in `docs/API.md`.
+
+- Done: the pipeline now also counts heat per match (eight layers, adding `samples` and `killed`, which are what the Heatmaps page draws), the same summed per local day, the Match Data Score parts, the website's local date of each match, and the spawn areas (`pipeline/spawns.py`). `ingest.py` runs the inferred layer (`infer.py`) and loads it too. Everything goes in one all-or-nothing transaction; `load.py` rebuilds the per-day heat from the per-match heat in SQL and refuses to commit unless the two agree cell for cell.
+- Done: new tables `heat_match_cells`, `heat_cells_local_day`, `spawn_areas`, `inference_rules`, `exit_zones`, `inferences`, `inference_counts`; new columns on `matches` (`local_day`, `files`, `fights`, `both_logged`), `positions` (`map_id`) and `maps` (`max_step`). Only additions: the live site's API kept working on the reloaded database (its own `check_api.py`, 54 of 54, before and after).
+- Done: the production database was reloaded once (approved by Aryan, 29 Nov 2026). It went from 69 MB to 152 MB of the 1 GB allowed.
+- Done: API routes for everything the pages need, with one shared filter in the query string (`src/lib/filter.ts`) and its canonical form so equal questions give equal URLs. New: `/api/journeys`, `/api/box`, `/api/spawns`, `/api/inferences`. Extended: `/api/meta`, `/api/matches`, `/api/heatmap`, `/api/events`, `/api/paths`, `/api/matches/<id>`.
+- Done: `scripts/compare_api_with_files.py` compares the API with the files in `public/data` for all three maps: match list and scores, journeys and user ids, routes, events, spawn areas, the inferred layer, heat (with no filter and two filters) and box select. Result: no difference that is not explained. `scripts/check_api.py` rewritten for the new answers (74 checks pass).
+- Learned: `spawn_points.json` was made by a one-off script in an analysis chat on 28 Nov 2026 and never saved in the repo. Found in that chat's log and ported to `pipeline/spawns.py`. It reproduces the file exactly (same ids, starts, centres, outcome counts) only because it copies the old script's walking order, ties included.
+- Learned: the website's dates (Philippine time, start of the match) are not the database's `day` (UTC, end of the match) for 179 of 796 matches, so the old per-day heat table could not answer the website's date filter. Hence `matches.local_day` and a second per-day table keyed by it.
+- Learned: the old files left out 3 journeys with a single movement sample, and the Heatmaps page's traffic left out 11 samples on Ambrose Valley (and 7 on Lockdown) that were not part of a two-sample segment. The API keeps both: they are real rows.
+- Learned: Vercel preview deployments of this project read the same Neon database as production (all database variables are set for Production, Preview and Development, and an 11 hour old preview showed the new load time right after the reload). The final pull request's preview therefore has the new tables.
+- Pending: stages B and later: the Map, Heatmaps, Matches and match pages read from these routes, then the files in `public/data` are deleted.
+
 What was learned: (filled in when the phase is done)
 
 ## Phase 3: timeline playback (not started)
@@ -262,7 +275,8 @@ What was learned: (filled in when the phase is done)
 Things we know about but have not put in a phase.
 
 - Heatmap: a Humans and Bots toggle under each heat (traffic, kill zones, death zones), like the normal and storm death toggles, so a viewer can see bot kill zones, human kill zones or both (Aryan, 28 Nov 2026). Replaces the open questions about bots in the heat.
-- Move the viewer from the static JSON files onto the API and database.
+- In progress (29 Nov 2026, branch `viewer-on-database`): move the viewer from the static JSON files onto the API and database. Stage A (database, pipeline and API) is built; the pages are next. See the Phase 2 entry of 29 Nov and DECISIONS.md.
+- Spawn areas and the inferred layer are counted over one delivery and replace what the database holds for its maps. With deliveries that each hold only some days they must be counted again over everything in the database.
 - Rewrite the viewer (`src/viewer/viewer.js`, plain DOM and canvas code moved as it is) into React components, if time allows.
 
 - Walkthrough format: README section with screenshots, or also a short screen recording.
