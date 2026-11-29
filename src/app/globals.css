@@ -3553,3 +3553,73 @@ svg.pop {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- the Map page's side panel, a size smaller than the other panels ---------- */
+.panel.compact {
+  width: 256px;
+  gap: 12px;
+  padding: 12px;
+}
+.panel.compact h3 {
+  font-size: 14px;
+  line-height: 16px;
+}
+.panel.compact .mapcard {
+  height: 48px;
+  gap: 10px;
+  padding: 6px;
+  border-radius: 8px;
+}
+.panel.compact .mapcard .thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+}
+.panel.compact .mapcard .t14 {
+  font-size: 13px;
+  line-height: 18px;
+}
+.panel.compact .mapcard .t12 {
+  font-size: 11px;
+  line-height: 14px;
+}
+.panel.compact .panel-scroll {
+  gap: 8px;
+}
+.panel.compact .cathead {
+  height: 30px;
+  gap: 10px;
+  padding: 0 8px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.panel.compact .row {
+  height: 32px;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+.panel.compact .cb {
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+}
+.panel.compact .cb svg {
+  width: 12px;
+  height: 12px;
+}
+.panel.compact .cathead.some .cb::after {
+  width: 8px;
+}
+.panel.compact .row .mk {
+  width: 20px;
+  height: 20px;
+}
+.panel.compact .row .name {
+  font-size: 13px;
+  line-height: 18px;
+}
+.panel.compact .row .num {
+  font-size: 11px;
+  line-height: 14px;
+}
