@@ -428,6 +428,33 @@ main.split {
   padding: 0 4px;
   scrollbar-width: none;
 }
+/* a category's layers two to a row, humans on the left, bots on the right */
+.layer-pairs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 4px;
+}
+/* a category heading that is also the only item (Loot): full width, with its count on the right */
+.cathead.counted {
+  width: 100%;
+}
+.cathead.counted .num {
+  margin-left: auto;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0.03px;
+  color: var(--gray11);
+  font-variant-numeric: tabular-nums;
+}
+.row.layer-half {
+  min-width: 0;
+  gap: 10px;
+  padding: 0 10px;
+}
+.row.layer-half .num {
+  margin-left: auto;
+}
 .fs legend,
 .fs-head h2 {
   padding: 0 12px;

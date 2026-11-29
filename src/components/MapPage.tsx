@@ -12,7 +12,7 @@ import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type 
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
 import { Glyph } from "./Glyph";
-import { CheckRow, LayerIcon, useMapData, useMeta } from "./ui";
+import { CheckRow, LayerChip, LayerIcon, useMapData, useMeta } from "./ui";
 
 const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
 const GROUPS = ["Kills", "Deaths", "Loot"] as const;
@@ -622,21 +622,33 @@ export default function MapPage() {
   const selMatch = sel && info ? info.matches[sel.j.m] : null;
   const group = (g: string) => LAYERS.filter((l) => l.group === g);
   /** one category: its heading with the checkbox for all of it, then its layers */
-  const category = (g: string) => (
-    <fieldset className="fs" key={g} aria-label={g} disabled={!!sel}>
-      {catHead(g, group(g))}
-      {group(g).map((l) => (
-        <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
-      ))}
-    </fieldset>
-  );
+  const category = (g: string) => {
+    const list = group(g);
+    const count = (id: LayerId) => parts?.count[id] ?? 0;
+    return (
+      <fieldset className="fs" key={g} aria-label={g} disabled={!!sel}>
+        {/* loot is one item: its heading turns human and bot loot on together and shows their total */}
+        {catHead(g, list, g === "Loot" ? list.reduce((a, l) => a + count(l.id), 0) : undefined)}
+        {g === "Loot" ? null : g === "Routes" ? (
+          // routes: humans and bots side by side; the icon says which, the name shows on hover
+          <div className="layer-pairs">
+            {list.map((l) => (
+              <LayerChip key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={count(l.id)} />
+            ))}
+          </div>
+        ) : (
+          list.map((l) => <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={count(l.id)} />)
+        )}
+      </fieldset>
+    );
+  };
   /** the heading of a category with one checkbox for all of its layers: ticked when all are on, a dash when some are */
-  const catHead = (name: string, list: readonly { id: LayerId }[]) => {
+  const catHead = (name: string, list: readonly { id: LayerId }[], total?: number) => {
     const ids = list.map((l) => l.id);
     const all = ids.every((id) => on[id]),
       some = !all && ids.some((id) => on[id]);
     return (
-      <label className={`cathead${some ? " some" : ""}`} title={all ? `Hide all of ${name}` : `Show all of ${name}`}>
+      <label className={`cathead${some ? " some" : ""}${total != null ? " counted" : ""}`} title={all ? `Hide all of ${name}` : `Show all of ${name}`}>
         <input
           type="checkbox"
           checked={all}
@@ -647,7 +659,9 @@ export default function MapPage() {
         <span className="cb">
           <CheckIcon />
         </span>
+        {total != null ? <LayerIcon id={ids[0]} size={24} /> : null}
         <span>{name}</span>
+        {total != null ? <span className="num">{total.toLocaleString("en-US")}</span> : null}
       </label>
     );
   };
