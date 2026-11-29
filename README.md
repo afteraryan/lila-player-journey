@@ -2,7 +2,7 @@
 
 A web tool for level designers to see how players move, fight, loot and die on the three LILA BLACK maps, built from 5 days of match telemetry (10 to 14 Feb 2026).
 
-Status: the data pipeline, database and API are done and live. The map viewer is being built on top of them.
+Status: the data pipeline, database and API are done and live, and every page of the website reads from the API (since 29 Nov 2026). No data file is shipped with the website.
 
 - Live URL: https://afterlilablack.afteraryan.com
 - How it was designed and why: `ARCHITECTURE.md` (in progress)
@@ -18,7 +18,7 @@ parquet files  ->  ingest script  ->  Postgres  ->  API routes  ->  website
 1. **Ingest script** (`pipeline/`). Reads the raw files, fixes the quirks in the data, checks the result and loads it into the database. It runs once per delivery of data, not on every visit.
 2. **Database** (Postgres on Neon). Holds matches, player journeys, movement samples, events, heatmaps that are already counted (per day and per match), spawn areas and the inferred layer.
 3. **API** (`src/app/api/`). The browser never downloads the dataset. It asks small questions (one map, one date range, one match) and gets small answers.
-4. **Website** (`src/app/`). Draws the minimap, paths, markers, heatmaps and playback.
+4. **Website** (`src/app/`, `src/components/`). Draws the minimap, paths, markers, heatmaps and playback. It asks for the slice a view needs: the Map page asks for each layer only while that layer is on, a heatmap is one grid of counts, a match page asks for its one match. When an answer for a whole map is complete, filters are applied in the browser with no further request; when an answer was cut short by a cap, the server is asked again with the filter (see `DECISIONS.md` and `docs/API.md`).
 
 ## Tech stack
 
@@ -74,11 +74,8 @@ On Vercel both are set automatically by the Neon integration. `vercel env pull` 
 | `python -m pipeline.ingest --source <zip>` | Clean, check and load. Safe to run again: it replaces the days in the delivery. |
 | | The load also writes the per-match heat, spawn areas (`pipeline/spawns.py`) and the inferred layer (`pipeline/infer.py`), in the same transaction. |
 | `python -m pytest pipeline` | Tests for the coordinate conversion and for the cleaned sample. |
-| `python -m pipeline.infer --source <zip>` | Writes the inferred layer, `public/data/inferred_<Map>.json`. Changes nothing else. |
+| `python -m pipeline.infer --source <zip> [--out <folder>]` | Works out the inferred layer and prints a summary; with `--out`, also writes `inferred_<Map>.json` files there. The database load (`pipeline.ingest`) runs it by itself. |
 | `python -m scripts.check_api <base url>` | Compares every API answer with what the pipeline produced. |
-| `python -m scripts.compare_api_with_files <base url>` | Compares the API's answers with the old viewer files in `public/data`, field by field, for all three maps. |
-| `python scripts/build_viewer_data.py` | Rebuilds the files the website reads (`public/data`), then runs `build_match_score.py` too. Run it after the data changes, then commit `public/data`. |
-| `python scripts/build_match_score.py` | Rebuilds only `public/data/match_score.json` (the Match Data Score numbers) from the files already in `public/data`. |
 | `npm run dev`, `npm run build`, `npm run lint` | The usual Next.js commands. |
 
 ## Match Data Score
@@ -96,7 +93,7 @@ score = 75% x (player files / 50) + 25% x (share of fights seen by both sides)
 
 Where it shows: a sortable column and a filter on the Matches page (hover the column heading for the formula), and the match page header.
 
-In the database the pipeline counts the same three numbers per match (`match_score_parts` in `pipeline/transform.py`, columns `files`, `fights`, `both_logged` of `matches`, served by `/api/matches`); they equal `match_score.json` for every match. Until the pages read the API: `scripts/build_match_score.py` counts the numbers per match from `public/data/meta.json` and `public/data/m_<Map>.json` and saves them in `public/data/match_score.json`. The website reads that file and works out the score (`scoreOf` in `src/lib/data.ts`). The file is a saved snapshot, so it must be rebuilt whenever the viewer data changes. `scripts/build_viewer_data.py` does this by itself at the end, so rebuilding the viewer data always rebuilds the scores.
+The pipeline counts the three numbers per match (`match_score_parts` in `pipeline/transform.py`, columns `files`, `fights`, `both_logged` of `matches`), `/api/matches` serves them, and the website works out the score (`scoreOf` in `src/lib/data.ts`). They are counted again on every load of the data, so they cannot go out of step with it.
 
 ## API
 
@@ -114,15 +111,17 @@ The full contract (parameters and answer shapes) is in `docs/API.md`. In short: 
 | `/api/box?map=&u0=&v0=&u1=&v1=&layers=` | The players a box on the Map page selects. |
 | `/api/spawns?map=` | Spawn areas. |
 | `/api/inferences?map=&types=` | The inferred layer: rules, exit zones and items with evidence. |
+| `/api/counts?map=` | Per match, the count of every Map page layer, so the layer counts follow the filters with no request. |
 
 ## The inferred layer is kept apart from LILA's data
 
 LILA's rows are never changed. Everything we worked out from them, and that the data
-does not say directly, is written by `pipeline/infer.py` to its own file per map:
-`public/data/inferred_<Map>.json`. The viewer can show these in their own style, explain
-them on hover, or hide them all to show only LILA's data.
+does not say directly, is made by `pipeline/infer.py`, loaded by the ingest into its own
+tables (`inference_rules`, `exit_zones`, `inferences`, `inference_counts`) and served by
+`/api/inferences` and `/api/matches/<id>`. The Map page can show these in their own
+style, explain them on hover, or hide them all to show only LILA's data.
 
-### What the file holds
+### What it holds
 
 - `rules`: for each type, a plain name, one or two sentences on how it is worked out,
   and how sure we are: `sure` (a plain fact of the rows), `likely` or `assumption`.
@@ -130,18 +129,16 @@ them on hover, or hide them all to show only LILA's data.
   days used and spread.
 - `items`: one entry per inferred thing. Each one points at a journey by real ids, not
   by a position in a file: `match_id` is the match UUID (without the `.nakama-0`
-  suffix, as in `meta.json` and the clean tables), `user_id` is the player (a UUID for
-  a human, a number string for a bot) and `j` is the journey number. `(match_id, j)`
-  is the key of a journey in the clean tables, the database `journeys` table and the
-  viewer files. `t` is seconds into the match and `u`, `v` are the minimap position
-  times 10000, the same as in `m_<Map>.json`. `evidence` holds the numbers behind the
-  item and `text` says it in one sentence.
-- `version` is 2. Version 1 pointed at a match by its index in `meta.json` instead.
+  suffix, as in the clean tables), `user_id` is the player (a UUID for a human, a
+  number string for a bot) and `j` is the journey number. `(match_id, j)` is the key of
+  a journey in the clean tables and the database `journeys` table. `t` is seconds into
+  the match and `u`, `v` are the minimap position times 10000, as the API serves every
+  position. `evidence` holds the numbers behind the item and `text` says it in one
+  sentence.
 
-`infer.py` reads only the clean tables, never `public/data/meta.json`, so it can run in
-any order with the viewer build. The tests check that every item's `(match_id, j)`
-exists in the clean journeys with the same `user_id`, and that the viewer files show the
-same player there (`player_ids.json[map][match index][j]`).
+`infer.py` reads only the clean tables. The tests check that every item's `(match_id, j)`
+is a journey of the same map in the clean journeys with the same `user_id`, and that every
+outcome sits at the journey's last movement sample.
 - `counts`: totals per type, for a summary line.
 
 ### The types
@@ -160,7 +157,7 @@ Every human journey is exactly one of: died (in LILA's data), `extracted`, `disa
 or `likely_fall_death`. The script stops without writing if that does not add up. The
 thresholds are named constants at the top of `infer.py`, and
 `pipeline/tests/test_inferred_layer.py` checks the counts on the Feb 2026 sample. Spawn
-points are still in `public/data/spawn_points.json`.
+areas are made by `pipeline/spawns.py` in the same load and served by `/api/spawns`.
 
 ## Where things are
 
@@ -177,12 +174,12 @@ pipeline/
   tests/          automated tests
 scripts/
   check_api.py           end-to-end check of the live API
-  build_viewer_data.py   the files the website reads (public/data), then the score file
-  build_match_score.py   the Match Data Score numbers (public/data/match_score.json)
 src/app/api/      the API routes
-src/lib/          shared code (event grouping, database access, request checks)
-public/maps/      web-sized minimap pictures
-public/data/      the match, path, event and score files the website reads
+src/app/          the pages
+src/components/   the pages' parts; useApi.ts and useMapLayers.ts ask the API
+src/lib/          shared code (the shared filter, the API client, map drawing, database access, request checks)
+public/maps/      web-sized minimap pictures (the only files the website ships)
+docs/API.md       the API contract
 data/raw/         the zip LILA provided, untouched
 PHASES.md         the build log: what was done in each phase and what was learned
 ```

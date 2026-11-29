@@ -2,13 +2,13 @@
 
 Everything the website shows comes from these routes. The data is cleaned once by the ingest script (`pipeline/`) and lives in Postgres; the browser asks for slices. This page is the contract: a frontend can be built from it without reading the route code.
 
-Written 29 Nov 2026 for the branch `viewer-on-database`. Data version at the time of writing: 3.
+Written 29 Nov 2026 for the branch `viewer-on-database`. Data version at the time of writing: 3. Since stage B2 (29 Nov 2026) the website reads only these routes: the ready-made files that were in `public/data` are deleted.
 
 ## Conventions for every route
 
 | Thing | Rule |
 |---|---|
-| Positions | Whole numbers 0 to 10000 on the minimap: `u` from the left edge, `v` from the top edge. Same as the old files in `public/data`. |
+| Positions | Whole numbers 0 to 10000 on the minimap: `u` from the left edge, `v` from the top edge (the encoding the old viewer files used). |
 | Times | `t` is seconds since the match's first row. Match starts (`start`) are Unix seconds (UTC). |
 | Dates | `day` is the local date (UTC+8, Philippine time) the match started. This is the website's date and what the `days` filter uses. `utcDay` is the UTC date the match ended (how LILA files its folders). They differ for 179 of 796 matches. |
 | Rows | Lists come as `columns` (names) plus `rows` (arrays in that order) to keep answers small. |
@@ -100,7 +100,7 @@ The matches of a map that pass the filter (with no filter: all of them), oldest 
 ```
 
 - `start` Unix seconds; `dur` seconds; `humans`, `bots` files of each kind.
-- `files`, `fights`, `both`: the Match Data Score parts (`scoreOf(files, both, fights)` in `src/lib/data.ts`), counted in the pipeline with the rule of the old `scripts/build_match_score.py`; equal to `public/data/match_score.json` for every match.
+- `files`, `fights`, `both`: the Match Data Score parts (`scoreOf(files, both, fights)` in `src/lib/data.ts`), counted in the pipeline with the rule of the old `scripts/build_match_score.py`; they were equal to the old `public/data/match_score.json` for every match when it was last compared (29 Nov 2026).
 - `kills`, `deaths`, `storm`, `loot`: totals of the match's human rows (deaths include the storm).
 - `complete` true and `next` null when there is no further page; otherwise `next` is the offset of the next page.
 
@@ -188,6 +188,8 @@ One entry per cell, group and actor: `cx = floor(u / cell)`, `cy = floor(v / cel
 
 Examples: whole map 101 KB, 0.74 s warm (0.87 s cold); `cap=1000` grouped 13 KB, 0.21 s.
 
+Counts of a rectangle only: `cap=1&cell=10000` with a rectangle gives `counts` for every group and actor inside it and at most one cell per group and actor (about 0.3 KB). The Map page's "Selected area" card uses this for layers whose markers were cut short.
+
 ### GET /api/journeys?map=...[&actor=all][&cap=20000][&filter]
 
 One summary row per journey (one player in one match) with at least one movement sample: enough for spawns, last-seen markers, death ends and counts without routes.
@@ -232,7 +234,7 @@ Routes for drawing, in pages, in the old file format.
 ```
 
 - Only journeys with two or more samples. Order: match start, match id, `j` (the same order on every page).
-- `segs`: segments, each a flat `[u, v, u, v, ...]` list; a new segment starts after a gap of more than 60 s; a segment of one sample is dropped. `times`: per segment, the time of each sample. Exactly what `scripts/build_viewer_data.py` produced.
+- `segs`: segments, each a flat `[u, v, u, v, ...]` list; a new segment starts after a gap of more than 60 s; a segment of one sample is dropped. `times`: per segment, the time of each sample. Exactly what the old `scripts/build_viewer_data.py` produced for the viewer files.
 - `total` journeys that pass the filter; `complete` true when `total <= cap`; `next` the offset of the next page, null after the last page within the cap. "Loading routes, 500 of 836" is `offset + rows.length` of `min(total, cap)`.
 
 Examples: first page (500) 152 KB, 0.26 s; all 836 with `limit=2000` 223 KB, 0.23 s.
@@ -291,6 +293,27 @@ The players a box drawn on the Map page selects, with the rule of `playersIn` in
 - One difference from the old page: a spawn is the journey's first sample. The old page used the first sample of the first route segment, which differs for 9 journeys (8 on Ambrose Valley, 1 on Lockdown) whose first sample is followed by a gap of more than 60 s. In the compared boxes the result was the same.
 
 Example: `layers=killH,routeH,spawnH&u0=4000&v0=4000&u1=6000&v1=6000`, 11 KB, 0.60 s.
+
+### GET /api/counts?map=...[&filter]
+
+For every match of the filter, how many things each Map page layer holds. The Map page asks for it once per map (no filter) and adds up the rows of the matches the picker keeps, so every layer's count follows the filters at once, also for layers whose markers were never asked for.
+
+```json
+{
+  "map": "GrandRift", "matches": 59, "zones": 4, "areaH": 5, "areaB": 6,
+  "columns": ["m", "spawnH", "spawnB", "lastH", "lastB", "routeH", "routeB", "killH", "killB", "deathH", "deathB", "storm", "lootH", "lootB",
+              "extracted", "disappeared", "likely_fall_death", "kill_and_died_same_moment", "human_like_bot"],
+  "rows": [[0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0]],
+  "matchIds": ["..."]
+}
+```
+
+- One row per match of the filter, in match start order; `m` indexes `matchIds`.
+- `spawnH`, `spawnB`: journeys with at least one movement sample. `lastH`, `lastB`: those with no death row. `routeH`, `routeB`: those with two or more samples (what `/api/paths` serves).
+- The seven event layers are the summed `n` of their rows (as `/api/events` counts them): `killH` Kill and BotKill logged by a human, `deathH` Killed and BotKilled, `storm` KilledByStorm of both actors, `lootH` Loot, and the same logged by a bot.
+- The five inferred marker types count the items of `/api/inferences` per match (`untracked_opponent` is not counted). `zones`, `areaH` and `areaB` are the map's numbers of exit zones and of human and bot spawn areas (map-wide, not per match).
+
+Example: Ambrose Valley, 566 rows, 16 KB, 0.15 s.
 
 ### GET /api/spawns?map=...
 
@@ -358,6 +381,12 @@ Examples: default types 17 KB, 0.48 s; `types=untracked_opponent` for the whole 
 
 Vercel refuses any function answer over 4.5 MB; every maximum above stays under it for this data's row sizes.
 
+## How the Map page uses the caps (stage B2)
+
+The Map page first asks for the whole map's answer with no filter, one layer at a time. If it says `complete`, the page keeps it and applies the picker's filters itself. If it was cut short, the page asks again with the filter (and, for events zoomed in, with the visible rectangle widened to whole tiles), and a drawn box is answered by `/api/box`. With the sample data every default answer is complete, so the second path only runs with lower caps.
+
+**Testing knob:** the Map page's own URL takes `?caps=low` (events 1,000, routes 300, journeys 300, box 50) or `?cap=N` (every one of those caps N). The page then sends `cap=` on those requests, and every cut-short path runs on the sample: grouped event counts, "Showing N of M routes", a filter change asked of the server, and box select through `/api/box`. Example: `/map?caps=low`.
+
 ## Tables behind the routes
 
 | Table | Holds | Used by |
@@ -373,6 +402,8 @@ Vercel refuses any function answer over 4.5 MB; every maximum above stays under 
 | `spawn_areas` | spawn areas | spawns |
 | `inference_rules`, `exit_zones`, `inferences`, `inference_counts` | the inferred layer | inferences, matches/id |
 | `ingest_runs` | one row per load; `run_id` is the data `version` | meta |
+
+`/api/counts` reads `events`, `journeys`, `inferences` and `exit_zones`.
 
 
 ## Measured size and time

@@ -36,7 +36,7 @@ Costs accepted: more parts that can fail, about 3 to 4 extra hours, and the free
 |---|---|---|---|
 | 0 | Understand the brief and the data | Done | 26 Nov 2026 |
 | 1 | Data pipeline, database and API: raw files cleaned and loaded, server code that answers questions about them | Done | 27 Nov 2026 |
-| 2 | Map viewer: paths on the right map, humans vs bots, event markers, filters | Built as the selection Artifact, moved into the Next.js app on 28 Nov (reads static JSON, not the API yet) | 27 to 28 Nov 2026 |
+| 2 | Map viewer: paths on the right map, humans vs bots, event markers, filters | Built as the selection Artifact, moved into the Next.js app on 28 Nov; reads only the database API since 29 Nov | 27 to 29 Nov 2026 |
 | 3 | Timeline playback: watch one match unfold | Five mockups made, design not chosen | |
 | 4 | Heatmaps: kill zones, death zones, busy areas | Built in the viewer; human and bot toggles pending | 28 Nov 2026 |
 | 5 | Go live and write up: deploy, README, ARCHITECTURE.md, INSIGHTS.md, final polish | Not started | |
@@ -240,6 +240,19 @@ Added 29 Nov 2026 (branch `viewer-on-database`, stage B1): the Matches page, the
 - Learned: the box card's numbers now differ from the old ones by cell-edge rounding only (a 203 m by 178 m box on Ambrose Valley: kills 1.13 per match against 1.14, loot 2.80 against 2.90, ratios within 0.1).
 - Pending: stage B2: the Map page (routes, events, spawns, last seen, the inferred layer, box select) moves to the API, then `public/data` is deleted.
 
+Added 29 Nov 2026 (branch `viewer-on-database`, stage B2): the Map page reads from the API and the ready-made files are deleted. Every page of the website now reads only the database API. The choices and their reasons are in DECISIONS.md ("stage B2").
+
+- Done: each layer of the Map page is asked for on its own, only while it is on: events per layer and actor (`/api/events`), spawns and last positions per actor (`/api/journeys`), routes per actor in pages of 300 drawn as they arrive (`/api/paths`), spawn areas (`/api/spawns`), the inferred group (`/api/inferences`). The default Ambrose Valley view asks for about 115 KB compressed (journeys, kills by humans, human deaths, storm deaths, spawn areas, inferred layer, counts), where the old page downloaded the whole map's file (345 KB) plus the inferred and spawn files.
+- Done: a new route, `/api/counts`, gives every layer's count per match, so the side panel's counts follow the filters with no request, also for layers that were never downloaded.
+- Done: a complete answer is filtered in the browser (no request on a filter change, checked). An answer cut short is asked again with the filter (old markers dimmed under the moving bar); events cut short are drawn as grouped counts and asked again for the visible rectangle when zoomed in; routes cut short say "Showing N of M human routes"; a box over layers cut short asks `/api/box`. All of these were exercised with the new testing knob `/map?caps=low`.
+- Done: the selected player's card, route and events come from their match (`/api/matches/<id>`), loaded when the mouse rests on them; Open in Map draws the match from its own answer, already in memory after the match page.
+- Done: loading states from stage B1 on the Map page: grey chips for counts not known yet, a spinner where a toggle's count sits while its layer loads, the "Loading routes, 300 of 552" pill, the moving bar with dimmed markers, a spinner in the card's stepper while the server finds a box's players, a card of grey bars while a player's match loads, and an error with Retry.
+- Done: compared with the live site (still on the files) on all three maps: the side panel's counts are equal for every layer with no filter and with filters, except Human spawns (+2 on Ambrose Valley, +1 on Lockdown: the journeys with a single movement sample, now shown). The pictures, the box select order, the stepper and the cards match.
+- Done: deleted `public/data` (meta, match_score, player_ids, spawn_points, m_<Map>, inferred_<Map>), the scripts that built them and `scripts/compare_api_with_files.py`, after its last run passed at commit a5199af (0 differences, 35 explained notes). `pipeline/infer.py` writes files only with `--out <folder>`. The pipeline tests that read the files now check the same things against the clean tables. `scripts/check_api.py` checks `/api/counts` too (80 checks pass).
+- Learned: grouping markers is greedy and depends on exact positions, so the 1 in 10,000 rounding of the API moves a few cluster numbers in the busiest spots (the counts and the markers are the same).
+- Learned: a layer that is off still needs a count in the side panel; asking the events route for counts would have meant a request on every filter change. Counting per match once, like the match table, keeps filters instant.
+- Pending: the review of the whole branch, the measurements before and after for the pull request, and the pull request itself (stage C).
+
 ## Phase 3: timeline playback (not started)
 
 Goal: pick a match and watch it unfold.
@@ -284,11 +297,11 @@ What was learned: (filled in when the phase is done)
 Things we know about but have not put in a phase.
 
 - Heatmap: a Humans and Bots toggle under each heat (traffic, kill zones, death zones), like the normal and storm death toggles, so a viewer can see bot kill zones, human kill zones or both (Aryan, 28 Nov 2026). Replaces the open questions about bots in the heat.
-- In progress (29 Nov 2026, branch `viewer-on-database`): move the viewer from the static JSON files onto the API and database. Stage A (database, pipeline and API) is built; stage B1 (Matches, match pages, picker, search, Heatmaps) is done; the Map page is next (stage B2). See the Phase 2 entry of 29 Nov and DECISIONS.md.
 - Spawn areas and the inferred layer are counted over one delivery and replace what the database holds for its maps. With deliveries that each hold only some days they must be counted again over everything in the database.
 - Rewrite the viewer (`src/viewer/viewer.js`, plain DOM and canvas code moved as it is) into React components, if time allows.
 
 - Walkthrough format: README section with screenshots, or also a short screen recording.
+- ~~Move the viewer from the static JSON files onto the API and database~~ (done 29 Nov 2026, branch `viewer-on-database`, stages A, B1 and B2; the files in `public/data` are deleted. See the Phase 2 entries of 29 Nov and DECISIONS.md.)
 - ~~"Last seen (likely extracted or left)" markers~~ (done 29 Nov 2026 in the Inferred layer: "Reached an exit" and "Disappeared"). Still open: a heatmap of where humans were last seen (from quirk 9).
 - Show times in Philippine time.
 - Compare two dates or two groups side by side.
