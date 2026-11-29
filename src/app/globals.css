@@ -3390,3 +3390,166 @@ button.cal-day.in.lo.hi:hover:not(:disabled) {
 .panel-scroll.layers-off > * {
   pointer-events: none;
 }
+
+/* ---------- micro animations ---------- */
+:root {
+  --ease-out: cubic-bezier(0.2, 0, 0, 1);
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes grow-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+}
+@keyframes grow-out {
+  to {
+    opacity: 0;
+    transform: scale(0.97) translateY(4px);
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(calc(100% + 16px));
+  }
+}
+@keyframes drawer-out {
+  to {
+    transform: translateX(calc(100% + 16px));
+  }
+}
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes drop-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@keyframes rise-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+}
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* dialogs: the dimmed backdrop fades, the box grows in; the settings drawer slides in from the right */
+.overlay {
+  animation: fade-in 0.16s ease-out;
+}
+.overlay > .modal {
+  animation: grow-in 0.2s var(--ease-out);
+}
+.overlay > .drawer {
+  animation: drawer-in 0.26s var(--ease-out);
+}
+.overlay.out {
+  animation: fade-out 0.12s ease-in forwards;
+}
+.overlay.out > .modal {
+  animation: grow-out 0.12s ease-in forwards;
+}
+.overlay.out > .drawer {
+  animation: drawer-out 0.12s ease-in forwards;
+}
+
+/* menus and calendars drop from their button; menus that open upward rise instead */
+.menu.down,
+.pick2 .cal,
+.pagehead .cal {
+  transform-origin: top right;
+  animation: drop-in 0.14s var(--ease-out);
+}
+.menu.down.out,
+.pick2 .cal.out,
+.pagehead .cal.out {
+  animation: drop-out 0.12s ease-in forwards;
+}
+.menu.up {
+  transform-origin: bottom right;
+  animation: rise-in 0.14s var(--ease-out);
+}
+.menu.up.out {
+  animation: rise-out 0.12s ease-in forwards;
+}
+
+/* hover tips wait a moment, so passing the mouse over a heading does not flash one */
+.tipbox {
+  animation: drop-in 0.14s var(--ease-out) 0.12s both;
+}
+
+/* match tabs: one line slides to the open tab */
+.tabs nav {
+  position: relative;
+}
+.tabs nav.slide .tab.on::after {
+  display: none;
+}
+.tabline {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--blue10);
+  pointer-events: none;
+}
+.tabline.move {
+  transition:
+    transform 0.24s var(--ease-out),
+    width 0.24s var(--ease-out);
+}
+
+/* icons that change: a tick after copying, play and pause */
+svg.pop {
+  animation: pop 0.22s var(--ease-out);
+}
+
+/* the loading message breathes while the map data comes in */
+.stage-msg {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
