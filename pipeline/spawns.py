@@ -1,6 +1,7 @@
 """Spawn areas: places where many journeys began.
 
-This reproduces public/data/spawn_points.json, which was made by a one-off
+This reproduces the old public/data/spawn_points.json (deleted 29 Nov 2026,
+its numbers are kept in tests/test_spawns.py), which was made by a one-off
 script in an analysis chat on 28 Nov 2026 and was never added to the repo. The
 rule, as that script ran it:
 
@@ -20,7 +21,7 @@ rule, as that script ran it:
 The walking order decides which points group together, so it is copied
 exactly, ties included: the old script sorted with numpy's default (not
 stable) quicksort over files listed in file name order, and this does the
-same. The test in tests/test_spawns.py checks the result against the file.
+same. The test in tests/test_spawns.py checks the result against the file's numbers.
 
 For human areas we also count how the journeys ended: died (a death row),
 died in the first 3 minutes of their file, and, when the inferred layer is

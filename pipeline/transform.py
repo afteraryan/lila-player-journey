@@ -301,7 +301,7 @@ def per_day_cells(match_cells: pd.DataFrame, matches: pd.DataFrame, day_column: 
 
 def match_score_parts(journeys: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     """The numbers behind a match's Match Data Score, with the same rule as
-    scripts/build_match_score.py (which counted them from the viewer files):
+    the old scripts/build_match_score.py (which counted them from the viewer files, removed on 29 Nov 2026):
 
     - files:  players with a file (humans plus bots)
     - fights: kill and death rows a human logged (Kill, BotKill, Killed,

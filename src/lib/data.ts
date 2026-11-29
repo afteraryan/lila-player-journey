@@ -132,7 +132,7 @@ let metaP: Promise<Meta> | null = null;
  * The maps and every match of every map, from /api/meta and /api/matches (one request per map, about
  * 35 KB compressed in all). The match tables are metadata: the picker, the Matches page and the search
  * filter, sort and count them in the browser. The matches of a map come oldest first, so k is the same
- * index the old m_<Map>.json rows point to (checked for all 796 matches on 29 Nov 2026).
+ * index the old viewer files (deleted 29 Nov 2026) used, checked for all 796 matches on 29 Nov 2026.
  */
 export function loadMeta(): Promise<Meta> {
   if (!metaP) {

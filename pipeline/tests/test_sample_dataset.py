@@ -88,7 +88,7 @@ def test_local_day_is_the_websites_date(clean):
 def test_match_score_parts(clean):
     m = clean.matches
     assert (m["files"] == m["humans"] + m["bots"]).all()
-    # the same totals scripts/build_match_score.py printed from the viewer files
+    # the same totals the old scripts/build_match_score.py printed from the viewer files
     assert int(m["fights"].sum()) == 2599
     assert int(m["both"].sum()) == 31
 

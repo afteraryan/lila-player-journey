@@ -28,7 +28,7 @@ export interface Zone {
   confidence: Confidence;
   /** "likely exit" or "possible exit" */
   name: string;
-  /** minimap position times 10000, as in m_<Map>.json */
+  /** minimap position times 10000, as the API serves positions */
   u: number;
   v: number;
   journeys: number;

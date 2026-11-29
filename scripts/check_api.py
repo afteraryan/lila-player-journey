@@ -103,6 +103,22 @@ def main() -> int:
         check(f"{map_id}: spawn areas", len(d["areas"]) > 0, f"{len(d['areas'])} areas, {note}")
         _, d, note, _ = get(f"/api/inferences?map={map_id}")
         check(f"{map_id}: inferred layer", d["complete"] and "untracked_opponent" not in {r[3] for r in d["rows"]} and len(d["zones"]) > 0, f"{d['total']} items, {note}")
+        _, d, note, _ = get(f"/api/counts?map={map_id}")
+        tot = {c: sum(r[i] for r in d["rows"]) for i, c in enumerate(d["columns"]) if i}
+        h, b = j[~j["is_bot"]], j[j["is_bot"]]
+        e = e.merge(journeys[["match_id", "j", "is_bot"]], on=["match_id", "j"]) if "is_bot" not in e.columns else e
+        want = {
+            "spawnH": len(h), "spawnB": len(b),
+            "lastH": int((h["outcome"] == "alive_at_last_sample").sum()), "lastB": int((b["outcome"] == "alive_at_last_sample").sum()),
+            "routeH": int((h["n_positions"] > 1).sum()), "routeB": int((b["n_positions"] > 1).sum()),
+            "killH": int(e[e["kind"].isin(C.KILL_EVENTS) & ~e["is_bot"]]["n"].sum()), "killB": int(e[e["kind"].isin(C.KILL_EVENTS) & e["is_bot"]]["n"].sum()),
+            "deathH": int(e[e["kind"].isin(C.KILLED_EVENTS) & ~e["is_bot"]]["n"].sum()), "deathB": int(e[e["kind"].isin(C.KILLED_EVENTS) & e["is_bot"]]["n"].sum()),
+            "storm": int(e[e["kind"].isin(C.STORM_EVENTS)]["n"].sum()),
+            "lootH": int(e[e["kind"].isin(C.LOOT_EVENTS) & ~e["is_bot"]]["n"].sum()), "lootB": int(e[e["kind"].isin(C.LOOT_EVENTS) & e["is_bot"]]["n"].sum()),
+        }
+        check(f"{map_id}: layer counts per match add up to the clean tables", len(d["rows"]) == len(m) and all(tot[k] == v for k, v in want.items()), f"{note}")
+        _, d2, note, _ = get(f"/api/counts?map={map_id}&days=2026-02-12")
+        check(f"{map_id}: layer counts follow the filter", len(d2["rows"]) == int((m["local_day"].astype(str) == "2026-02-12").sum()), f"{len(d2['rows'])} matches, {note}")
         _, d, note, _ = get(f"/api/box?map={map_id}&u0=0&v0=0&u1=10000&v1=10000&layers=spawnH,spawnB")
         check(f"{map_id}: a box over the whole map with spawns on holds every journey with a route", d["total"] == int((j["n_positions"] > 1).sum()), f"{d['total']} players, {note}")
 
