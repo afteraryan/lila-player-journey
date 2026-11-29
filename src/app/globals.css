@@ -250,10 +250,34 @@ kbd {
   padding: 8px;
   background: var(--g1);
   border-right: 0.8px solid var(--line);
+  overflow-x: hidden;
   overflow-y: auto;
+  transition:
+    width 0.24s cubic-bezier(0.2, 0, 0, 1),
+    padding 0.24s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.24s ease,
+    visibility 0s linear 0s;
 }
+/* slide shut: width goes to 0, links keep their size so nothing reflows; hidden at the end so links leave the tab order */
 .rail.closed {
-  display: none;
+  width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-right-color: transparent;
+  border-right-width: 0;
+  visibility: hidden;
+  transition:
+    width 0.24s cubic-bezier(0.2, 0, 0, 1),
+    padding 0.24s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.24s ease,
+    visibility 0s linear 0.24s;
+}
+.rail nav {
+  width: 264px;
+  transition: opacity 0.18s ease;
+}
+.rail.closed nav {
+  opacity: 0;
 }
 .rail nav {
   display: flex;

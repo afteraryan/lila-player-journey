@@ -280,6 +280,8 @@ export class MapView {
       this.tk *= this.fitK / old;
     }
     this.clamp();
+    // setting canvas.width wipes it; paint now so a resize (like the sliding page list) never shows a blank frame
+    this.paint();
     this.invalidate();
     this.touch();
   }
