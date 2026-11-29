@@ -30,3 +30,8 @@ for m in meta["maps"]:
     slim_meta["maps"].append({"id": m["id"], "name": m["name"], "scale": m["scale"], "matches": [[r[0], r[2], r[3], r[4], r[5]] for r in matches]})
     print(m["id"], len(paths), len(ev))
 json.dump(slim_meta, open(os.path.join(OUT, "meta.json"), "w"), separators=(",", ":"))
+
+# The Match Data Score is counted from the files written above, so make its file now as well
+# (public/data/match_score.json). Running the two scripts together keeps the scores in step with the data.
+import runpy
+runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "build_match_score.py"), run_name="__main__")
