@@ -3336,3 +3336,33 @@ button.cal-day.in.lo.hi:hover:not(:disabled) {
   margin: 4px 2px;
   background: var(--w13);
 }
+
+/* the selected player on the Map page: who it is, and the way to their Live Map */
+.pickcard {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 12px;
+  background: var(--g2);
+  border: 0.8px solid var(--w13);
+  box-shadow: var(--float);
+  white-space: nowrap;
+  z-index: 6;
+}
+.pickcard div {
+  margin-right: 6px;
+}
+/* the layer list while a player is selected: greyed out and not clickable */
+.panel-scroll.layers-off {
+  opacity: 0.35;
+  filter: grayscale(1);
+  cursor: not-allowed;
+}
+.panel-scroll.layers-off > * {
+  pointer-events: none;
+}
