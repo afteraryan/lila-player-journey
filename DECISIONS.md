@@ -183,4 +183,76 @@ Options are compared on design, risk and behaviour, not on how long the code tak
 
 ## Performance numbers
 
-(Filled in from the measurements made for the pull request: before and after, by network speed.)
+Measured 29 Nov 2026 for the pull request, 16:48 to 17:48 UTC, with `measure-v2.mjs` (Playwright and Chrome 158, headless, 1440 by 900, a fresh browser cache for every run, median of 3 runs; Chrome DevTools network presets). The scripts and every raw result are in the session's scratchpad `perf` folder: `baseline-main-2.json` and `.md` (before), `after-api.json` and `.md` (after), `before-after.md`, `cold-local.json`.
+
+**What was compared.** Before: the live site, https://afterlilablack.afteraryan.com, still on the ready-made files (main at the time, which includes PR #23). After: this branch, built with `npm run build` and served by `npm run start` on the laptop that ran the browser. The pull request's Vercel preview could not be measured: preview deployments are behind Vercel's login, which an automated browser cannot pass. So the "after" column is a local production build, and it is not a like-for-like deployment:
+
+- Page files (scripts, styles, map pictures) come from localhost, so they pay only the emulated network, not the real one.
+- Every API answer goes from this laptop in India to Neon in Singapore and is never a CDN cache hit. On Vercel the functions sit in Singapore next to the database and a repeated question is answered by the CDN, so the data part of the "after" times is pessimistic.
+- Both runs ran at the same time, in two browsers on the same machine and network.
+
+**Before and after, per scenario and network** (seconds until drawn, median of 3; KB transferred, compressed, everything in the window; number of requests):
+
+| Scenario | Network | Before (s) | After (s) | Change | Before KB | After KB | Before requests | After requests |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1. Open /map cold (Ambrose Valley) | No throttle | 1.10 | 1.08 | -0.02 s | 893 | 600 | 28 | 35 |
+| 1. Open /map cold (Ambrose Valley) | Fast 4G | 1.96 | 1.96 | +0.00 s | 893 | 600 | 28 | 35 |
+| 1. Open /map cold (Ambrose Valley) | Slow 4G | 7.33 | 6.04 | -1.28 s | 893 | 600 | 28 | 35 |
+| 1. Open /map cold (Ambrose Valley) | 3G | 25.02 | 20.62 (2 ok) | -4.40 s | 893 | 600 | 28 | 35 |
+| 2. On /map, switch to Lockdown through the map picker | No throttle | 0.28 | 0.48 | +0.20 s | 342 | 251 | 5 | 11 |
+| 2. On /map, switch to Lockdown through the map picker | Fast 4G | 0.63 | 0.59 | -0.04 s | 342 | 251 | 5 | 11 |
+| 2. On /map, switch to Lockdown through the map picker | Slow 4G | 2.52 | 2.06 | -0.46 s | 342 | 251 | 5 | 11 |
+| 2. On /map, switch to Lockdown through the map picker | 3G | 8.80 | 7.02 | -1.78 s | 342 | 251 | 5 | 11 |
+| 3. On /map, turn on Human routes | No throttle | 0.23 | 0.78 | +0.55 s | 0 | 186 | 0 | 2 |
+| 3. On /map, turn on Human routes | Fast 4G | 0.25 | 0.94 | +0.69 s | 0 | 186 | 0 | 2 |
+| 3. On /map, turn on Human routes | Slow 4G | 0.22 | 2.30 | +2.08 s | 0 | 186 | 0 | 2 |
+| 3. On /map, turn on Human routes | 3G | 0.23 | 7.95 | +7.71 s | 0 | 186 | 0 | 2 |
+| 4. Open /heatmaps/kill-locations cold | No throttle | 0.74 | 0.69 | -0.05 s | 840 | 499 | 29 | 32 |
+| 4. Open /heatmaps/kill-locations cold | Fast 4G | 1.84 | 1.66 | -0.19 s | 840 | 498 | 29 | 31 |
+| 4. Open /heatmaps/kill-locations cold | Slow 4G | 6.86 | 5.89 | -0.96 s | 840 | 498 | 29 | 31 |
+| 4. Open /heatmaps/kill-locations cold | 3G | 23.79 | 20.29 | -3.50 s | 840 | 498 | 29 | 31 |
+| 5. On the heatmap, draw a box with the area tool | No throttle | 0.01 | 0.62 | +0.61 s | 0 | 58 | 0 | 1 |
+| 5. On the heatmap, draw a box with the area tool | Fast 4G | 0.03 | 0.64 | +0.61 s | 0 | 58 | 0 | 1 |
+| 5. On the heatmap, draw a box with the area tool | Slow 4G | 0.01 | 0.95 | +0.94 s | 0 | 58 | 0 | 1 |
+| 5. On the heatmap, draw a box with the area tool | 3G | 0.02 | 3.26 | +3.24 s | 0 | 58 | 0 | 1 |
+| 6. Open /matches cold | No throttle | 0.40 | 0.77 | +0.37 s | 340 | 340 | 25 | 28 |
+| 6. Open /matches cold | Fast 4G | 1.05 | 1.33 | +0.28 s | 326 | 340 | 25 | 28 |
+| 6. Open /matches cold | Slow 4G | 3.50 | 3.98 | +0.48 s | 268 | 260 | 24 | 28 |
+| 6. Open /matches cold | 3G | 11.82 | 13.62 | +1.80 s | 265 | 258 | 21 | 26 |
+| 7. From /matches, click the first row to open its live map | No throttle | 0.76 | 0.59 | -0.17 s | 547 | 207 | 7 | 6 |
+| 7. From /matches, click the first row to open its live map | Fast 4G | 1.57 | 1.02 | -0.55 s | 588 | 207 | 11 | 6 |
+| 7. From /matches, click the first row to open its live map | Slow 4G | 5.74 | 3.27 | -2.47 s | 588 | 224 | 11 | 8 |
+| 7. From /matches, click the first row to open its live map | 3G | 19.73 | 11.66 | -8.07 s | 588 | 224 | 11 | 8 |
+| 8. On Human Traffic, zoom from 1x to 16x with the wheel | No throttle | 0.53 | 0.65 | +0.12 s | 489 | 499 | 1 | 5 |
+| 8. On Human Traffic, zoom from 1x to 16x with the wheel | Fast 4G | 0.67 | 0.90 | +0.23 s | 489 | 499 | 1 | 5 |
+| 8. On Human Traffic, zoom from 1x to 16x with the wheel | Slow 4G | 3.35 | 3.46 | +0.12 s | 489 | 499 | 1 | 5 |
+| 8. On Human Traffic, zoom from 1x to 16x with the wheel | 3G | 12.04 | 12.26 | +0.21 s | 489 | 499 | 1 | 5 |
+| 9. On /map, draw the first box with the area tool | No throttle | 0.09 | 1.02 | +0.93 s | 0 | 343 | 0 | 10 |
+| 9. On /map, draw the first box with the area tool | Fast 4G | 0.10 | 1.19 | +1.09 s | 0 | 343 | 0 | 10 |
+| 9. On /map, draw the first box with the area tool | Slow 4G | 0.08 | 3.17 | +3.09 s | 0 | 335 | 0 | 10 |
+| 9. On /map, draw the first box with the area tool | 3G | 0.07 | 11.07 | +11.00 s | 0 | 335 | 0 | 10 |
+| 10. On /map, draw a second box after a first one | No throttle | 0.04 | 0.04 | +0.00 s | 0 | 5 | 0 | 2 |
+| 10. On /map, draw a second box after a first one | Fast 4G | 0.05 | 0.04 | -0.01 s | 0 | 5 | 0 | 2 |
+| 10. On /map, draw a second box after a first one | Slow 4G | 0.04 | 0.04 | -0.00 s | 0 | 0 | 0 | 2 |
+| 10. On /map, draw a second box after a first one | 3G | 0.05 | 0.04 | -0.00 s | 0 | 0 | 0 | 2 |
+| 11. On /map, change the dates to 11 and 12 Feb in the picker | No throttle | 0.05 | 0.05 | -0.00 s | 0 | 0 | 0 | 0 |
+| 11. On /map, change the dates to 11 and 12 Feb in the picker | Fast 4G | 0.05 | 0.04 | -0.01 s | 0 | 0 | 0 | 0 |
+| 11. On /map, change the dates to 11 and 12 Feb in the picker | Slow 4G | 0.05 | 0.05 | -0.00 s | 0 | 0 | 0 | 0 |
+| 11. On /map, change the dates to 11 and 12 Feb in the picker | 3G | 0.05 | 0.04 | -0.01 s | 0 | 0 | 0 | 0 |
+| 12. On /map?caps=low, change the dates to 11 and 12 Feb (answers cut short, the server is asked) | No throttle | n/a | 0.43 | n/a | n/a | 28 | n/a | 2 |
+| 12. On /map?caps=low, change the dates to 11 and 12 Feb (answers cut short, the server is asked) | Fast 4G | n/a | 0.43 | n/a | n/a | 28 | n/a | 2 |
+| 12. On /map?caps=low, change the dates to 11 and 12 Feb (answers cut short, the server is asked) | Slow 4G | n/a | 0.82 | n/a | n/a | 28 | n/a | 2 |
+| 12. On /map?caps=low, change the dates to 11 and 12 Feb (answers cut short, the server is asked) | 3G | n/a | 2.65 | n/a | n/a | 28 | n/a | 2 |
+
+Scenarios 1, 4 and 6 are timed from navigation start; the others from the click, key or mouse release, after the page had fully loaded. "Drawn" is the same signal as in the first baseline (canvas unchanged for 1.5 s with nothing in flight, or a DOM condition such as the stepper showing "n/N"). One local run of scenario 1 on 3G timed out inside the harness although all 35 of its requests had finished (three separate 3G probes of the same load settled normally), so that median is of 2 runs. The first local run stalled inside the harness at scenario 7 (Slow 4G, the page kept answering), and the local server process later exited during scenario 12 without logging anything; scenarios 7 to 12 were measured again (scenario 12 on a rebuild that only adds the Map page selection fix of stage C).
+
+**Reading.**
+
+- **Opening a page got faster on slow networks, because less is downloaded.** The Map page downloads 600 KB instead of 893 KB (the whole-map file of 337 KB is gone): 7.3 to 6.0 s on Slow 4G and 25.0 to 20.6 s on 3G. Heatmaps: 840 to 498 KB, 23.8 to 20.3 s on 3G. A match from the Matches table: 588 to 224 KB, 5.7 to 3.3 s on Slow 4G and 19.7 to 11.7 s on 3G. Switching the map to Lockdown: 342 to 251 KB, 8.8 to 7.0 s on 3G. On Fast 4G and with no throttling these are within 0.2 s, except the match page, 0.5 s faster on Fast 4G.
+- **The Matches page opens a little slower** (0.40 to 0.77 s with no throttling, 1.05 to 1.33 s on Fast 4G, 11.8 to 13.6 s on 3G): it waits for `/api/meta` (the data version) before it can ask for the three match tables, two round trips in a row instead of two files in parallel.
+- **Things that were instant now wait once for the server.** On the live site the whole map was already in the browser. Now: turning on Human routes takes 0.8 s with no throttling, 2.3 s on Slow 4G and 8.0 s on 3G (186 KB, drawn in batches with the "Loading routes" pill); the first box on the Heatmaps page 0.6 s (58 KB for the other five layers; 3.3 s on 3G); the first box on the Map page 1.0 s (343 KB in 10 requests, the backdrop of whole journeys; 3.2 s on Slow 4G, 11 s on 3G). Each is paid once per tab: a second box took 0.04 s, as before, and turning a layer off and on again asks nothing.
+- **Filter changes stay instant.** With the default layers the answers are complete, so changing the dates was worked out in the browser: 0.05 s and no request, the same as before. With `?caps=low` (answers cut short, so the server is asked) the same change took 0.43 s with no throttling or on Fast 4G, 0.82 s on Slow 4G and 2.65 s on 3G (28 KB in 2 requests), with the old markers dimmed meanwhile; the live site has no such knob, so there is no "before".
+- **Zooming the heatmap to 16x** costs about the same (0.53 to 0.65 s with no throttling, +0.1 to +0.2 s throttled): both versions are dominated by loading the large map picture (489 KB); the new one also loads 4 detail tiles.
+- **A sleeping database** (Neon's free plan sleeps after 5 minutes idle): loading `/map` after 6.5 minutes with no requests from this machine, the first API request (`/api/meta`) took 1.56 s against 0.34 s on the next load, and every layer of the map had arrived 2.9 s after the first API request against 1.3 s. So the first visitor after a quiet spell waits about 1.2 to 1.6 s more. (Other local projects on the same machine could in principle have used the database during the wait; the 1.2 s jump of the first request says it was asleep.)
+- **CDN caching.** The same Cache-Control header as on main. Measured on the live site's own API routes (main's versions, same header), because the preview could not be reached: a new URL was a MISS (`/api/meta` 0.97 s, a heatmap 0.27 s) and the same URL right after a HIT (0.12 s and 0.11 s). On Vercel, most of the "wait once" times above would be CDN hits for every visitor after the first.
+- **Where it matters.** On Fast 4G and better, every difference is under about 1.1 s. On Slow 4G and 3G, opening the Map, Heatmaps and match pages or switching the map gains 0.5 to 8 s, the Matches page loses 0.5 to 1.8 s, and first-time actions (routes on, first box) lose 2 to 11 s. At a full month of data the old design could not load at all (the Ambrose Valley file alone would be 65 MB or more); the new one keeps each answer bounded.
