@@ -7,7 +7,9 @@ import { clockPHT, dayLabel, loadSpawns, mmss, shortId, type Ev, type Journey, t
 import { around, Boxes, groupPoints, iconBox, place, spread, type Placed } from "@/lib/cluster";
 import { COLOR, LCOL, MARK_FAR, markSize, sprite, trueSize, VIEW_MID, VIEW_NEAR, whoOf } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
-import { cut, type Cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
+import { chosen, cut, type Cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
+import { INF_MARKERS, infShown, infSprite, untrackedNote, useInfView, type InfMarker, type Item } from "@/lib/inferred";
+import { drawMarks, drawZoneLabels, drawZones, InferredPanel, InferredTip, itemsOfJourney, itemTip, useInferred, useInfParts, zoneAt, zoneTip, type InfTip } from "./Inferred";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
 import PlayerCard, { cardHeight } from "./PlayerCard";
@@ -60,6 +62,8 @@ interface Hit {
   group?: boolean;
   /** a route line: it has no moment of its own */
   route?: boolean;
+  /** an inferred thing: its sentence, how sure we are and the numbers behind it */
+  inf?: InfTip;
 }
 
 /** one player of one match: journey numbers repeat between matches, so both are needed */
@@ -286,6 +290,11 @@ export default function MapPage() {
   const areas = useMemo(() => spawns?.[scope.map] || [], [spawns, scope.map]);
 
   const c = useMemo(() => (meta && data ? cut(meta, data, scope) : null), [meta, data, scope]);
+  // the inferred layer: shown only for the chosen matches, like every other layer (exit zones are map-wide)
+  const inf = useInferred(meta, scope.map);
+  const ist = useInfView();
+  const chosenK = useMemo(() => (info ? chosen(info, scope).map((m) => m.k) : null), [info, scope]);
+  const infParts = useInfParts(inf, chosenK);
   const parts = useMemo(() => {
     if (!c) return null;
     const ev = Object.fromEntries(EVENT_IDS.map((id) => [id, [] as Ev[]])) as Record<LayerId, Ev[]>;
@@ -511,6 +520,8 @@ export default function MapPage() {
       }
       ctx.restore();
       ctx.globalAlpha = 1;
+      // inferred exit zones lie on the ground like spawn areas, under every marker
+      if (inf && infShown(ist, "zones")) drawZones(ctx, m, inf.zones);
       const vis = m.visible();
       // icons follow the map the same way players do on a match's Live Map
       const size = markSize(m);
@@ -611,6 +622,9 @@ export default function MapPage() {
         }
       }
       ctx.globalAlpha = 1;
+      // inferred markers: few, and hollow with a dashed ring, so they go on top of the logged ones
+      if (infParts) drawMarks(ctx, m, infParts, ist, size, off);
+      if (inf && infShown(ist, "zones")) drawZoneLabels(ctx, m, inf.zones);
       if (ctx !== real) {
         // everything painted so far is "the rest": it goes on the map faint, as one picture
         real.save();
@@ -705,8 +719,11 @@ export default function MapPage() {
         const p0 = startOf(j);
         if (p0) put(sprite("first", who), p0[0], p0[1]);
         for (const e of sel.events) put(sprite(e.g, e.g === "storm" ? undefined : who), e.u, e.v);
+        for (const it of itemsOfJourney(inf, ist, j)) put(infSprite(it.type as InfMarker), it.u, it.v);
       }
     };
+    const infHit = (it: Item): Hit => ({ u: it.u, v: it.v, title: inf?.rules[it.type]?.name ?? it.type, m: it.m, t: it.t, j: it.j, inf: itemTip(it) });
+    const selInf = sel ? itemsOfJourney(inf, ist, sel.j) : [];
     const near = (u: number, v: number): Hit | null => {
       let best: Hit | null = null,
         bd = Math.max(8, markSize(mv) * 0.45) / mv.k;
@@ -726,6 +743,7 @@ export default function MapPage() {
         const p0 = startOf(j);
         if (p0) tryAt(p0[0], p0[1], () => ({ u: p0[0], v: p0[1], title: WHAT[j.bot ? "spawnB" : "spawnH"], m: j.m, t: j.firstT, j: j.j }));
         if (!j.died) tryAt(j.endU, j.endV, () => ({ u: j.endU, v: j.endV, title: WHAT[j.bot ? "lastB" : "lastH"], m: j.m, t: j.lastT, j: j.j }));
+        for (const it of selInf) tryAt(it.u, it.v, () => infHit(it));
         if (best) return best;
       }
       // everything of the box's players is drawn, so all of it can be pointed at
@@ -761,7 +779,31 @@ export default function MapPage() {
       }
       for (const j of [...(on.lastH ? parts.lastH : []), ...(on.lastB ? parts.lastB : [])])
         tryAt(j.endU, j.endV, () => ({ u: j.endU, v: j.endV, title: WHAT[j.bot ? "lastB" : "lastH"], m: j.m, t: j.lastT, j: j.j }));
+      // inferred markers are drawn on top, so they win a tie
+      if (infParts)
+        for (const k of INF_MARKERS) {
+          if (!infShown(ist, k)) continue;
+          for (const it of infParts.marks[k]) {
+            const d = Math.hypot(it.u - u, it.v - v);
+            if (d <= bd + 1e-9) {
+              bd = d;
+              best = infHit(it);
+            }
+          }
+        }
       if (best) return best;
+      // an inferred exit zone: map-wide, like a spawn area
+      if (inf && infShown(ist, "zones")) {
+        const z = zoneAt(mv, inf.zones, mv.X(u), mv.Y(v));
+        if (z)
+          return {
+            u: z.u,
+            v: z.v,
+            title: `Exit zone ${z.id} (${z.name})`,
+            note: "All 5 days, not filtered",
+            inf: zoneTip(inf, z),
+          };
+      }
       // no icon under the mouse: the nearest route line (the selected player's route is always shown)
       const reach = ROUTE_REACH / mv.k;
       let rj: Journey | null = null,
@@ -813,7 +855,7 @@ export default function MapPage() {
         else if (!boxed?.list.length) setPick(null);
       },
     });
-  }, [mv, parts, on, c, sel, areas, boxed, choose]);
+  }, [mv, parts, on, c, sel, areas, boxed, choose, inf, ist, infParts]);
 
   // Esc lets go of the selected player, once no tool, selected area or measurement is left to cancel
   useEffect(() => {
@@ -890,14 +932,24 @@ export default function MapPage() {
           {GROUPS.map((g) => category(g))}
           {category("Last seen")}
           {category("Routes")}
+          <InferredPanel st={ist} parts={infParts} missing={inf === null} disabled={!!sel} />
         </div>
       </div>
       <div className="stage">
         <canvas ref={canvasRef} aria-label="Map" />
         {!c ? <div className="stage-msg">Loading the map data</div> : null}
         {tip ? (
-          <div className="maptip" style={{ left: tip.x, top: tip.y }}>
+          <div
+            className="maptip"
+            style={
+              tip.h.inf
+                ? // the inferred card is wide and tall: kept inside the map, and below the point near the top
+                  { left: Math.min(Math.max(tip.x, 166), (mv?.w ?? 1e5) - 166), top: tip.y, transform: tip.y < 300 ? "translate(-50%, 18px)" : undefined }
+                : { left: tip.x, top: tip.y }
+            }
+          >
             <p className="t14">{tip.h.title}</p>
+            {tip.h.inf ? <InferredTip d={tip.h.inf} /> : null}
             <p className="t12">{tipMatch ? `Match ${shortId(tipMatch.id)}${tip.h.route ? "" : ` at ${mmss(tip.h.t ?? 0)}`} · ${dayLabel(tipMatch.day)} ${clockPHT(tipMatch.start)}` : tip.h.note}</p>
           </div>
         ) : null}
@@ -907,6 +959,7 @@ export default function MapPage() {
             events={sel.events}
             match={selMatch}
             peers={data?.byMatch.get(sel.j.m)?.journeys || []}
+            noteFor={ist.all && inf ? (e) => untrackedNote(inf, e) : undefined}
             onPick={(j, t) => choose({ m: sel.j.m, j, t })}
             onShowRoute={() => showRoute(sel.j)}
             tallest={boxedHeight}
