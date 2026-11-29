@@ -142,6 +142,44 @@ The old form `layer=deaths&actor=human|bot|all` still works (default `traffic`, 
 
 Examples: `layers=kills` 3.6 KB, 0.10 s; the six page layers 63 KB, 0.35 s; the six layers with `humans=2-` (per-match path) 0.5 KB, 0.27 s.
 
+### GET /api/heatmap/tile?map=...&layer=...&level=...&x=...&y=...[&filter]
+
+One tile of a sharper heatmap, for the part of the map the Heatmaps page is zoomed into (added 29 Nov 2026, "heat detail on zoom"; see DECISIONS.md). The answer has a fixed largest size however much data exists.
+
+The tile scheme works like map tiles. Level `L` splits the map into `2^L` by `2^L` tiles; `x` is the column and `y` the row, both from 0 at the top left. Each tile is answered as `side` by `side` cells, where `side` is the map's heat grid (256). So level `L` has `256 * 2^L` cells across the whole map, and a tile never holds more than 65,536 cells. Level 0 is `/api/heatmap` itself.
+
+| Level | Tiles | Cells across the map | One cell on Ambrose Valley (900 m) | Used by the page (1440 by 900 window) |
+|---|---|---|---|---|
+| 1 | 2 by 2 | 512 | 1.76 m | from 1.6x |
+| 2 | 4 by 4 | 1,024 | 0.88 m | from 3.3x |
+| 3 | 8 by 8 | 2,048 | 0.44 m | from 6.5x |
+| 4 | 16 by 16 | 4,096 | 0.22 m | from 13x up to 16x |
+
+| Parameter | Meaning | Limits |
+|---|---|---|
+| `layer` | one layer, `name` or `name:human` / `name:bot` | `samples`, `kills`, `deaths`, `killed`, `storm`, `loot`. `traffic` (each journey once per cell) and `last_seen` are refused: they cannot be split into finer cells and still add up |
+| `level` | detail level | 1 to 4 |
+| `x`, `y` | the tile | 0 to `2^level - 1` |
+| filter | the shared filter, as every route | |
+
+```json
+{
+  "map": "AmbroseValley", "layer": "kills", "level": 4, "x": 8, "y": 8,
+  "side": 256, "grid": 4096,
+  "rect": {"u0": 5000, "v0": 5000, "u1": 5625, "v1": 5625},
+  "max": 3, "total": 143,
+  "cells": [2, 139, 1, 2, 208, 1, 5, 185, 2]
+}
+```
+
+- `cells` is a flat list of triples `gx, gy, count` inside the tile, sorted by `gx` then `gy`, each from 0 to `side - 1`. The cell's column on the whole map is `x * side + gx`; its centre in map units is `(x * side + gx + 0.5) * 10000 / grid`.
+- `rect` is the tile in map units (0 to 10000). The first and last tiles of a row or column also count rows that lie just outside the map, in their edge cells, as the whole-map grid does.
+- Counted from the raw rows inside the tile (`events` and `positions`, both indexed on `(map_id, u, v)`), with the rule of the pre-counted tables: a row belongs to cell `floor(u * grid)` clipped to the map; event layers add up `n`; `samples` counts movement samples; the actor is the player who logged the row. Because `grid` is the whole-map grid times a power of two, the cells of a tile added up in blocks of `2^level` by `2^level` give exactly the cells of `/api/heatmap` for the same filter. `scripts/check_api.py` checks this for every map, the six page layers plus `deaths:human`, four filters, all four level 1 tiles and the busiest tiles of levels 2 to 4.
+- The same cache headers as every route. Tiles are fixed, so the same place at the same level is the same URL for everyone.
+- A filter too long for a URL is POSTed to `/api/heatmap/tile` as for the other routes.
+
+Measured 29 Nov 2026 (`next dev` on a laptop in India, production Neon in Singapore, gzip): Human Traffic on Ambrose Valley, the heaviest page layer, while zooming from 1x to 16x in steps on its busiest spot: level 1 tiles 6.6 to 20.6 KB compressed (the largest answer seen, 70 KB unpacked, 0.6 s), level 2 2.6 to 13.5 KB, level 3 1.7 to 7.1 KB, level 4 0.6 to 3.9 KB, 0.13 to 0.4 s each. In the database (`explain analyze`): a level 4 traffic tile on the busiest spot with a match-level filter 22 ms (bitmap scan of `positions_map_uv`), a level 4 kills tile 9 ms (`events_map_uv`), a level 1 tile (a quarter of the map, read by a sequential scan, which is cheaper there) 26 ms.
+
 ### GET /api/events?map=...[&groups=kill,death,storm,loot][&actor=all][&u0&v0&u1&v1][&cap=25000][&cell=157][&filter]
 
 Event markers of a map.

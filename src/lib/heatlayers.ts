@@ -23,3 +23,14 @@ export const HEAT_LAYERS: HeatDef[] = [
 export const HEAT_GROUPS = ["Combat", "Loot", "Movement"];
 /** every layer of the page, as /api/heatmap names them */
 export const HEAT_API = HEAT_LAYERS.map((l) => l.api);
+
+/**
+ * Heat detail on zoom (/api/heatmap/tile). Level L splits the map into 2^L by 2^L tiles, and each tile
+ * is answered as a grid of the map's heat grid (256) cells per side, so level L has 256 * 2^L cells
+ * across the whole map and a tile never holds more than 256 * 256 cells. Level 0 is the whole-map grid
+ * of /api/heatmap. Level 4 (4096 cells across, about 0.22 m on Ambrose Valley) is as sharp as the
+ * renderer can draw at the largest zoom (16x); see DECISIONS.md.
+ */
+export const HEAT_TILE_MAX_LEVEL = 4;
+/** the layers a tile can count: the ones whose count can be split into finer cells */
+export const HEAT_TILE_NAMES = ["samples", "kills", "deaths", "killed", "storm", "loot"] as const;

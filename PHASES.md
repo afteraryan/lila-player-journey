@@ -275,6 +275,16 @@ To do:
 
 What was learned: (filled in when the phase is done)
 
+Added 29 Nov 2026 (branch `heat-detail-on-zoom`, off `viewer-on-database`): heat detail on zoom. Decision and design in DECISIONS.md, the route in `docs/API.md`.
+
+- Done: `/api/heatmap/tile` answers one tile of a sharper grid (levels 1 to 4, 256 by 256 cells per tile, at most 65,536 cells per answer), counted from the raw `events` and `positions` rows inside the tile with the full shared filter.
+- Done: the Heatmaps page asks for the tiles covering the view when the view settles at a zoom where the whole-map grid is too coarse, draws what it has at once (coarser tiles in memory, else the whole-map grid), shows the "Loading heatmap" pill, and draws the sharp heat when the tiles arrive. Tiles stay in memory by URL; going back to a place costs no request. The hover count uses the tiles.
+- Done: at 16x the page now shows the same separate dots for single events as the old page; compared side by side with the live site at 1x, 4x, 8x and 16x for kill locations, loot, human and bot traffic on Ambrose Valley and kills and human traffic on Lockdown and Grand Rift.
+- Done: `scripts/check_api.py` checks that the fine cells add up exactly to the whole-map grid (every map, seven layers, four filters) and that bad tile parameters are refused.
+- Learned: `MapView` does not call `onIdle` after a drag that stops before the mouse is let go, so the heat was never drawn again after such a pan (also on the live site). The Heatmaps page works around it; the one-line fix belongs in `src/lib/mapview.ts`.
+- Learned: in this sample only one match has two or more humans (Ambrose Valley, 13 Feb), so `humans=2-` gives a one-match heatmap.
+- Pending: if level 1 and 2 tiles get slow at real scale (they read a quarter and a sixteenth of the map's rows), pre-count those two levels at load.
+
 ## Phase 5: go live and write up (not started)
 
 Goal: everything LILA needs is in the public repo and the link works without help.
