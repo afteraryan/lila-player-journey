@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckIcon } from "@heroicons/react/16/solid";
+import { XMarkIcon } from "@heroicons/react/20/solid";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clockPHT, dayLabel, loadSpawns, mmss, shortId, type Ev, type Journey, type MapId, type SpawnArea } from "@/lib/data";
@@ -10,6 +11,7 @@ import type { Area, MapView } from "@/lib/mapview";
 import { cut, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, useView, type LayerId } from "@/lib/store";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
+import { Glyph } from "./Glyph";
 import { CheckRow, LayerIcon, useMapData, useMeta } from "./ui";
 
 const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
@@ -55,6 +57,56 @@ interface Hit {
   note?: string;
   /** a group of several events: a click zooms in on it */
   group?: boolean;
+  /** a route line: it has no moment of its own */
+  route?: boolean;
+}
+
+/** one player of one match: journey numbers repeat between matches, so both are needed */
+interface Who {
+  m: number;
+  j: number;
+}
+const sameWho = (a: Who | null, b: Who | null) => (a && b ? a.m === b.m && a.j === b.j : a === b);
+/**
+ * While a player is selected, everything else is painted on a layer of its own and that layer is put
+ * on the map this faint. Fading it as one picture keeps a pile of icons as faint as a single one.
+ */
+const FADE = 0.2;
+/** how near the mouse must be to a route line to point at it, in pixels */
+const ROUTE_REACH = 6;
+
+/** squared distance from a point to the nearest part of a journey's route, in map units */
+function routeDist2(j: Journey, u: number, v: number): number {
+  let best = Infinity;
+  for (const s of j.segs) {
+    if (s.length === 2) best = Math.min(best, (s[0] - u) ** 2 + (s[1] - v) ** 2);
+    for (let i = 2; i < s.length; i += 2) {
+      const ax = s[i - 2],
+        ay = s[i - 1],
+        dx = s[i] - ax,
+        dy = s[i + 1] - ay;
+      const len = dx * dx + dy * dy;
+      const t = len ? Math.min(1, Math.max(0, ((u - ax) * dx + (v - ay) * dy) / len)) : 0;
+      const d = (ax + dx * t - u) ** 2 + (ay + dy * t - v) ** 2;
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+/** the box around every position of a journey: [u0, v0, u1, v1] */
+function boxOf(j: Journey): [number, number, number, number] {
+  let u0 = Infinity,
+    v0 = Infinity,
+    u1 = -Infinity,
+    v1 = -Infinity;
+  for (const s of j.segs)
+    for (let i = 0; i < s.length; i += 2) {
+      if (s[i] < u0) u0 = s[i];
+      if (s[i] > u1) u1 = s[i];
+      if (s[i + 1] < v0) v0 = s[i + 1];
+      if (s[i + 1] > v1) v1 = s[i + 1];
+    }
+  return [u0, v0, u1, v1];
 }
 const WHAT: Record<LayerId, string> = {
   spawnH: "Human spawn (first position logged)",
@@ -99,6 +151,12 @@ export default function MapPage() {
   const info = meta?.mapById[scope.map];
   const [canvasRef, mv] = useMapView(meta ? scope.map : null, info?.scale ?? 1000);
   const [tip, setTip] = useState<{ x: number; y: number; h: Hit } | null>(null);
+  /** the selected player, and the second their Live Map opens at */
+  const [pick, setPick] = useState<(Who & { t: number }) | null>(null);
+  /** the player under the mouse: kept outside React state so moving the mouse only repaints the canvas */
+  const hov = useRef<Who | null>(null);
+  /** the canvas everything but the selected player is painted on while a player is selected */
+  const restLayer = useRef<HTMLCanvasElement | null>(null);
   const [spawns, setSpawns] = useState<Record<MapId, SpawnArea[]> | null>(null);
   useEffect(() => {
     if (!meta) return;
@@ -134,8 +192,22 @@ export default function MapPage() {
     count.lastB = lastB.length;
     count.areaH = areas.filter((a) => !a.bot).length;
     count.areaB = areas.filter((a) => a.bot).length;
-    return { ev, count, humans, bots, lastH, lastB, pathH: routePath(humans), pathB: routePath(bots) };
+    const boxes = new Map<Journey, [number, number, number, number]>();
+    for (const j of c.journeys) boxes.set(j, boxOf(j));
+    return { ev, count, humans, bots, lastH, lastB, pathH: routePath(humans), pathB: routePath(bots), boxes };
   }, [c, areas]);
+
+  // the selected player with their route and events; null once the filters no longer show their match
+  const sel = useMemo(() => {
+    if (!c || !pick) return null;
+    const j = c.journeys.find((x) => x.m === pick.m && x.j === pick.j);
+    if (!j) return null;
+    const events = c.events.filter((e) => e.m === pick.m && e.j === pick.j);
+    // loot first, kills and deaths on top of it
+    const rank = { loot: 0, death: 1, storm: 1, kill: 2 };
+    events.sort((a, b) => rank[a.g] - rank[b.g]);
+    return { j, events, path: routePath([j]), t: pick.t };
+  }, [c, pick]);
 
   // the grouped icons of the last zoom level drawn, kept so dragging the map does not regroup them
   const grouped = useRef<{ key: string; src: unknown; items: GroupIcon[]; k: number } | null>(null);
@@ -180,9 +252,21 @@ export default function MapPage() {
       }
       return (grouped.current = { key, src: parts, items, k });
     };
-    const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
+    const draw = (real: CanvasRenderingContext2D, m: MapView) => {
       if (!parts || !c) return;
       const few = c.matches === 1;
+      let ctx = real;
+      if (sel) {
+        const cv = restLayer.current || (restLayer.current = document.createElement("canvas"));
+        if (cv.width !== real.canvas.width || cv.height !== real.canvas.height) {
+          cv.width = real.canvas.width;
+          cv.height = real.canvas.height;
+        }
+        ctx = cv.getContext("2d")!;
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        ctx.setTransform(m.dpr, 0, 0, m.dpr, 0, 0);
+      }
       ctx.save();
       ctx.translate(m.X(0), m.Y(0));
       ctx.scale(m.k, m.k);
@@ -318,6 +402,49 @@ export default function MapPage() {
           ctx.drawImage(sp, x - h, y - h, size, size);
         }
       }
+      ctx.globalAlpha = 1;
+      if (ctx !== real) {
+        // everything painted so far is "the rest": it goes on the map faint, as one picture
+        real.save();
+        real.setTransform(1, 0, 0, 1, 0, 0);
+        real.globalAlpha = FADE;
+        real.drawImage(ctx.canvas, 0, 0);
+        real.restore();
+        ctx = real;
+      }
+      // one route drawn on top of everything: a dark edge first, so it reads on any ground
+      const lift = (path: Path2D, bot: boolean, width: number) => {
+        ctx.save();
+        ctx.translate(m.X(0), m.Y(0));
+        ctx.scale(m.k, m.k);
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "rgba(0,0,0,0.85)";
+        ctx.lineWidth = (width + 2.6) / m.k;
+        ctx.stroke(path);
+        ctx.strokeStyle = bot ? COLOR.bot : COLOR.human;
+        ctx.lineWidth = width / m.k;
+        ctx.stroke(path);
+        ctx.restore();
+      };
+      // the player under the mouse: their route, so it is clear what a click would select
+      const h = hov.current;
+      if (h && !(sel && sameWho(h, sel.j))) {
+        const j = c.journeys.find((x) => x.m === h.m && x.j === h.j);
+        if (j) lift(routePath([j]), j.bot, 2);
+      }
+      // the selected player goes last, above every other route, icon and count
+      if (sel) {
+        const j = sel.j,
+          who = whoOf(j.bot),
+          s = Math.max(22, size * 1.15);
+        lift(sel.path, j.bot, 3);
+        const put = (sp: HTMLCanvasElement, u: number, v: number) => ctx.drawImage(sp, m.X(u) - s / 2, m.Y(v) - s / 2, s, s);
+        if (!j.died) put(sprite("last", who), j.endU, j.endV);
+        const p0 = startOf(j);
+        if (p0) put(sprite("first", who), p0[0], p0[1]);
+        for (const e of sel.events) put(sprite(e.g, e.g === "storm" ? undefined : who), e.u, e.v);
+      }
     };
     const near = (u: number, v: number): Hit | null => {
       let best: Hit | null = null,
@@ -331,6 +458,15 @@ export default function MapPage() {
         }
       };
       const evHit = (id: LayerId, e: Ev): Hit => ({ u: e.u, v: e.v, title: WHAT[id] + (e.n > 1 ? `, ${e.n} times in the same second` : ""), m: e.m, t: e.t, j: e.j });
+      // the selected player's icons are drawn on top, so they are also pointed at first
+      if (sel) {
+        const j = sel.j;
+        for (const e of sel.events) tryAt(e.u, e.v, () => evHit(layerOf(e), e));
+        const p0 = startOf(j);
+        if (p0) tryAt(p0[0], p0[1], () => ({ u: p0[0], v: p0[1], title: WHAT[j.bot ? "spawnB" : "spawnH"], m: j.m, t: j.firstT, j: j.j }));
+        if (!j.died) tryAt(j.endU, j.endV, () => ({ u: j.endU, v: j.endV, title: WHAT[j.bot ? "lastB" : "lastH"], m: j.m, t: j.lastT, j: j.j }));
+        if (best) return best;
+      }
       const groups = mv.zoom < VIEW_NEAR ? grouped.current : null;
       if (groups)
         for (const a of groups.items) {
@@ -355,7 +491,23 @@ export default function MapPage() {
       for (const j of [...(on.lastH ? parts.lastH : []), ...(on.lastB ? parts.lastB : [])])
         tryAt(j.endU, j.endV, () => ({ u: j.endU, v: j.endV, title: WHAT[j.bot ? "lastB" : "lastH"], m: j.m, t: j.lastT, j: j.j }));
       if (best) return best;
-      // no icon under the mouse: a spawn area, the smallest one that holds the point
+      // no icon under the mouse: the nearest route line (the selected player's route is always shown)
+      const reach = ROUTE_REACH / mv.k;
+      let rj: Journey | null = null,
+        rd = reach * reach;
+      for (const j of c ? c.journeys : []) {
+        if (!(j.bot ? on.routeB : on.routeH) && !(sel && sel.j === j)) continue;
+        const b = parts.boxes.get(j);
+        if (!b || u < b[0] - reach || u > b[2] + reach || v < b[1] - reach || v > b[3] + reach) continue;
+        const d = routeDist2(j, u, v);
+        if (d <= rd) {
+          rd = d;
+          rj = j;
+        }
+      }
+      const r = rj as Journey | null;
+      if (r) return { u, v, title: r.bot ? "Bot route" : "Human route", m: r.m, t: r.firstT, j: r.j, route: true };
+      // no icon or route under the mouse: a spawn area, the smallest one that holds the point
       let ar: SpawnArea | null = null;
       for (const a of areas) if ((a.bot ? on.areaB : on.areaH) && Math.hypot(a.u - u, a.v - v) <= a.r && (!ar || a.r < ar.r)) ar = a;
       const a = ar as SpawnArea | null;
@@ -367,18 +519,43 @@ export default function MapPage() {
         const best = near(u, v);
         mv.setHot(!!best && (best.m != null || !!best.group));
         setTip((old) => (best ? { x: mv.X(best.u), y: mv.Y(best.v), h: best } : old ? null : old));
+        const w = best && best.m != null && best.j != null ? { m: best.m, j: best.j } : null;
+        if (!sameWho(w, hov.current)) {
+          hov.current = w;
+          mv.invalidate();
+        }
       },
       onLeave: () => {
         mv.setHot(false);
         setTip(null);
+        if (hov.current) {
+          hov.current = null;
+          mv.invalidate();
+        }
       },
+      // a click selects the player of a route or an icon; a click on empty ground lets go of them
       onClick: (u, v) => {
         const best = near(u, v);
         if (best?.group) mv.zoomBy(2.2, mv.X(best.u), mv.Y(best.v));
-        else if (best && best.m != null && info) router.push(`/matches/${info.matches[best.m].id}/live-map?t=${Math.max(0, (best.t ?? 0) - 3)}&p=${best.j}`);
+        else if (best && best.m != null && best.j != null) setPick({ m: best.m, j: best.j, t: best.t ?? 0 });
+        else setPick(null);
       },
     });
-  }, [mv, parts, on, c, info, router, areas]);
+  }, [mv, parts, on, c, sel, areas]);
+
+  // Esc lets go of the selected player, once no tool, selected area or measurement is left to cancel
+  useEffect(() => {
+    if (!mv || !sel) return;
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.key !== "Escape" || (t && t.tagName === "INPUT") || document.querySelector(".overlay")) return;
+      if (mv.tool !== "pointer" || mv.sel || mv.meas) return;
+      setPick(null);
+    };
+    // capture: this must read the map's tools before the map's own Esc handler clears them
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [mv, sel]);
 
   const rowsFor = (a: Area): AreaRow[] => {
     if (!parts) return [];
@@ -398,10 +575,11 @@ export default function MapPage() {
   };
 
   const tipMatch = tip && info && tip.h.m != null ? info.matches[tip.h.m] : null;
+  const selMatch = sel && info ? info.matches[sel.j.m] : null;
   const group = (g: string) => LAYERS.filter((l) => l.group === g);
   /** one category: its heading with the checkbox for all of it, then its layers */
   const category = (g: string) => (
-    <fieldset className="fs" key={g} aria-label={g}>
+    <fieldset className="fs" key={g} aria-label={g} disabled={!!sel}>
       {catHead(g, group(g))}
       {group(g).map((l) => (
         <CheckRow key={l.id} checked={on[l.id]} onChange={(v) => setLayer(l.id, v)} icon={l.id} name={l.name} count={parts?.count[l.id] ?? 0} />
@@ -435,7 +613,7 @@ export default function MapPage() {
       <div className="panel">
         <h3>Map</h3>
         <MapCard meta={meta} />
-        <div className="panel-scroll">
+        <div className={`panel-scroll${sel ? " layers-off" : ""}`} title={sel ? "Clear the selected player to change the layers" : undefined}>
           {category("Spawn")}
           {GROUPS.map((g) => category(g))}
           {category("Last seen")}
@@ -448,8 +626,25 @@ export default function MapPage() {
         {tip ? (
           <div className="maptip" style={{ left: tip.x, top: tip.y }}>
             <p className="t14">{tip.h.title}</p>
-            <p className="t12">{tipMatch ? `Match ${shortId(tipMatch.id)} at ${mmss(tip.h.t ?? 0)} · ${dayLabel(tipMatch.day)} ${clockPHT(tipMatch.start)}` : tip.h.note}</p>
+            <p className="t12">{tipMatch ? `Match ${shortId(tipMatch.id)}${tip.h.route ? "" : ` at ${mmss(tip.h.t ?? 0)}`} · ${dayLabel(tipMatch.day)} ${clockPHT(tipMatch.start)}` : tip.h.note}</p>
           </div>
+        ) : null}
+        {sel && selMatch ? (
+          <section className="pickcard" aria-label="Selected player">
+            <Glyph k={sel.j.bot ? "b" : "h"} size={22} />
+            <div>
+              <p className="t14">{sel.j.name}</p>
+              <p className="t12">
+                Match {shortId(selMatch.id)} · {dayLabel(selMatch.day)} {clockPHT(selMatch.start)}
+              </p>
+            </div>
+            <button className="btn" onClick={() => router.push(`/matches/${selMatch.id}/live-map?t=${Math.max(0, sel.t - 3)}&p=${sel.j.j}`)}>
+              Open in Live Map
+            </button>
+            <button className="xbtn" onClick={() => setPick(null)} aria-label="Clear the selected player" title="Clear the selected player (Esc)">
+              <XMarkIcon />
+            </button>
+          </section>
         ) : null}
         <MapTools mv={mv} firstCol="Event" valueCol="Count" rowsFor={rowsFor} />
         <ZoomButtons mv={mv} />
