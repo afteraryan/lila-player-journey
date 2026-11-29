@@ -7,6 +7,7 @@ import { clockPHT, dayLabel, mmss, shortId, shortPlayer, type Ev, type Journey, 
 import { COLOR, type GlyphKey } from "@/lib/markers";
 import { Glyph, ViewIcon } from "./Glyph";
 import { UntrackedNote } from "./Inferred";
+import { Bar } from "./Loading";
 
 /** what one row of the card shows: an event of the player, or where their route starts and ends */
 type Kind = "first" | "last" | "kill" | "death" | "storm" | "loot";
@@ -27,8 +28,10 @@ const BAR: [Kind, string][] = [
 ];
 const BAR_QUIET = "rgb(255 255 255 / 0.3)";
 
+/** what the list needs of a journey: when it starts and ends and whether it died */
+type Span = Pick<Journey, "firstT" | "lastT" | "died">;
 /** the player's events by minute of the match, in the order they happened */
-function byMinute(j: Journey, events: Ev[]): { minute: number; rows: Row[]; bar: string }[] {
+function byMinute(j: Span, events: Ev[]): { minute: number; rows: Row[]; bar: string }[] {
   const list: Row[] = [{ t: j.firstT, k: "first", n: 1 }];
   for (const e of [...events].sort((a, b) => a.t - b.t)) {
     // identical rows of the same second were merged in the data: loot keeps its count, a fight gets its rows back
@@ -57,7 +60,7 @@ const BLOCK_GAP = 5;
 const LOOT_PER_LINE = 9; // loot icons that fit on one line of a row
 const LOOT_LINE_H = 24;
 /** how tall the card of this player is, in pixels */
-export function cardHeight(j: Journey, events: Ev[]): number {
+export function cardHeight(j: Span, events: Ev[]): number {
   let h = TOP_H;
   for (const b of byMinute(j, events)) {
     h += BLOCK_GAP;
@@ -72,6 +75,74 @@ function Chevrons({ left }: { left?: boolean }) {
     <svg className="jc-arw" width="12" height="10" viewBox="0 0 12 10" style={left ? { transform: "scaleX(-1)" } : undefined} aria-hidden="true">
       <path d="M1.5 1.5L5 5 1.5 8.5M6.5 1.5L10 5 6.500 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/** the players a drawn box selects, as the card steps through them; `loading` while the server works them out */
+export interface Step {
+  index: number;
+  total: number;
+  go: (d: 1 | -1) => void;
+  loading?: boolean;
+}
+/** "3/10" between two chevrons in the card's right tab; a spinner in place of the numbers while the list loads */
+function Stepper({ step }: { step?: Step }) {
+  if (!step) return null;
+  return (
+    <>
+      <span className="jc-step" role="group" aria-label="Players in the selected area">
+        <button onClick={() => step.go(-1)} disabled={step.loading} aria-label="Previous player in the selected area" title="Previous player in the selected area">
+          <ChevronLeftIcon />
+        </button>
+        {step.loading ? (
+          <span title="Finding the players in the selected area" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 28 }}>
+            <i className="spin" role="img" aria-label="Finding the players in the selected area" />
+          </span>
+        ) : (
+          <span title={step.index < 0 ? `This player is not one of the ${step.total} in the selected area` : `Player ${step.index + 1} of the ${step.total} in the selected area`}>
+            {step.index < 0 ? "–" : step.index + 1}/{step.total}
+          </span>
+        )}
+        <button onClick={() => step.go(1)} disabled={step.loading} aria-label="Next player in the selected area" title="Next player in the selected area">
+          <ChevronRightIcon />
+        </button>
+      </span>
+      <i className="jc-dv" />
+    </>
+  );
+}
+
+/**
+ * The card in its place while the selected player's match (or a box's list of players) loads:
+ * the same tabs, grey bars where the lines will be.
+ */
+export function PlayerCardWaiting({ step, onClose, label }: { step?: Step; onClose: () => void; label: string }) {
+  return (
+    <section className="jcard waiting" aria-label={label} aria-busy="true">
+      <div className="jc-tabs">
+        <div className="jc-tab l">
+          <Bar w={20} h={20} round />
+          <Bar w={84} h={12} />
+        </div>
+        <div className="jc-tab r">
+          <Stepper step={step} />
+          <button className="jc-x" onClick={onClose} aria-label="Clear the selected player" title="Clear the selected player (Esc)">
+            <XMarkIcon />
+          </button>
+        </div>
+      </div>
+      <div className="jc-body">
+        <div className="skelstack">
+          <span className="sr-only">{label}</span>
+          {[120, 180, 150, 90, 160].map((w, i) => (
+            <div className="skelline" key={i}>
+              <Bar w={28} h={10} />
+              <Bar w={w} h={12} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -90,6 +161,7 @@ export default function PlayerCard({
   onLive,
   onClose,
   step,
+  waiting,
   tallest,
   noteFor,
 }: {
@@ -108,7 +180,9 @@ export default function PlayerCard({
    * Set while a drawn box holds several players: which of them this is (0 for the first, -1 when this
    * player is not one of them), how many there are, and the way to the next (1) or the one before (-1).
    */
-  step?: { index: number; total: number; go: (d: 1 | -1) => void };
+  step?: Step;
+  /** the next player's match is loading: this card stays, dimmed, until it arrives */
+  waiting?: boolean;
   /**
    * Set while stepping through a box's players: the height in pixels of the tallest card among them.
    * The card's top is then held where that tallest card's top is, so the buttons stay under the mouse,
@@ -157,28 +231,13 @@ export default function PlayerCard({
           </button>
         </div>
         <div className="jc-tab r">
-          {step ? (
-            <>
-              <span className="jc-step" role="group" aria-label="Players in the selected area">
-                <button onClick={() => step.go(-1)} aria-label="Previous player in the selected area" title="Previous player in the selected area">
-                  <ChevronLeftIcon />
-                </button>
-                <span title={step.index < 0 ? `This player is not one of the ${step.total} in the selected area` : `Player ${step.index + 1} of the ${step.total} in the selected area`}>
-                  {step.index < 0 ? "–" : step.index + 1}/{step.total}
-                </span>
-                <button onClick={() => step.go(1)} aria-label="Next player in the selected area" title="Next player in the selected area">
-                  <ChevronRightIcon />
-                </button>
-              </span>
-              <i className="jc-dv" />
-            </>
-          ) : null}
+          <Stepper step={step} />
           <button className="jc-x" onClick={onClose} aria-label="Clear the selected player" title="Clear the selected player (Esc)">
             <XMarkIcon />
           </button>
         </div>
       </div>
-      <div className="jc-body">
+      <div className={`jc-body${waiting ? " dimmed" : ""}`}>
         <div className="jc-head">
           <span className="jc-cal" title={dayLabel(match.day)}>
             <b>{month.toUpperCase()}</b>

@@ -1,56 +1,77 @@
-import { ACTORS } from "@/lib/events";
 import { sql } from "@/lib/server/db";
-import { botFilter, dayRange, intParam, json, mapParam, oneOf, route, type Row } from "@/lib/server/http";
+import { canonicalOf, checkFilter, chosen, MatchIndex, readFilter } from "@/lib/server/filter";
+import { capParam, intParam, json, oneOf, requestParams, route, type Row } from "@/lib/server/http";
+import { segments } from "@/lib/server/journeys";
 
 /**
- * GET /api/paths?map=AmbroseValley&actor=human&from=...&to=...&limit=300
- * The paths of many players on one map, for the overview that layers matches
- * on top of each other. Returns the most recent `limit` journeys; `total`
- * says how many match the filter, so the website can say "showing 300 of 566".
+ * GET /api/paths?map=AmbroseValley[&actor=human][&limit=500&offset=0][&cap=5000][&filter...]
+ * The routes of many journeys, one page at a time, for drawing them over the
+ * map. Each route is split into segments after a gap of more than 60 s, with
+ * the time of every sample (the format of the old viewer files).
  *
- * At real scale nobody can read thousands of overlapping lines, which is what
- * the traffic heatmap is for. This endpoint is for a readable sample.
+ * Journeys with a single movement sample have no line and are left out
+ * (they are in /api/journeys). Journeys are in a fixed order (oldest match
+ * first, then journey number).
+ * The server serves at most `cap` of them over all pages: `total` says how
+ * many match the filter, `complete` whether `cap` covers them all, `next` the
+ * offset of the next page (null after the last page within the cap). So the
+ * page can say "showing 5,000 of 9,000 routes" and draw them in batches.
  */
-export const GET = route(async (request: Request) => {
-  const q = new URL(request.url).searchParams;
-  const map = mapParam(q);
-  const { from, to } = dayRange(q);
-  const bot = botFilter(oneOf(q, "actor", ACTORS, "all"));
-  const limit = intParam(q, "limit", 300, 1000);
+const LIMIT = 500;
+const LIMIT_MAX = 2000;
+const CAP = 5000;
+const CAP_MAX = 20_000;
 
-  const [rows, count] = (await Promise.all([
-    sql`with picked as (
-          select j.match_id, j.j, j.is_bot, j.mixed_signals, j.outcome, m.started_at
-          from journeys j join matches m using (match_id)
-          where m.map_id = ${map} and m.day between ${from}::date and ${to}::date
-            and j.n_positions > 1
-            and (${bot}::boolean is null or j.is_bot = ${bot}::boolean)
-          order by m.started_at desc, j.match_id, j.j
-          limit ${limit}
-        )
-        select p.match_id, p.j, p.is_bot, p.mixed_signals, p.outcome,
-               array_agg(pos.t order by pos.seq) as t,
-               array_agg(round(pos.u::numeric, 4)::real order by pos.seq) as u,
-               array_agg(round(pos.v::numeric, 4)::real order by pos.seq) as v
-        from picked p join positions pos on pos.match_id = p.match_id and pos.j = p.j
-        group by p.match_id, p.j, p.is_bot, p.mixed_signals, p.outcome, p.started_at
-        order by p.started_at desc, p.match_id, p.j`,
-    sql`select count(*)::int as total
-        from journeys j join matches m using (match_id)
-        where m.map_id = ${map} and m.day between ${from}::date and ${to}::date
-          and j.n_positions > 1
-          and (${bot}::boolean is null or j.is_bot = ${bot}::boolean)`,
-  ])) as Row[][];
+async function handler(request: Request) {
+  const { q, post } = await requestParams(request);
+  const f = readFilter(q);
+  const actor = oneOf(q, "actor", ["human", "bot", "all"] as const, "all");
+  const limit = capParam(q, "limit", LIMIT, LIMIT_MAX);
+  const offset = intParam(q, "offset", 0, 10_000_000);
+  const cap = capParam(q, "cap", CAP, CAP_MAX);
+  const bot = actor === "all" ? null : actor === "bot";
+  const take = Math.max(0, Math.min(limit, cap - offset));
 
-  return json({
-    total: count[0].total,
-    paths: rows.map((p) => ({
-      matchId: p.match_id,
-      j: p.j,
-      isBot: p.is_bot,
-      mixedSignals: p.mixed_signals,
-      outcome: p.outcome,
-      path: { t: p.t, u: p.u, v: p.v },
-    })),
+  const [, rows, count] = (await Promise.all([
+    checkFilter(f),
+    take === 0
+      ? Promise.resolve([] as Row[])
+      : sql`with chosen as (${chosen(f)}),
+            picked as (
+              select j.match_id, j.j, j.is_bot, c.started_at
+              from journeys j join chosen c using (match_id)
+              where j.n_positions > 1 and (${bot}::boolean is null or j.is_bot = ${bot}::boolean)
+              order by c.started_at, j.match_id, j.j
+              limit ${take} offset ${offset})
+            select p.match_id, p.j, p.is_bot,
+                   array_agg(pos.t order by pos.seq) as t,
+                   array_agg(round(pos.u * 10000)::int order by pos.seq) as u,
+                   array_agg(round(pos.v * 10000)::int order by pos.seq) as v
+            from picked p join positions pos on pos.match_id = p.match_id and pos.j = p.j
+            group by p.match_id, p.j, p.is_bot, p.started_at
+            order by p.started_at, p.match_id, p.j`,
+    sql`with chosen as (${chosen(f)})
+        select count(*)::int as total from journeys j join chosen c using (match_id)
+        where j.n_positions > 1 and (${bot}::boolean is null or j.is_bot = ${bot}::boolean)`,
+  ])) as [void, Row[], Row[]];
+
+  const total: number = count[0].total;
+  const idx = new MatchIndex();
+  const out = rows.map((r) => {
+    const { segs, times } = segments(r.t, r.u, r.v);
+    return [idx.of(r.match_id), r.j, r.is_bot ? 1 : 0, segs, times];
   });
-});
+  const end = Math.min(total, cap);
+  const next = offset + out.length < end ? offset + out.length : null;
+
+  return json(
+    { map: f.map, total, cap, offset, limit, complete: total <= cap, next, columns: ["m", "j", "bot", "segs", "times"], rows: out, matchIds: idx.ids },
+    {
+      post,
+      canonical: canonicalOf(f, q, { actor: actor === "all" ? null : actor, cap: cap === CAP ? null : cap, limit: limit === LIMIT ? null : limit, offset: offset || null }),
+    },
+  );
+}
+
+export const GET = route(handler);
+export const POST = route(handler);

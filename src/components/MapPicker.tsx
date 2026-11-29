@@ -10,7 +10,7 @@ import { CloseButton, Overlay, usePresence } from "./ui";
 const thumb = (id: MapId) => `/maps/thumb_${id}.webp`;
 
 /** the card at the top of the side panel; a click opens "Map and matches" */
-export function MapCard({ meta }: { meta: Meta | null }) {
+export function MapCard({ meta, onPrefetch }: { meta: Meta | null; onPrefetch?: (s: Scope) => void }) {
   const scope = useView((s) => s.scope);
   const [open, setOpen] = useState(false);
   return (
@@ -26,7 +26,7 @@ export function MapCard({ meta }: { meta: Meta | null }) {
         </span>
         <ChevronUpDownIcon />
       </button>
-      {open && meta ? <Picker meta={meta} start={scope} onClose={() => setOpen(false)} /> : null}
+      {open && meta ? <Picker meta={meta} start={scope} onClose={() => setOpen(false)} onPrefetch={onPrefetch} /> : null}
     </>
   );
 }
@@ -49,8 +49,19 @@ const COLS: { k: SortKey; name: string; tip: string; num?: boolean }[] = [
   { k: "p", name: "Players", tip: "Humans plus bots", num: true },
 ];
 
-function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: () => void }) {
+/**
+ * "Map and matches". The match table of every map is already in the browser, so filtering, sorting and
+ * ticking here ask nothing of the server. `onPrefetch` (the Heatmaps page) starts loading a map's data
+ * when the mouse rests on its tile or on Apply.
+ */
+function Picker({ meta, start, onClose, onPrefetch }: { meta: Meta; start: Scope; onClose: () => void; onPrefetch?: (s: Scope) => void }) {
   const [want, setWant] = useState<Scope>(start);
+  const rest = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const warm = (s: Scope | null) => {
+    if (rest.current) clearTimeout(rest.current);
+    if (s && onPrefetch) rest.current = setTimeout(() => onPrefetch(s), 120);
+  };
+  const tileScope = (id: MapId): Scope => ({ ...defaultScope(id), days: want.days, hum: want.hum, bot: want.bot, dur: want.dur });
   const [sort, setSort] = useState<{ k: SortKey; dir: number }>({ k: "date", dir: 1 });
   const info = meta.mapById[want.map];
   const excl = new Set(want.excl);
@@ -79,7 +90,15 @@ function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: (
           <div className="pick2-maps">
             <p className="group-label">Map</p>
             {meta.maps.map((m) => (
-              <button key={m.id} className={`maptile${want.map === m.id ? " on" : ""}`} aria-pressed={want.map === m.id} onClick={() => setWant({ ...defaultScope(m.id), days: want.days, hum: want.hum, bot: want.bot, dur: want.dur })}>
+              <button
+                key={m.id}
+                className={`maptile${want.map === m.id ? " on" : ""}`}
+                aria-pressed={want.map === m.id}
+                onClick={() => setWant(tileScope(m.id))}
+                onMouseEnter={() => warm(tileScope(m.id))}
+                onFocus={() => warm(tileScope(m.id))}
+                onMouseLeave={() => warm(null)}
+              >
                 <span className="pic">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={thumb(m.id)} alt="" />
@@ -211,6 +230,9 @@ function Picker({ meta, start, onClose }: { meta: Meta; start: Scope; onClose: (
             <button
               className="btn primary"
               disabled={same || (!want.match && !ticked)}
+              onMouseEnter={() => warm(want)}
+              onFocus={() => warm(want)}
+              onMouseLeave={() => warm(null)}
               onClick={() => {
                 setScope(want);
                 onClose();

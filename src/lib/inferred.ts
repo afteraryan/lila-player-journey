@@ -2,13 +2,14 @@
 /**
  * The inferred layer: things worked out from LILA's rows that the data does not say directly
  * (exit zones, who reached an exit, who disappeared, likely fall deaths, bots with human-style rows,
- * kills with no file for the other side). pipeline/infer.py writes it to public/data/inferred_<Map>.json.
- * It is kept apart from LILA's data, shown in its own style, and can be switched off as a whole.
+ * kills with no file for the other side). pipeline/infer.py works it out at ingest and the database
+ * serves it at /api/inferences (read in src/lib/mapdata.ts). It is kept apart from LILA's data, shown
+ * in its own style, and can be switched off as a whole.
  * Every item points at a journey by its real ids (match_id, user_id) and the journey number j.
- * If the file does not load, the Map page works as it does without it.
+ * If it does not load, the Map page works as it does without it and offers a Retry.
  */
 import { useSyncExternalStore } from "react";
-import type { Ev, MapId, Meta } from "./data";
+import type { Ev, MapId } from "./data";
 
 export type Confidence = "sure" | "likely" | "assumption";
 export const CONFIDENCE_WORDS: Record<Confidence, string> = { sure: "Sure", likely: "Likely", assumption: "Our assumption" };
@@ -27,7 +28,7 @@ export interface Zone {
   confidence: Confidence;
   /** "likely exit" or "possible exit" */
   name: string;
-  /** minimap position times 10000, as in m_<Map>.json */
+  /** minimap position times 10000, as the API serves positions */
   u: number;
   v: number;
   journeys: number;
@@ -60,40 +61,6 @@ export interface Inferred {
   byType: Record<ItemType, Item[]>;
   /** items of one journey, by `${m}:${j}` */
   byJourney: Map<string, Item[]>;
-}
-
-const cache: Partial<Record<MapId, Promise<Inferred | null>>> = {};
-/** the inferred layer of a map, or null when its file is missing or not readable */
-export function loadInferred(id: MapId, meta: Meta): Promise<Inferred | null> {
-  let p = cache[id];
-  if (!p) {
-    p = fetch(`/data/inferred_${id}.json`)
-      .then((r) => {
-        if (!r.ok) throw new Error(`inferred_${id}.json ${r.status}`);
-        return r.json() as Promise<{ version: number; rules: Inferred["rules"]; zones: Zone[]; items: Omit<Item, "m">[] }>;
-      })
-      .then((raw) => {
-        if (raw.version !== 2 || !Array.isArray(raw.items)) return null;
-        const byType = Object.fromEntries(ITEM_TYPES.map((t) => [t, [] as Item[]])) as Record<ItemType, Item[]>;
-        const byJourney = new Map<string, Item[]>();
-        const items: Item[] = [];
-        for (const r of raw.items) {
-          const match = meta.byId.get(r.match_id);
-          if (!match || match.map !== id) continue;
-          const it: Item = { ...r, m: match.k };
-          items.push(it);
-          byType[it.type]?.push(it);
-          const key = `${it.m}:${it.j}`;
-          const list = byJourney.get(key);
-          if (list) list.push(it);
-          else byJourney.set(key, [it]);
-        }
-        return { map: id, rules: raw.rules, zones: raw.zones || [], items, byType, byJourney };
-      })
-      .catch(() => null);
-    cache[id] = p;
-  }
-  return p;
 }
 
 /** the kind of combat row an untracked_opponent item is about, from a viewer event */

@@ -1,8 +1,11 @@
 /**
- * Loads the prebuilt viewer data in public/data and turns the compact arrays into named objects.
+ * The website's data types, and the loaders that turn the API's compact rows into named objects.
+ * Everything comes from the database API (src/lib/api.ts, docs/API.md): the maps and match tables,
+ * single matches, and the Map page's layers (src/lib/mapdata.ts).
  * Positions are whole numbers 0 to 10000: u from the left edge of the minimap, v from the top.
  * Times are seconds into the match. Dates are shown in Philippine time (UTC+8), where the game launched.
  */
+import { getAllMatches, getMeta, versionOf, type ApiMatch } from "./api";
 
 export const MAP_IDS = ["AmbroseValley", "GrandRift", "Lockdown"] as const;
 export type MapId = (typeof MAP_IDS)[number];
@@ -58,6 +61,8 @@ export interface Meta {
   maps: MapInfo[];
   byId: Map<string, Match>;
   mapById: Record<MapId, MapInfo>;
+  /** the data version from /api/meta, put in every API URL as v= */
+  version: string;
 }
 
 export interface Ev {
@@ -93,6 +98,9 @@ export interface Journey {
   died: 0 | 1 | 2;
   firstT: number;
   lastT: number;
+  /** the first movement sample: where the player was first seen (the spawn marker) */
+  fu: number;
+  fv: number;
   /** when and where the journey ends: the death if there is one, else the last sample */
   endT: number;
   endU: number;
@@ -108,39 +116,53 @@ export interface MatchData {
   events: Ev[];
 }
 
-export interface MapData {
-  journeys: Journey[];
-  events: Ev[];
-  byMatch: Map<number, MatchData>;
-}
-
 const DAY0 = Date.UTC(2026, 1, 10);
 const PHT = 8 * 3600e3;
+/** 0 to 4 = 10 to 14 Feb, the Philippine date of a start time in milliseconds */
+const dayOf = (start: number) => Math.floor((start + PHT - DAY0) / 864e5);
+
+/** one match from a row of /api/matches (or the match of /api/matches/<id>); k is its place in the map's list */
+export function matchOf(map: MapId, k: number, r: { id: string; start: number; dur: number; humans: number; bots: number; files: number; fights: number; both: number }): Match {
+  const start = r.start * 1000;
+  return { id: r.id, map, k, start, day: dayOf(start), dur: r.dur, humans: r.humans, bots: r.bots, files: r.files, fights: r.fights, both: r.both, score: scoreOf(r.files, r.both, r.fights) };
+}
 
 let metaP: Promise<Meta> | null = null;
+/**
+ * The maps and every match of every map, from /api/meta and /api/matches (one request per map, about
+ * 35 KB compressed in all). The match tables are metadata: the picker, the Matches page and the search
+ * filter, sort and count them in the browser. The matches of a map come oldest first, so k is the same
+ * index the old viewer files (deleted 29 Nov 2026) used, checked for all 796 matches on 29 Nov 2026.
+ */
 export function loadMeta(): Promise<Meta> {
   if (!metaP) {
-    const get = (f: string) =>
-      fetch(`/data/${f}`).then((r) => {
-        if (!r.ok) throw new Error(`${f} ${r.status}`);
-        return r.json();
-      });
-    metaP = Promise.all([get("meta.json"), get("match_score.json")])
-      .then(([raw, scores]: [{ maps: { id: MapId; name: string; scale: number; matches: [string, string, number, number, number][] }[] }, Record<string, [number, number, number]>]) => {
+    metaP = getMeta()
+      .then(async (raw) => {
+        const version = versionOf(raw);
+        const known = raw.maps.filter((mp) => (MAP_IDS as readonly string[]).includes(mp.id));
+        const tables = await Promise.all(known.map((mp) => getAllMatches(mp.id, version)));
         const byId = new Map<string, Match>();
-        const maps: MapInfo[] = raw.maps.map((mp) => {
-          const matches = mp.matches.map(([id, iso, dur, h, b], k) => {
-            const start = Date.parse(iso);
-            const day = Math.floor((start + PHT - DAY0) / 864e5);
-            const [files, both, fights] = scores[id] || [h + b, 0, 0];
-            const m: Match = { id, map: mp.id, k, start, day, dur, humans: h, bots: b, files, fights, both, score: scoreOf(files, both, fights) };
-            byId.set(id, m);
+        const maps: MapInfo[] = known.map((mp, i) => {
+          const t = tables[i];
+          const c = Object.fromEntries(t.columns.map((n, x) => [n, x]));
+          const matches = t.rows.map((row, k) => {
+            const m = matchOf(mp.id as MapId, k, {
+              id: row[c.id] as string,
+              start: row[c.start] as number,
+              dur: row[c.dur] as number,
+              humans: row[c.humans] as number,
+              bots: row[c.bots] as number,
+              files: row[c.files] as number,
+              fights: row[c.fights] as number,
+              both: row[c.both] as number,
+            });
+            byId.set(m.id, m);
             return m;
           });
-          return { id: mp.id, name: mp.name, scale: mp.scale || 900, matches };
+          return { id: mp.id as MapId, name: mp.name, scale: mp.scale || 900, matches };
         });
         const mapById = Object.fromEntries(maps.map((m) => [m.id, m])) as Record<MapId, MapInfo>;
-        return { maps, byId, mapById };
+        return { maps, byId, mapById, version };
       });
     metaP.catch(() => {
       metaP = null;
@@ -149,107 +171,99 @@ export function loadMeta(): Promise<Meta> {
   return metaP;
 }
 
-type RawPath = [number, number, number[][], 0 | 1 | 2, number, number, number, number, number, number, number, number[][]];
-type RawEv = [number, number, number, number, number, number, number, number, number];
-
-const mapP: Partial<Record<MapId, Promise<MapData>>> = {};
-export function loadMap(id: MapId): Promise<MapData> {
-  let p = mapP[id];
-  if (!p) {
-    p = Promise.all([
-      fetch(`/data/m_${id}.json`).then((r) => {
-        if (!r.ok) throw new Error(`m_${id}.json ${r.status}`);
-        return r.json() as Promise<{ p: RawPath[]; e: RawEv[] }>;
-      }),
-      loadPlayerIds(),
-    ]).then(([raw, ids]) => build(raw, ids[id] || []));
-    p.catch(() => {
-      delete mapP[id];
-    });
-    mapP[id] = p;
+/**
+ * Kill and death pairing: a kill row and a death row of another player in the same match within
+ * 2 seconds, where the victim is the kind the kill row says. Sets `other` on both. The data has no
+ * such id, so it is worked out here. `events` must be one match's events in time order.
+ */
+export function pairFights(events: Ev[]) {
+  const deaths = events.filter((e) => e.g === "death");
+  for (const k of events) {
+    if (k.g !== "kill") continue;
+    let best: Ev | null = null;
+    for (const d of deaths) {
+      if (d.other != null || d.j === k.j || d.bot === k.otherHuman) continue;
+      const dt = Math.abs(d.t - k.t);
+      if (dt <= 2 && (!best || dt < Math.abs(best.t - k.t))) best = d;
+    }
+    if (best) {
+      k.other = best.j;
+      best.other = k.j;
+    }
   }
-  return p;
 }
 
-/** player ids by map, match and player number (see scripts/build_player_ids.py). The map still works without them. */
-let idsP: Promise<Partial<Record<MapId, string[][]>>> | null = null;
-function loadPlayerIds() {
-  if (!idsP)
-    idsP = fetch("/data/player_ids.json")
-      .then((r) => (r.ok ? r.json() : {}))
-      .catch(() => ({}));
-  return idsP;
+/** sorts one match's journeys humans first and names them "Human", "Human 2", "Bot 3" */
+function nameJourneys(list: Journey[]) {
+  list.sort((a, b) => Number(a.bot) - Number(b.bot) || a.j - b.j);
+  const nh = list.filter((x) => !x.bot).length;
+  let hi = 0,
+    bi = 0;
+  for (const x of list) x.name = x.bot ? `Bot ${++bi}` : nh > 1 ? `Human ${++hi}` : "Human";
 }
-/** a player id as shown on screen: the first 8 characters of a human's UUID, a bot's number as it is */
-export const shortPlayer = (id: string) => (id.length > 8 ? id.slice(0, 8) : id);
 
-function build(raw: { p: RawPath[]; e: RawEv[] }, ids: string[][]): MapData {
-  const events: Ev[] = raw.e.map(([m, t, g, oh, bot, u, v, j, n]) => ({
+/** where a journey ends: its first death (or storm) row if it died, else its last sample */
+function endOf(died: 0 | 1 | 2, own: Ev[], lt: number, lu: number, lv: number) {
+  const dv = died ? own.find((e) => e.g === (died === 2 ? "storm" : "death")) : undefined;
+  return dv ? { endT: Math.max(dv.t, lt), endU: dv.u, endV: dv.v } : { endT: lt, endU: lu, endV: lv };
+}
+
+/**
+ * One match for playback from /api/matches/<id>, in the shapes the old file loader made:
+ * events in time order with kills and deaths paired, journeys named, humans first.
+ * `m` is the match's index in its map's list (-1 if not known yet; playback does not use it).
+ * Journeys with a single movement sample are left out, as the old files did: they have no route.
+ */
+export function matchDataOf(a: ApiMatch, m: number, keepSingles = false): MatchData {
+  const c = Object.fromEntries(a.events.columns.map((n, i) => [n, i]));
+  const events: Ev[] = a.events.rows.map((r) => ({
     m,
-    t,
-    g: GROUPS[g],
-    otherHuman: !!oh,
-    bot: !!bot,
-    u,
-    v,
-    j,
-    n: n || 1,
+    t: r[c.t] as number,
+    g: GROUPS[r[c.g] as number],
+    otherHuman: !!r[c.otherHuman],
+    bot: !!r[c.bot],
+    u: r[c.u] as number,
+    v: r[c.v] as number,
+    j: r[c.j] as number,
+    n: (r[c.n] as number) || 1,
     other: null,
   }));
-  const byMatch = new Map<number, MatchData>();
-  const slot = (m: number) => {
-    let s = byMatch.get(m);
-    if (!s) byMatch.set(m, (s = { journeys: [], events: [] }));
-    return s;
-  };
-  for (const e of events) slot(e.m).events.push(e);
-  for (const s of byMatch.values()) {
-    s.events.sort((a, b) => a.t - b.t);
-    // pair kills with deaths: other player, same 2 seconds, and the victim is the kind the kill row says
-    const deaths = s.events.filter((e) => e.g === "death");
-    for (const k of s.events) {
-      if (k.g !== "kill") continue;
-      let best: Ev | null = null;
-      for (const d of deaths) {
-        if (d.other != null || d.j === k.j || d.bot === k.otherHuman) continue;
-        const dt = Math.abs(d.t - k.t);
-        if (dt <= 2 && (!best || dt < Math.abs(best.t - k.t))) best = d;
-      }
-      if (best) {
-        k.other = best.j;
-        best.other = k.j;
-      }
-    }
-  }
-  const journeys: Journey[] = raw.p.map(([m, bot, segs, died, ft, , , lt, lu, lv, j, times]) => {
-    const own = (byMatch.get(m)?.events || []).filter((e) => e.j === j);
-    const dv = died ? own.find((e) => e.g === (died === 2 ? "storm" : "death")) : undefined;
-    let endT = lt,
-      endU = lu,
-      endV = lv;
-    if (dv) {
-      endT = Math.max(dv.t, lt);
-      endU = dv.u;
-      endV = dv.v;
-    }
-    return { m, j, bot: !!bot, segs, times: times || [], died, firstT: ft, lastT: lt, endT, endU, endV, name: "", id: ids[m]?.[j] || "" };
-  });
-  for (const jr of journeys) slot(jr.m).journeys.push(jr);
-  for (const s of byMatch.values()) {
-    s.journeys.sort((a, b) => Number(a.bot) - Number(b.bot) || a.j - b.j);
-    const nh = s.journeys.filter((x) => !x.bot).length;
-    let hi = 0,
-      bi = 0;
-    for (const x of s.journeys) x.name = x.bot ? `Bot ${++bi}` : nh > 1 ? `Human ${++hi}` : "Human";
-  }
-  return { journeys, events, byMatch };
+  events.sort((x, y) => x.t - y.t);
+  pairFights(events);
+  const journeys: Journey[] = a.journeys
+    .filter((j) => j.segs.length > 0 || (keepSingles && j.samples > 0))
+    .map((j) => {
+      const lt = j.lastT ?? 0;
+      const own = events.filter((e) => e.j === j.j);
+      return {
+        m,
+        j: j.j,
+        bot: j.bot,
+        segs: j.segs,
+        times: j.times,
+        died: j.died,
+        firstT: j.firstT ?? 0,
+        lastT: lt,
+        fu: j.firstU ?? 0,
+        fv: j.firstV ?? 0,
+        ...endOf(j.died, own, lt, j.lastU ?? 0, j.lastV ?? 0),
+        name: "",
+        id: j.userId,
+      };
+    });
+  nameJourneys(journeys);
+  return { journeys, events };
 }
+
+/** a player id as shown on screen: the first 8 characters of a human's UUID, a bot's number as it is */
+export const shortPlayer = (id: string) => (id.length > 8 ? id.slice(0, 8) : id);
 
 /* ---------- spawn areas ---------- */
 
 /**
- * A place where many journeys began, found by grouping the first positions of all 5 days.
- * It does not follow the match filters. u, v are map units; r is the radius in map units.
+ * A place where many journeys began, found by grouping the first positions of all 5 days
+ * (pipeline/spawns.py, served by /api/spawns). It does not follow the match filters.
+ * u, v are map units; r is the radius in map units.
  */
 export interface SpawnArea {
   id: string;
@@ -259,37 +273,14 @@ export interface SpawnArea {
   v: number;
   r: number;
 }
-type RawSpawn = { type: "human" | "bot"; starts: number; px: number; py: number; id: string };
-let spawnP: Promise<Record<MapId, SpawnArea[]>> | null = null;
-export function loadSpawns(scales: Record<MapId, number>): Promise<Record<MapId, SpawnArea[]>> {
-  if (!spawnP) {
-    spawnP = fetch("/data/spawn_points.json")
-      .then((r) => {
-        if (!r.ok) throw new Error("spawn_points.json " + r.status);
-        return r.json();
-      })
-      .then((raw: Record<MapId, { spawns: RawSpawn[] }>) => {
-        const out = {} as Record<MapId, SpawnArea[]>;
-        for (const id of MAP_IDS) {
-          const list = raw[id]?.spawns || [];
-          const most = Math.max(1, ...list.map((s) => s.starts));
-          // 20 to 25 metres, a little larger where more journeys began; positions are on a 1024 grid
-          out[id] = list.map((s) => ({
-            id: s.id,
-            bot: s.type === "bot",
-            starts: s.starts,
-            u: (s.px * 10000) / 1024,
-            v: (s.py * 10000) / 1024,
-            r: ((20 + 5 * Math.sqrt(s.starts / most)) * 10000) / (scales[id] || 900),
-          }));
-        }
-        return out;
-      });
-    spawnP.catch(() => {
-      spawnP = null;
-    });
-  }
-  return spawnP;
+export interface ApiSpawns {
+  map: string;
+  areas: { id: string; bot: boolean; starts: number; u: number; v: number }[];
+}
+/** the spawn areas of /api/spawns with their radius: 20 to 25 metres, a little larger where more journeys began */
+export function spawnAreasOf(a: ApiSpawns, scale: number): SpawnArea[] {
+  const most = Math.max(1, ...a.areas.map((s) => s.starts));
+  return a.areas.map((s) => ({ id: s.id, bot: s.bot, starts: s.starts, u: s.u, v: s.v, r: ((20 + 5 * Math.sqrt(s.starts / most)) * 10000) / (scale || 900) }));
 }
 
 /* ---------- formatting ---------- */

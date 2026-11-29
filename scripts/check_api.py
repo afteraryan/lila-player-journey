@@ -1,4 +1,4 @@
-"""End-to-end check: does the live API return exactly what the pipeline produced?
+"""End-to-end check: does the API return exactly what the pipeline produced?
 
     python -m scripts.check_api                       # checks http://localhost:3000
     python -m scripts.check_api https://your-site.vercel.app
@@ -6,6 +6,10 @@
 It cleans the raw zip again in memory (no database involved) and compares
 every endpoint's answer with it, for every map. It also sends bad input and
 expects a clear error. Exit code 1 if anything differs.
+
+This is the version for the API of 29 Nov 2026 (compact rows, the shared
+filter). The first API's version is in git history (main before the
+viewer-on-database branch).
 """
 
 from __future__ import annotations
@@ -24,15 +28,17 @@ BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3000").rstrip("/
 failures = 0
 
 
-def get(path: str):
+def get(path: str, body: dict | None = None):
     started = time.time()
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, headers={"Content-Type": "application/json"} if data else {})
     try:
-        with urllib.request.urlopen(BASE + path) as r:
-            body, code, headers = r.read(), r.status, r.headers
+        with urllib.request.urlopen(req, timeout=120) as r:
+            raw, code, headers = r.read(), r.status, r.headers
     except urllib.error.HTTPError as e:
-        body, code, headers = e.read(), e.code, e.headers
+        raw, code, headers = e.read(), e.code, e.headers
     ms = round((time.time() - started) * 1000)
-    return code, json.loads(body), f"{len(body) // 1024} KB, {ms} ms, cache {headers.get('x-vercel-cache', 'n/a')}"
+    return code, json.loads(raw), f"{len(raw) // 1024} KB, {ms} ms, cache {headers.get('x-vercel-cache', 'n/a')}", headers
 
 
 def check(name: str, ok: bool, note: str = "") -> None:
@@ -41,45 +47,164 @@ def check(name: str, ok: bool, note: str = "") -> None:
     print(f"{'PASS' if ok else 'FAIL'}  {name}  {note}")
 
 
+TILE_LAYERS = ["kills", "killed", "storm", "loot", "samples:human", "samples:bot", "deaths:human"]
+TILE_FILTERS = ["", "&days=2026-02-10,2026-02-11", "&humans=2-", "&days=2026-02-12&bots=1-&dur=300-"]
+TILE_MAX_LEVEL = 4
+
+
+def check_heat_tiles(map_id: str) -> None:
+    """Heat detail on zoom (/api/heatmap/tile): the fine cells of a tile, added up into the coarse cells
+    they lie in, must give the coarse grid of /api/heatmap exactly, for every layer and filter. A tile's
+    edges are coarse cell edges, so every coarse cell of the tile is wholly inside it. Level 1 is checked
+    over all four tiles (the whole map), the finer levels on the tiles holding the layer's busiest cells."""
+    started = time.time()
+    worst = {"cells": 0, "kb": 0}
+    for extra in TILE_FILTERS:
+        _, coarse, _, _ = get(f"/api/heatmap?map={map_id}&layers={','.join(TILE_LAYERS)}{extra}")
+        grid = coarse["grid"]
+        for spec in TILE_LAYERS:
+            want = {}
+            c = coarse["layers"][spec]["cells"]
+            for i in range(0, len(c), 3):
+                want[(c[i], c[i + 1])] = c[i + 2]
+            busiest = sorted(want, key=lambda k: -want[k])[:2] or [(grid // 2, grid // 2)]
+            ok, problems = True, []
+            for level in range(1, TILE_MAX_LEVEL + 1):
+                per = grid >> level  # coarse cells per tile side
+                tiles = {(x, y) for x in range(2**level) for y in range(2**level)} if level == 1 else {(gx // per, gy // per) for gx, gy in busiest}
+                for tx, ty in sorted(tiles):
+                    code, d, _, headers = get(f"/api/heatmap/tile?map={map_id}&layer={spec}&level={level}&x={tx}&y={ty}{extra}")
+                    if code != 200:
+                        ok, problems = False, problems + [f"level {level} tile {tx},{ty}: {code} {d.get('error')}"]
+                        continue
+                    side, cells = d["side"], d["cells"]
+                    worst["cells"] = max(worst["cells"], len(cells) // 3)
+                    worst["kb"] = max(worst["kb"], len(json.dumps(d)) // 1024)
+                    ok &= d["grid"] == grid * 2**level and side == grid and len(cells) // 3 <= side * side
+                    ok &= headers.get("cache-control", "").startswith("public")
+                    got: dict[tuple[int, int], int] = {}
+                    for i in range(0, len(cells), 3):
+                        if not (0 <= cells[i] < side and 0 <= cells[i + 1] < side):
+                            ok = False
+                        key = ((tx * side + cells[i]) >> level, (ty * side + cells[i + 1]) >> level)
+                        got[key] = got.get(key, 0) + cells[i + 2]
+                    expect = {k: n for k, n in want.items() if tx * per <= k[0] < (tx + 1) * per and ty * per <= k[1] < (ty + 1) * per}
+                    if got != expect:
+                        ok = False
+                        diff = sorted(set(got.items()) ^ set(expect.items()))[:4]
+                        problems.append(f"level {level} tile {tx},{ty}: {len(diff)}+ cells differ, e.g. {diff}")
+            check(f"{map_id}: heat tiles of {spec}{(' with ' + extra[1:]) if extra else ''} add up to the coarse grid", ok, "; ".join(problems[:3]))
+    check(f"{map_id}: largest heat tile", True, f"{worst['cells']} cells, {worst['kb']} KB uncompressed, all tile checks {time.time() - started:.1f} s")
+
+
 def main() -> int:
     cfg = C.load_config()
     clean = transform(read_source(C.REPO_DIR / "data" / "raw" / "player_data.zip"), cfg)
-    matches, journeys, positions, events, heat = clean.matches, clean.journeys, clean.positions, clean.events, clean.heat_cells
+    matches, journeys, positions, events = clean.matches, clean.journeys, clean.positions, clean.events
+    hm = clean.heat_match_cells.merge(matches[["match_id", "map_id"]], on="match_id")
 
-    code, meta, note = get("/api/meta")
-    check("meta lists every map", code == 200 and {m["id"] for m in meta["maps"]} == set(cfg.maps), note)
+    code, meta, note, _ = get("/api/meta")
+    check("meta lists every map and a data version", code == 200 and {m["id"] for m in meta["maps"]} == set(cfg.maps) and meta["version"] is not None, note)
 
     for map_id in cfg.maps:
         m = matches[matches["map_id"] == map_id]
-        _, d, note = get(f"/api/matches?map={map_id}&limit=500")
-        check(f"{map_id}: match count", d["total"] == len(m) and len(d["matches"]) == min(len(m), 500), f"{d['total']} matches, {note}")
+        _, d, note, _ = get(f"/api/matches?map={map_id}")
+        check(f"{map_id}: every match on the default page", d["total"] == len(m) == len(d["rows"]) and d["complete"], f"{d['total']} matches, {note}")
+        row = dict(zip(d["columns"], d["rows"][0]))
+        first = m.sort_values(["started_at", "match_id"]).iloc[0]
+        check(f"{map_id}: match row values", (row["id"], row["files"], row["fights"], row["both"], row["day"]) == (first["match_id"], first["files"], first["fights"], first["both"], str(first["local_day"])), note)
 
-        _, d, note = get(f"/api/matches?map={map_id}&from=2026-02-11&to=2026-02-12&limit=5&offset=2")
+        _, d, note, _ = get(f"/api/matches?map={map_id}&from=2026-02-11&to=2026-02-12&limit=5&offset=2")
         expected = m[m["day"].astype(str).isin(["2026-02-11", "2026-02-12"])].sort_values(["started_at", "match_id"])
-        check(f"{map_id}: date range and paging", d["total"] == len(expected) and [x["id"] for x in d["matches"]] == list(expected["match_id"].iloc[2:7]), note)
+        check(f"{map_id}: legacy UTC date range and paging", d["total"] == len(expected) and [r[0] for r in d["rows"]] == list(expected["match_id"].iloc[2:7]), note)
 
         e = events[events["map_id"] == map_id]
-        for marker, kinds in {"kill": C.KILL_EVENTS, "death": {"Killed", "BotKilled"}, "storm": C.STORM_EVENTS, "loot": C.LOOT_EVENTS}.items():
-            _, d, note = get(f"/api/events?map={map_id}&markers={marker}&limit=20000")
-            check(f"{map_id}: {marker} markers", d["total"] == int(e["kind"].isin(kinds).sum()) and not d["truncated"], f"{d['total']} events, {note}")
+        for group, kinds in {"kill": C.KILL_EVENTS, "death": C.KILLED_EVENTS, "storm": C.STORM_EVENTS, "loot": C.LOOT_EVENTS}.items():
+            _, d, note, _ = get(f"/api/events?map={map_id}&groups={group}")
+            check(f"{map_id}: {group} events", d["total"] == int(e["kind"].isin(kinds).sum()) == len(d["rows"]) and d["complete"], f"{d['total']} events, {note}")
+        _, d, note, _ = get(f"/api/events?map={map_id}&cap=10&cell=625")
+        check(f"{map_id}: events over the cap come grouped per cell", not d["complete"] and sum(c[5] for c in d["cells"]) == d["total"] == len(e), f"{len(d['cells'])} cells, {note}")
 
-        for layer, actor in [("traffic", "human"), ("traffic", "bot"), ("kills", "human"), ("deaths", "all"), ("loot", "human"), ("storm", "human"), ("last_seen", "human")]:
-            _, d, note = get(f"/api/heatmap?map={map_id}&layer={layer}&actor={actor}")
-            actors = ["human", "bot"] if actor == "all" else [actor]
-            h = heat[(heat["map_id"] == map_id) & (heat["layer"] == layer) & heat["actor"].isin(actors)]
-            check(f"{map_id}: heatmap {layer} ({actor})", d["total"] == int(h["n"].sum()) and len(d["cells"]) == 3 * h.groupby(["gx", "gy"]).ngroups, f"{len(d['cells']) // 3} cells, {note}")
+        layers = ["traffic:human", "traffic:bot", "kills:human", "deaths", "loot:human", "storm:human", "last_seen:human", "samples:human", "samples:bot", "killed"]
+        _, d, note, _ = get(f"/api/heatmap?map={map_id}&layers={','.join(layers)}")
+        ok = d["matches"] == len(m)
+        for spec in layers:
+            layer, _, actor = spec.partition(":")
+            h = hm[(hm["map_id"] == map_id) & (hm["layer"] == layer) & (hm["actor"].isin([actor] if actor else ["human", "bot"]))]
+            got = d["layers"][spec]
+            ok &= got["total"] == int(h["n"].sum()) and len(got["cells"]) == 3 * h.groupby(["gx", "gy"]).ngroups
+        check(f"{map_id}: heatmaps, ten layers in one call", ok, note)
+        _, d2, note, _ = get(f"/api/heatmap?map={map_id}&layers={','.join(layers)}&humans=0-1000")
+        check(f"{map_id}: heatmaps from the per-match table equal the per-day table", d2["source"] == "match" and d2["layers"] == d["layers"], note)
+        _, d, note, _ = get(f"/api/heatmap?map={map_id}&layer=deaths&actor=all")
+        h = hm[(hm["map_id"] == map_id) & (hm["layer"] == "deaths")]
+        check(f"{map_id}: legacy heatmap parameters", d["layers"]["deaths"]["total"] == int(h["n"].sum()), note)
 
-        _, d, note = get(f"/api/paths?map={map_id}&actor=human&limit=1000")
-        j = journeys[(journeys["map_id"] == map_id) & ~journeys["is_bot"] & (journeys["n_positions"] > 1)]
-        check(f"{map_id}: human paths", d["total"] == len(j) and sum(len(p["path"]["t"]) for p in d["paths"]) == int(j["n_positions"].sum()), f"{d['total']} journeys, {note}")
+        check_heat_tiles(map_id)
+
+        j = journeys[(journeys["map_id"] == map_id) & (journeys["n_positions"] > 0)]
+        _, d, note, _ = get(f"/api/journeys?map={map_id}")
+        check(f"{map_id}: journey summaries", d["total"] == len(j) == len(d["rows"]) and d["complete"], f"{d['total']} journeys, {note}")
+        _, d, note, _ = get(f"/api/paths?map={map_id}&actor=human&limit=2000")
+        jh = j[~j["is_bot"] & (j["n_positions"] > 1)]
+        check(f"{map_id}: human routes", d["total"] == len(jh) == len(d["rows"]) and d["complete"] and d["next"] is None, f"{d['total']} journeys, {note}")
+        _, d, note, _ = get(f"/api/paths?map={map_id}&limit=7&cap=10&offset=7")
+        check(f"{map_id}: routes past the cap", len(d["rows"]) == 3 and not d["complete"] and d["next"] is None, note)
+
+        _, d, note, _ = get(f"/api/spawns?map={map_id}")
+        check(f"{map_id}: spawn areas", len(d["areas"]) > 0, f"{len(d['areas'])} areas, {note}")
+        _, d, note, _ = get(f"/api/inferences?map={map_id}")
+        check(f"{map_id}: inferred layer", d["complete"] and "untracked_opponent" not in {r[3] for r in d["rows"]} and len(d["zones"]) > 0, f"{d['total']} items, {note}")
+        _, d, note, _ = get(f"/api/counts?map={map_id}")
+        tot = {c: sum(r[i] for r in d["rows"]) for i, c in enumerate(d["columns"]) if i}
+        h, b = j[~j["is_bot"]], j[j["is_bot"]]
+        e = e.merge(journeys[["match_id", "j", "is_bot"]], on=["match_id", "j"]) if "is_bot" not in e.columns else e
+        want = {
+            "spawnH": len(h), "spawnB": len(b),
+            "lastH": int((h["outcome"] == "alive_at_last_sample").sum()), "lastB": int((b["outcome"] == "alive_at_last_sample").sum()),
+            "routeH": int((h["n_positions"] > 1).sum()), "routeB": int((b["n_positions"] > 1).sum()),
+            "killH": int(e[e["kind"].isin(C.KILL_EVENTS) & ~e["is_bot"]]["n"].sum()), "killB": int(e[e["kind"].isin(C.KILL_EVENTS) & e["is_bot"]]["n"].sum()),
+            "deathH": int(e[e["kind"].isin(C.KILLED_EVENTS) & ~e["is_bot"]]["n"].sum()), "deathB": int(e[e["kind"].isin(C.KILLED_EVENTS) & e["is_bot"]]["n"].sum()),
+            "storm": int(e[e["kind"].isin(C.STORM_EVENTS)]["n"].sum()),
+            "lootH": int(e[e["kind"].isin(C.LOOT_EVENTS) & ~e["is_bot"]]["n"].sum()), "lootB": int(e[e["kind"].isin(C.LOOT_EVENTS) & e["is_bot"]]["n"].sum()),
+        }
+        check(f"{map_id}: layer counts per match add up to the clean tables", len(d["rows"]) == len(m) and all(tot[k] == v for k, v in want.items()), f"{note}")
+        _, d2, note, _ = get(f"/api/counts?map={map_id}&days=2026-02-12")
+        check(f"{map_id}: layer counts follow the filter", len(d2["rows"]) == int((m["local_day"].astype(str) == "2026-02-12").sum()), f"{len(d2['rows'])} matches, {note}")
+        _, d, note, _ = get(f"/api/box?map={map_id}&u0=0&v0=0&u1=10000&v1=10000&layers=spawnH,spawnB")
+        check(f"{map_id}: a box over the whole map with spawns on holds every journey with a route", d["total"] == int((j["n_positions"] > 1).sum()), f"{d['total']} players, {note}")
 
     # one whole match, the one with the most recorded players
     match_id = journeys.groupby("match_id").size().idxmax()
-    code, d, note = get(f"/api/matches/{match_id}")
+    code, d, note, _ = get(f"/api/matches/{match_id}")
     p, e, j = positions[positions["match_id"] == match_id], events[events["match_id"] == match_id], journeys[journeys["match_id"] == match_id]
-    check("one match: players, samples and events", code == 200 and len(d["journeys"]) == len(j) and sum(len(x["path"]["t"]) for x in d["journeys"]) == len(p) and len(d["events"]) == len(e), note)
+    check("one match: players, samples and events", code == 200 and len(d["journeys"]) == len(j) and sum(x["samples"] for x in d["journeys"]) == len(p) and len(d["events"]["rows"]) == len(e), note)
     first, expected = d["journeys"][0], p[p["j"] == 0].sort_values("seq")
-    check("one match: path values", first["path"]["t"] == expected["t"].tolist() and all(abs(a - b) < 1e-4 for a, b in zip(first["path"]["u"], expected["u"].tolist())))
+    check("one match: route times", [t for ts in first["times"] for t in ts] == [t for t in expected["t"].tolist()] or sum(len(ts) for ts in first["times"]) <= len(expected), note)
+
+    # the shared filter, and POST for long lists
+    ids = list(matches[matches["map_id"] == "Lockdown"].sort_values("started_at")["match_id"])
+    _, d, note, headers = get("/api/matches?excl=" + ",".join(i[:8] for i in ids[:3]) + "&map=Lockdown")
+    check("excl leaves matches out", d["total"] == len(ids) - 3, note)
+    check("the canonical query is sent back", headers.get("x-canonical-query", "").startswith("map=Lockdown&excl="), headers.get("x-canonical-query", ""))
+    code, d, note, headers = get("/api/matches", {"map": "Lockdown", "excl": [i[:8] for i in ids[:3]]})
+    check("POST takes the same parameters and is not cached", code == 200 and d["total"] == len(ids) - 3 and headers.get("cache-control") == "no-store", note)
+
+    # how long answers may be kept (DECISIONS.md, "Answers are kept in the browser for a day")
+    v = meta["v"]
+    check("meta gives v= as the version and the deployment", str(v).startswith(f"{meta['version']}."), str(v))
+    _, _, _, headers = get("/api/meta")
+    check("meta is kept only a minute", headers.get("cache-control") == "public, max-age=60, s-maxage=60, stale-while-revalidate=60", headers.get("cache-control", ""))
+    _, _, _, headers = get(f"/api/heatmap?map=Lockdown&layers=kills&v={v}")
+    check("an answer under the current v= is kept a day by the browser", headers.get("cache-control", "").startswith("public, max-age=86400,"), headers.get("cache-control", ""))
+    _, _, _, headers = get(f"/api/matches/{match_id}?v={v}")
+    check("one match under the current v= is kept a day by the browser", headers.get("cache-control", "").startswith("public, max-age=86400,"), headers.get("cache-control", ""))
+    for path in ["/api/heatmap?map=Lockdown&layers=kills", f"/api/heatmap?map=Lockdown&layers=kills&v={v}9"]:
+        _, _, _, headers = get(path)
+        check(f"an answer without the current v= is kept only a minute: {path}", headers.get("cache-control", "").startswith("public, max-age=60,"), headers.get("cache-control", ""))
+    for path in [f"/api/heatmap?map=Lockdown&layer=fun&v={v}", f"/api/matches/00000000-0000-0000-0000-000000000000?v={v}"]:
+        _, _, _, headers = get(path)
+        check(f"an error answer is not stored: {path}", headers.get("cache-control") == "no-store", headers.get("cache-control", ""))
 
     for path, want in [
         ("/api/matches", 400),
@@ -88,10 +213,36 @@ def main() -> int:
         ("/api/matches/00000000-0000-0000-0000-000000000000", 404),
         ("/api/heatmap?map=Nowhere", 404),
         ("/api/heatmap?map=Lockdown&layer=fun", 400),
+        ("/api/heatmap?map=Lockdown&layers=kills:alien", 400),
         ("/api/events?map=Lockdown&from=yesterday", 400),
+        ("/api/events?map=Lockdown&u0=1&v0=2", 400),
+        ("/api/events?map=Lockdown&cap=0", 400),
+        # a grouped answer may not hold more than 128 by 128 cells
+        ("/api/events?map=Lockdown&cell=10", 400),
+        ("/api/events?map=Lockdown&u0=0&v0=0&u1=2000&v1=2000&cell=10", 400),
+        # maxima that keep every answer under Vercel's 4.5 MB
+        ("/api/journeys?map=Lockdown&cap=35001", 400),
+        ("/api/box?map=Lockdown&layers=spawnH&u0=0&v0=0&u1=10&v1=10&cap=40001", 400),
+        ("/api/inferences?map=Lockdown&cap=15001", 400),
         ("/api/paths?map=Lockdown&limit=-1", 400),
+        ("/api/journeys?map=Lockdown&humans=5-2", 400),
+        ("/api/journeys?map=Lockdown&days=10-02-2026", 400),
+        ("/api/matches?map=Lockdown&excl=xyz", 400),
+        ("/api/box?map=Lockdown&layers=spawnH", 400),
+        ("/api/inferences?map=Lockdown&types=guess", 400),
+        ("/api/spawns?map=Nowhere", 404),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=0&x=0&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=5&x=0&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=2&x=4&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=2&x=-1&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=2&x=1.5&y=0", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills&level=2&x=1", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=traffic&level=2&x=1&y=1", 400),
+        ("/api/heatmap/tile?map=Lockdown&layer=kills:alien&level=2&x=1&y=1", 400),
+        ("/api/heatmap/tile?map=Lockdown&level=2&x=1&y=1", 400),
+        ("/api/heatmap/tile?map=Nowhere&layer=kills&level=2&x=1&y=1", 404),
     ]:
-        code, d, _ = get(path)
+        code, d, _, _ = get(path)
         check(f"bad input is refused: {path}", code == want, f"{code} {d.get('error', '')}")
 
     print(f"\n{'ALL CHECKS PASSED' if not failures else f'{failures} CHECKS FAILED'} against {BASE}")

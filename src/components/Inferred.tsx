@@ -5,8 +5,8 @@
  * are in src/lib/inferred.ts. Nothing here changes how LILA's own layers look.
  */
 import { CheckIcon } from "@heroicons/react/16/solid";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { Journey, MapId, Meta } from "@/lib/data";
+import { useEffect, useMemo, type CSSProperties } from "react";
+import type { Journey } from "@/lib/data";
 import {
   CONFIDENCE_WORDS,
   evidencePairs,
@@ -16,7 +16,6 @@ import {
   infShown,
   infSprite,
   loadInfSaved,
-  loadInferred,
   MARKER_COLOR,
   MARKER_SIGN,
   RING_DASH,
@@ -31,6 +30,7 @@ import {
   type Zone,
 } from "@/lib/inferred";
 import type { MapView } from "@/lib/mapview";
+import { LoadError, NumChip } from "./Loading";
 
 // Inline styles: this project's Turbopack rule turns every .css file into plain global CSS, so CSS
 // modules do not work here, and globals.css is shared with other open work.
@@ -66,36 +66,19 @@ const ZONE_UNITS = 8;
 /** but never smaller than this on screen, in pixels, so it can be seen and pointed at when zoomed out */
 const ZONE_MIN_PX = 13;
 
-/** the inferred layer of the map on screen: undefined while it loads, null when its file is missing */
-export function useInferred(meta: Meta | null, map: MapId): Inferred | null | undefined {
-  const [got, setGot] = useState<{ map: MapId; inf: Inferred | null } | null>(null);
+/** the inferred items of the chosen matches, by marker layer */
+export interface InfParts {
+  marks: Record<InfMarker, Item[]>;
+}
+export function useInfParts(inf: Inferred | null | undefined, chosenK: number[] | null): InfParts | null {
   useEffect(() => {
     loadInfSaved();
   }, []);
-  useEffect(() => {
-    if (!meta) return;
-    let live = true;
-    loadInferred(map, meta).then((inf) => live && setGot({ map, inf }));
-    return () => {
-      live = false;
-    };
-  }, [meta, map]);
-  return got && got.map === map ? got.inf : undefined;
-}
-
-/** the inferred items of the chosen matches, by marker layer, with a count for every layer */
-export interface InfParts {
-  marks: Record<InfMarker, Item[]>;
-  count: Record<InfLayerId, number>;
-}
-export function useInfParts(inf: Inferred | null | undefined, chosenK: number[] | null): InfParts | null {
   return useMemo(() => {
     if (!inf || !chosenK) return null;
     const ok = new Set(chosenK);
     const marks = Object.fromEntries(INF_MARKERS.map((k) => [k, inf.byType[k].filter((i) => ok.has(i.m))])) as Record<InfMarker, Item[]>;
-    const count = { zones: inf.zones.length } as Record<InfLayerId, number>;
-    for (const k of INF_MARKERS) count[k] = marks[k].length;
-    return { marks, count };
+    return { marks };
   }, [inf, chosenK]);
 }
 
@@ -248,7 +231,24 @@ export function InfIcon({ id, size = 24 }: { id: InfLayerId; size?: number }) {
  * The "Inferred" group: a master switch for all of it, a line saying it is not LILA's data, and one row
  * per layer. With the master switch off nothing inferred is drawn and the rows are greyed out.
  */
-export function InferredPanel({ st, parts, missing, disabled }: { st: InfState; parts: InfParts | null; missing: boolean; disabled: boolean }) {
+export function InferredPanel({
+  st,
+  counts,
+  busy,
+  error,
+  onRetry,
+  disabled,
+}: {
+  st: InfState;
+  /** every count for the chosen matches (/api/counts), null until it has arrived */
+  counts: Record<string, number> | null;
+  /** the inferred layer is loading: spinners where the counts of the layers that are on sit */
+  busy: boolean;
+  error: Error | null;
+  onRetry: () => void;
+  disabled: boolean;
+}) {
+  const missing = !!error;
   return (
     <fieldset className="fs" style={S.group} aria-label="Inferred" disabled={disabled}>
       <label className="cathead" title={st.all ? "Hide everything inferred" : "Show the inferred layers"}>
@@ -259,7 +259,11 @@ export function InferredPanel({ st, parts, missing, disabled }: { st: InfState; 
         <span>Inferred</span>
       </label>
       <p style={S.sub}>Worked out from the data, not logged by the game</p>
-      {missing ? <p style={S.sub}>The inferred file for this map did not load.</p> : null}
+      {error ? (
+        <div style={{ margin: "4px 8px 6px" }}>
+          <LoadError what="The inferred layer" error={error} onRetry={onRetry} />
+        </div>
+      ) : null}
       <fieldset style={{ ...S.rows, opacity: !st.all || missing ? 0.4 : 1 }} disabled={!st.all || missing}>
         {INF_LAYERS.map((l) => (
           <label className="row" title={l.name} key={l.id}>
@@ -272,7 +276,15 @@ export function InferredPanel({ st, parts, missing, disabled }: { st: InfState; 
             <span className="name" style={{ whiteSpace: "normal", lineHeight: "17px" }}>
               {l.name}
             </span>
-            <span className="num">{(parts?.count[l.id] ?? 0).toLocaleString("en-US")}</span>
+            <span className="num">
+              {busy && st.on[l.id] ? (
+                <i className="spin rowspin" role="img" aria-label={`Loading ${l.name}`} />
+              ) : counts?.[l.id] == null ? (
+                <NumChip w={24} />
+              ) : (
+                counts[l.id].toLocaleString("en-US")
+              )}
+            </span>
           </label>
         ))}
       </fieldset>

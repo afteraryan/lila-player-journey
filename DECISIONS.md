@@ -1,0 +1,315 @@
+# Decisions and why we took them
+
+Notes for writing ARCHITECTURE.md later. Each entry says what was decided, when, by whom, what the other choices were and why they lost. Newest topic first.
+
+---
+
+## Topic: the viewer reads only from the database (decided 29 Nov 2026)
+
+### The question
+
+Until 29 Nov 2026 the site had two data paths that did not touch each other. The viewer downloaded ready-made files from `public/data` (one file per map with every route and event, 345 KB compressed for Ambrose Valley) and did all filtering, heatmaps and playback in the browser. The Neon Postgres database and the API routes existed but nothing in the viewer called them. The first build review (REVIEWS.md, Review 1) scored system design 6 of 10 for exactly this.
+
+### The two options that were compared
+
+| | Option 1: same download, served from the database | Option 2: the browser asks only for what is on screen |
+|---|---|---|
+| What changes | One API route builds the same whole-map bundle from Postgres | Every view asks its own small question |
+| Filters | Stay instant, done in the browser | Answered by the server when the browser does not hold the full answer |
+| Risk to working features | Low | Higher, three pages change how they get data |
+| At real scale | Fails | Works |
+
+### Decision (Aryan, 29 Nov 2026): Option 2, database only
+
+The test that settled it: do not judge by this sample. Assume a full month of data with every player's file in every match.
+
+| | Sample | One month, every player's file (estimate) |
+|---|---|---|
+| Matches | 796 | about 4,800 |
+| Journeys | 1,242 | about 240,000 |
+| Movement rows | 72,849 | about 29 million |
+| Ambrose Valley as one download | 345 KB compressed | 65 MB or more |
+
+Option 1 cannot survive that: Vercel refuses any function answer over 4.5 MB, and no browser should draw 170,000 routes. Option 1 only moves today's file behind a database. LILA grades system design, so the design must be the one that works on real data.
+
+### Costs we accepted
+
+- On this small sample, some actions go from instant to a short wait. Measured on the live API on 29 Nov 2026: 0.12 to 0.4 s for an answer already cached, 0.3 to 0.8 s for a new question with the database awake, 1.5 to 2 s once when the free database was asleep (it sleeps after 5 minutes idle).
+- The site now depends on the database being up. If it is down, the page shows an error with a Retry button.
+- The design scales but the free Neon plan does not: a real month is about 2 GB or more and PHASES.md records the plan's limit as 1 GB.
+- Vercel empties its cache on every deploy, so the first visitor after a deploy pays the uncached time.
+
+### Rules of the design
+
+1. **The browser never downloads everything.** It asks for the slice a view needs: a heat grid, the events of the layers that are on, routes only when routes are on, one match for playback.
+2. **Metadata is downloaded.** The map list and the match table of a map (id, start, duration, humans, bots, score parts) are small and are needed by the picker and the Matches page anyway. About 17 KB compressed for Ambrose Valley's 566 matches, about 150 KB for a month.
+3. **Every answer says whether it is complete or cut short.** The server caps large answers (routes, markers) and says so.
+4. **What is already in the browser is reused.** If the browser holds the complete answer for the current map and layer, then hover, click, box select and filter changes are worked out in the browser with no request. Only when an answer was cut short does the browser ask the server (for a filtered answer, or "which players have something inside this rectangle").
+5. **Caching in three layers.** Vercel's network keeps each distinct answer for an hour (the data only changes when the ingest runs). The browser's HTTP cache keeps every answer under the current data version (`v=`) for a day, across tabs, reloads and return visits; `/api/meta`, which carries the version, only a minute, so a new ingest or deploy is picked up within minutes (see "Answers are kept in the browser for a day" below). The tab's memory holds answers by URL, bounded to the most recently used. While a new answer loads, the old picture stays on screen, and a slider asks once on release.
+6. **Above the caps the picture changes, not the request size.** Routes: the server returns up to a cap and says "showing N of M", and the traffic heatmap carries the rest. Markers: zoomed out, the server returns grouped counts per cell, zoomed in, single events in view. The caps sit above today's sample, so the current site looks the same.
+7. **The ready-made files in `public/data` are deleted** once every page reads from the database (Aryan: "we should rely on the database only"). No silent fallback.
+
+### Heatmaps
+
+- A heatmap is one grid of counts (256 by 256 cells). Its size does not grow with the data.
+- The Heatmaps page follows the picker's filters (dates, humans, bots, duration, unticked matches). The table counted per day cannot answer the match-level filters, so heat is also counted per match. The per-day table answers the common case (map and dates only); the per-match table is summed when a match-level filter is on.
+- **Box on the heatmap (Aryan, 29 Nov 2026):** nothing extra is loaded until someone draws a box. On the first box the browser fetches the other five grids once (the card shows loading numbers), and every later box and resize is instant because the card's numbers are sums of cells inside the rectangle. Rejected: asking the server for the 12 numbers on every box, because every resize of the box would show loading again. Trade-off: sums are exact to one cell (about 3.5 m on Ambrose Valley).
+
+### Heat detail on zoom (decided 29 Nov 2026)
+
+**The question.** The Heatmaps page draws from the 256 by 256 grid of `/api/heatmap`. At 1x it looks the same as the old page, which had every event in the browser. At 16x it was softer: the old page showed small separate dots for single events, the grid merged them into blobs up to twice as wide, because one cell is about 3.5 m on Ambrose Valley.
+
+**Decision (Aryan, 29 Nov 2026): detail only for the area zoomed into.**
+
+- The first load stays exactly as it was: the whole-map grid.
+- When the user zooms in and stops, the page asks the server for a sharper grid of only the part of the map on screen. Meanwhile the heat already on screen stays and then sharpens. A place already fetched is remembered and costs no request the second time.
+- The server counts the points inside the area straight from the `events` and `positions` tables (both indexed on `(map_id, u, v)`). No database reload, no new table.
+- Rejected: one very fine grid of the whole map sent up front. Its size grows with the data: traffic detail would be megabytes for a month of matches, and nobody looks at the whole map at 16x.
+- Why: the answer stays small however much data exists (it is bounded by what one screen can show), the first load does not get heavier, and the cost is paid only by someone who zooms in.
+
+**Design choices** (made by the agent building it, within the decision above):
+
+- **Fixed tiles, like map tiles.** Level `L` splits the map into `2^L` by `2^L` tiles; each tile is answered as 256 by 256 cells (the map's heat grid), so level `L` has `256 * 2^L` cells across the map and an answer never holds more than 65,536 cells. Route: `/api/heatmap/tile?map&layer&level&x&y` plus the shared filter (docs/API.md). Reason: rectangles snapped to fixed tiles give the same URL to everyone and for every pan, so Vercel's cache and the browser's memory hit; a free rectangle would almost never repeat. Rejected: arbitrary `u0, v0, u1, v1` rectangles with a cell size (no cache hits, and the server would have to cap the cell count some other way).
+- **Levels 1 to 4.** The renderer draws heat in pixels of 3 CSS pixels and switches the grid from points to a smooth surface when a data cell is wider than 1.5 heat pixels. At 16x on a 1440 by 900 window (a map area 844 px tall, 1.13 CSS px per map unit) a heat pixel is 2.6 map units; level 4 cells are 2.44 units (0.22 m on Ambrose Valley), 0.93 heat pixels, so single events draw as points, as sharp as the old page. Level 3 (4.9 units) would still be 1.9 heat pixels, too coarse. The page uses the coarsest level whose cells are at most 1.5 heat pixels: level 1 from about 1.6x, level 2 from 3.3x, level 3 from 6.5x, level 4 from 13x. On screen a tile is then 576 to 1,152 px wide, so a view needs 4 to 9 tiles. At 1x (fit) the page never asks for detail.
+- **Same counting rule as the pre-counted tables, checked.** A row belongs to cell `floor(u * grid)` clipped to the map, event layers add up `n`, samples count 1, the actor is the player who logged the row. Levels are the whole-map grid times a power of two and the stored `u, v` are the same 32 bit numbers the pipeline counted, so fine cells add up to the coarse cells exactly. `scripts/check_api.py` checks every map, the six page layers plus `deaths:human`, four filters (none, two days, `humans=2-`, a day with bots and duration), all level 1 tiles and the busiest tiles of levels 2 to 4: no cell differs. `traffic` (each journey once per cell) and `last_seen` are refused, because they cannot be split into finer cells and still add up; the page does not use them.
+- **What is drawn while tiles load.** When the view settles, the tiles of the needed level that are in memory are drawn at once; where one is missing, the part of a coarser tile already in memory is drawn instead (for example the 8x tiles after zooming from 8x to 16x), and only where nothing finer is in memory the whole-map grid. The "Loading heatmap" pill shows until the missing tiles are in, then the heat is drawn again. Inside a tile the fine cells replace the whole-map grid; outside the tiles (the margin drawn around the screen) the whole-map grid is drawn as before.
+- **The colour rule does not change.** Colours are still scaled to the busiest spot in view, coarse or detailed. So the busiest spot is red before and after the tiles arrive; what changes is that a blob splits into the separate dots it was made of.
+- **Asked only when the view settles,** with a margin of 10% of the view around it. A continuous zoom from 1x to 16x asks only for the 16x tiles. An answer for a view the user has left is not drawn (it stays in memory for later). Tiles are kept by URL, so a filter or layer change makes new keys and nothing has to be cleared; requests on their way are shared.
+- **Hover uses the detail.** Where detailed tiles are drawn, the hover square can shrink to one fine cell, and its count comes from the tile. The box card keeps using the whole-map grids (sums over a box do not need finer cells).
+- **A pan that stops before the mouse is let go now redraws the heat.** `MapView` (src/lib/mapview.ts) does not call `onIdle` after such a drag: the drag moves the view in the pointer handler, so the frame loop sees no change, and there is no glide. The old page then kept the stretched old picture, with blank heat past its edge. Fixed in `MapView` itself during the review of the branch: a drag now marks the view as changed for the next frame, so `onView` runs during the drag and `onIdle` once the hand stops, also before letting go. This also fixes the Map page, which asks for the visible rectangle of a cut-short layer in `onIdle`. The Heatmaps page's own workaround (listening for the pointer being let go) was removed.
+
+**Measured (29 Nov 2026, `next dev` on a laptop in India, production Neon in Singapore).**
+
+- Human Traffic on Ambrose Valley (the heaviest page layer), zooming 1x to 16x in steps of 2 on its busiest spot: 2x asks 4 level 1 tiles (54 KB compressed in all, the largest 20.6 KB compressed, 70 KB unpacked), 4x 6 level 2 tiles (43 KB), 8x 6 level 3 tiles (22 KB), 16x 9 level 4 tiles (17 KB, 0.6 to 3.9 KB each). Each answer 0.13 to 0.6 s. Panning at 16x asks 3 tiles (a new column or row, 2 to 6 KB). Zooming back out to 1x and in again to the same place: no request.
+- In the database (`explain analyze`): level 4 traffic tile on the busiest spot with `dur=60-` (563 of 566 matches) 22 ms, using `positions_map_uv`; level 4 kills tile 9 ms using `events_map_uv`; level 1 traffic tile (a quarter of the map) 26 ms, read by a sequential scan, which Postgres rightly prefers when a quarter of the table is wanted; `humans=2-` (one match) 1.4 ms through the match's primary key.
+- From "view settled" (the first tile request starts, in the view's idle callback) to "detail drawn" (the pill goes, right after the sharp heat is drawn), Human Traffic on Ambrose Valley, Chrome DevTools presets applied after the page had loaded, a fresh browser per run, 3 runs each:
+
+  | Network | 1x to 16x in one step (9 level 4 tiles, 17 KB) | 1x to 2x (4 level 1 tiles, 54 KB) |
+  |---|---|---|
+  | No throttling | 0.77, 0.75, 0.74 s | 0.73, 0.68, 0.63 s |
+  | Fast 4G | 0.65, 0.68, 0.67 s | 0.66, 0.68, 0.72 s |
+  | Slow 4G | 1.26, 1.26, 1.28 s | 1.07, 0.97, 0.98 s |
+  | 3G | 4.43, 4.38, 4.40 s | 3.24, 3.23, 3.24 s |
+
+  The view settles 0.52 to 0.66 s after the wheel (the zoom glide, then 0.14 s of stillness). The local dev server speaks HTTP/1.1, so Chrome opens at most 6 connections and 9 tiles go in two rounds; under 3G each round pays the preset's 2 s of latency. Vercel serves HTTP/2, where all tiles can share one connection and go in one round (not measured here). Until the tiles arrive the coarse heat (or the coarser tiles) stays on screen, so a slow network delays sharpness, not the picture.
+- At real scale the level 1 and 2 tiles are the costly ones: a level 1 tile reads a quarter of the map's rows, so its time grows with the data, while a level 4 tile covers 1/256 of the map (its index scan walks a strip 1/16 of the map wide). Vercel's cache absorbs repeats (the same URL for everyone). If it becomes slow, levels 1 and 2 can be pre-counted at load like the whole-map grid; levels 3 and 4 stay counted on demand.
+
+### How loading is shown
+
+| Case | What the user sees |
+|---|---|
+| A table loading for the first time | Skeleton rows in the shape of the real rows, with a slow shimmer, in the site's dark style. Only if loading takes longer than about 0.15 s. |
+| Data already on screen and a filter changes | The old content stays, slightly dimmed, with a thin moving bar along the top of that panel. |
+| A layer switched on, such as routes | The map picture is there at once. The toggle shows a small spinner where its count sits. Routes are drawn in batches, with a pill saying "Loading routes, 300 of 900". |
+| A number not yet known | A grey chip the width of the number. |
+| Something fails | A short message and a Retry button in the same place. |
+
+Also: a request starts when the mouse rests on a map tile or a layer toggle, and panning, zooming and other toggles keep working while something loads.
+
+### The inferred layer in the database
+
+LILA's rows are never changed. Inferred things (exit zones, extracted, disappeared, likely fall deaths, bots with human-style rows, kills with no recorded other side) live in their own tables, loaded by the same ingest, with evidence stored as JSON, and are served by their own API route. Each item points at a real match id, user id and journey number.
+
+### Design choices made while building the database and API (stage A, 29 Nov 2026)
+
+Made by the agent building stage A, within the rules above. Each can be changed; the reason is given so ARCHITECTURE.md can explain it.
+
+- **One filter, one URL.** Every data route takes the same filter in the query string: `map`, then optionally `match`, `days`, `humans`, `bots`, `dur`, `excl`, written `humans=2-10` (or `2-` for no upper limit). `src/lib/filter.ts` builds the one canonical form (fixed order, sorted lists, defaults left out, the data version `v` last) and is shared by the server and the browser. Reason: Vercel's cache keys on the exact URL, so two ways of writing the same question would each pay the uncached time.
+- **Excluded matches by their first 8 characters.** `excl=e325a53a,29be90a4`, the full id only when two matches of a map share the first 8 characters (the server refuses an ambiguous one). Reason: 566 full ids are about 21 KB of URL; short ids keep a GET under about 9 KB for 1,000 exclusions. Above 1,000 the browser POSTs the same parameters as JSON, which is not cached. Rejected: always POST (no cache at all) and sending the ticked matches instead (just as long in the common case).
+- **The data version in the URL.** `/api/meta` gives `version` (the last ingest run id) and the browser adds `v=<version>` to every URL. Reason: Vercel keeps answers for an hour and serves stale ones for a day; a new version makes new cache keys at once after a reload.
+- **The website's date is its own column.** The website shows a match on the Philippine (UTC+8) date it started; the database's `day` is the UTC date it ended (how LILA files folders). They differ for 179 of 796 matches, so `matches.local_day` was added and the `days` filter uses it. Rejected: changing the website's dates to UTC (the dates people see would move).
+- **Heat is counted per match, and summed per day from that.** `heat_match_cells` holds every layer per match; `heat_cells_local_day` is its sum per map and local day, rebuilt in SQL at load and checked cell by cell against the sum before the transaction commits. The heatmap route uses the per-day table when the filter is only map and dates, the per-match table when humans, bots, duration, unticked matches or one match is set. Both give the same grid, so the source never changes the picture. The first API's `heat_cells` (per UTC day) is kept unchanged so the live site keeps working; it equals the per-match sum per UTC day (checked by validate.py and a test).
+- **The Heatmaps page's layers.** Its "Kill Locations" counts every Kill and BotKill row of humans and bots, "Death Locations" Killed and BotKilled without the storm, and "Human Traffic" and "Bot Traffic" count movement samples, not "players who crossed a cell". So two layers were added: `killed` and `samples`. The first API's `deaths` (storm included) and `traffic` (cells crossed) stay. Every sample counts, including the few the old files dropped because they were not part of a two-sample segment.
+- **Caps above the sample, below Vercel's limit.** Events 25,000 (Ambrose Valley has 11,266), journeys 20,000, routes 5,000 over all pages in pages of 500, box 5,000 players. Each can be lowered by a parameter (to test the cut-short path) and raised to a maximum that stays under Vercel's 4.5 MB answer limit. Over the event cap the answer becomes counts per cell, not a bigger list. Why these numbers: today's site must look the same, and no screen can show more.
+- **Compact rows.** Lists come as column names plus arrays, and rows point at matches by an index into the answer's own id list. Reason: a 36 character match id in each of 11,266 events would be most of the answer.
+- **Rectangles in whole numbers.** A rectangle is `u0, v0, u1, v1` from 0 to 10000 and is compared with positions rounded the same way, so the server's box agrees with the browser's. A plain index on `(map_id, u, v)` of events and positions answers it; routes that cross a box without a sample inside it are found by widening the box by the map's longest line between two joined samples (`maps.max_step`, set at load).
+- **Spawn areas are made by the pipeline, exactly as the old file.** The script behind `spawn_points.json` was never saved; it was recovered from the analysis chat's log. Its grouping walks points in an order that numpy's unstable sort decided, so `pipeline/spawns.py` copies that order to give the same ids. Centres are served exact, not on the old 1024 pixel grid (up to 5 units of 10,000 apart).
+- **A spawn is the first movement sample.** The old Map page took the first sample of the first route segment, which differs for 9 journeys whose first sample is followed by a gap of more than 60 s. The first sample is where the player was first seen.
+- **Single-sample journeys.** Three journeys have one movement sample. The old files left them out. The API keeps them in the journey summaries (they did spawn), but not in routes or box select, since there is no line to draw or step to.
+- **Spawn areas and the inferred layer are counted over the delivery.** With one delivery holding all the data, as now, that is exact. With many deliveries they must be counted again over the whole database; noted in PHASES.md.
+- **Previews share the production database.** The Neon integration on this project does not make a database branch per preview: every database variable is set for Production, Preview and Development, and old previews showed the new load right after the reload. So a pull request's preview always sees production data, and a reload is seen by every deployment at once. This is why every schema change had to be additive.
+
+### Design choices made while moving the pages onto the API (stage B1, 29 Nov 2026)
+
+Made by the agent building stage B1 (Matches, match pages, picker, search, Heatmaps), within the rules above.
+
+- **The browser's memory is keyed by the request URL.** The URL is the canonical query with `v=` (the data version), so it is the same key Vercel's cache uses, and a new load of the data makes new keys at once. Answers stayed for the life of the tab (since 29 Nov 2026 the memory is bounded and the browser's HTTP cache keeps them a day, see "Answers are kept in the browser for a day"); requests on their way are shared; a failed request is not kept, so Retry asks again. Rejected: a data-fetching library (SWR, React Query): the needs are small (one cache, stale-while-loading, drop late answers) and a library would add its own caching rules on top of the URL rule.
+- **Heat layers are kept one by one.** Each layer of a heat answer is stored under its own key (filter plus layer), so a question for several layers asks only for the missing ones, in one request. This is what makes "the first box loads five layers once, then every box is instant" work, and also makes switching back to a layer already seen free.
+- **Heat is drawn from cells as points, or as a surface when zoomed in.** Each of the 256 by 256 cells becomes a point of its weight at the cell's centre and goes through the existing renderer (screen-fixed blur, colours scaled to the busiest spot in view). Where a cell is wider than 1.5 heat pixels (zoomed in) the counts are spread bilinearly between cell centres instead, so the picture never shows the grid. Trade-off: at 16x hot spots are softer and up to one cell off; at 1x the picture matches the old one.
+- **The hover tip never shows a cell smaller than a data cell.** Zoomed in, the hover square stops shrinking at one data cell (about 39 map units), so "N per match" is a real count and not a share of a cell.
+- **The box card counts cells whose centre is inside the box.** Sums use a running-total table per layer, so any box costs four lookups per layer. "Per match" divides by the `matches` of the answer; "vs. avg" is the box's share of the layer's total divided by the box's share of the map, as before.
+- **The match tables of all three maps load together** (27 KB compressed) and build the same `Meta` as the old `meta.json`. The Matches page, the search and the picker need all of them, and the Map page uses their match numbers (`Match.k`) for every answer it holds.
+- **A match page shows its match before the match tables arrive.** It asks for `/api/meta` (for `v=`) and then the match; the header, the playback and the tabs work from that one answer. "Match 3 of 566", the arrows and "Open in Map" wait for the match tables (grey chips until then).
+- **No stale match under another match's name.** When the id changes, the old match is not kept on screen while the new one loads (unlike heat, where the old picture dimmed is right).
+- **Journeys with one movement sample are left out of playback,** as the old files did: they have no route to draw and would count as a player who is never on the map.
+- **Filter changes in the picker ask once.** The picker already applies its filters only on Apply; the heat request also waits 0.25 s while old heat is on screen, so quick changes ask once. Hovering a map tile, a heat layer link, Apply or a match row for 0.12 s starts the request early.
+
+### Design choices made while moving the Map page onto the API (stage B2, 29 Nov 2026)
+
+Made by the agent building stage B2, within the rules above. After this stage nothing on the website reads a file from `public/data`; the files are deleted (rule 7).
+
+- **One request per layer, only while it is on.** Each of the seven event layers asks `/api/events` for its own group and actor (Kills by humans is `groups=kill&actor=human`), spawns and last positions ask `/api/journeys` per actor, routes ask `/api/paths` per actor, spawn areas `/api/spawns`, the inferred group `/api/inferences`. A layer that is off asks nothing; resting the mouse on its toggle starts its request early. Reason: the rule says the browser asks for what the layers that are on need, and one URL per layer keeps each answer cacheable on its own, so switching a layer off and on again, or back to a map already seen, costs nothing. Rejected: one events request for every group (101 KB for Ambrose Valley when the default view needs 35 KB of it).
+- **Layer counts from a per-match table, `/api/counts`.** The side panel shows a count for every layer, including the ones that are off and were never downloaded, and the counts must follow the filters. `/api/counts` gives, per match, the count of every Map page layer (16 KB compressed for Ambrose Valley, about the size of the match table); the browser adds up the rows of the matches the picker keeps. So a filter change asks nothing, also for layers that are off. Rejected: the `counts` of `/api/events` (they follow the filter, so every filter change would ask again), and new columns on `/api/matches` (bot counts are not stored per match, and adding them would need a reload of the database).
+- **Complete answers are filtered in the browser.** The first question for a layer is always the map's answer with no filter. When it says `complete`, the picker's filters (days, humans, bots, duration, unticked matches, one match) are applied to it in the browser, so they stay instant, as before. Checked: with the sample's caps, changing the filter on the Map page makes no request.
+- **Cut short: ask the server with the filter.** When the map's answer was cut short, the layer asks again with the filter, 0.25 s after the filter settles. Until the answer arrives the layer's old markers stay, drawn at 45% strength, with the moving bar along the top of the map.
+- **Events cut short are drawn as groups, then asked for by rectangle.** A grouped answer (counts per cell, with the mean position of the cell's events) goes through the same grouping and badges as the clusters of single events, so it looks the same; a cell is never shown as a single event, because it has no match or moment. From 2x zoom the layer asks again for the visible part of the map, widened to whole tiles (a tile is 10000 / 2^(level + 1) units for zoom 2^level, so small pans ask nothing new and equal views give equal URLs), with cells of 1/64 of the rectangle, 0.3 s after the view stops moving. Once the rectangle holds fewer events than the cap, its single events are drawn. The data note then says "Some markers are counts per place, zoom in to see each one".
+- **Routes cut short: draw what came, and say so.** The server's first routes (in match order) are drawn and the data note says "Showing 300 of 552 human routes". Routes come in pages of 300 and are drawn as each page arrives, with the pill "Loading routes, 300 of 552". Spawns and last positions cut short say "Spawns and last positions of N of M humans".
+- **Box select.** When every layer that is on is complete (and the routes, which decide who can be stepped to), the box is worked out in the browser exactly as before. Otherwise the list comes from `/api/box`; until it arrives the card shows a spinner in place of "1/10". The box's backdrop shows its players' whole journeys, so the first box also loads the routes, spawns and every event layer of the map once (the same answers as switching those layers on), as the Heatmaps box does for its five layers; later boxes are instant. When those answers are cut short, the backdrop shows what was returned and the card's top is not held (its height is not known). The Selected area card counts single events inside the box; for a layer cut short it asks `/api/events` for the box's counts (`cap=1&cell=10000` with the rectangle, 0.3 KB).
+- **The selected player comes from their match.** Their card, route and every event come from `/api/matches/<id>` (about 2 to 7 KB, kept in memory), not from map-wide data, so they show even with the routes layer off. The match starts loading when the mouse rests on one of the player's markers for 0.15 s, and the players before and after the active one in a box are loaded ahead. While the next player's match loads, the last card stays, dimmed; the first time, a card of grey bars stands in its place. The notes about kills whose other side has no file (`untracked_opponent`) come from the same answer.
+- **One match on its own uses that match's answer.** Open in Map from a match page, or a click on a match in the picker, draws every layer from `/api/matches/<id>` (already in memory after the match page) unless the map's complete answer for a layer is already here.
+- **Journeys with one movement sample are shown as spawns.** Three journeys have a single sample (two humans on Ambrose Valley, one on Lockdown). The old files left them out; they are real players who were seen once, so their spawn marker is drawn, they count in Human spawns (554 instead of 552 on Ambrose Valley, 170 instead of 169 on Lockdown), and clicking them shows their card. They have no route, so they are not in the routes, a box cannot select them, and they do not count as last seen (none of the three is alive at its last sample).
+- **Caps.** The page uses the API's own caps (events 25,000, journeys 20,000, routes 5,000, box 5,000), all above the sample, so the site looks as it did. Pages of 300 routes, so Ambrose Valley's 552 human routes come in two batches.
+- **Testing knob.** The Map page's URL takes `?caps=low` (events 1,000, routes 300, journeys 300, box 50) or `?cap=N`, and sends those caps, so every cut-short path runs on the sample. It was used to check grouped events, zooming in to single events, "Showing 300 of 552 human routes", a filter change asked of the server, and box select by `/api/box`. Documented in docs/API.md.
+- **The last comparison with the files.** `scripts/compare_api_with_files.py` was run one last time against a dev server at commit a5199af (29 Nov 2026), before the files were deleted: for all three maps it compared the match list and score parts, journeys and user ids, routes, events, spawn areas, the inferred layer, heat (no filter and two filters) and three box selects. Result: 0 differences, 35 notes, every note explained (positions off by 1 of 10,000 from rounding, the 3 single-sample journeys, spawn centres up to 5.1 units from the old 1024 grid, heat cells on a cell edge, 11 and 7 samples the files dropped). The script, the files and the scripts that built them (`build_viewer_data.py`, `build_match_score.py`, `build_player_ids.py`) were then removed; git history keeps them. `pipeline/infer.py` no longer writes files unless given `--out <folder>`, and the tests that read the files now check the same things against the clean tables (the spawn areas keep the old file's numbers inside the test).
+
+### Answers are kept in the browser for a day (decided 29 Nov 2026)
+
+**The decision (Aryan, 29 Nov 2026):** "Answers should be kept in the browser for longer than the life of the tab because I expect there will be frequent visits. I think it should update once a day, assuming that when we have real data, it'll also update once a day."
+
+**The design.** The browser's own HTTP cache does the keeping; no new store was needed.
+
+- Every data URL already carries `v=`, so a new ingest gives new URLs. An answer under the current `v` is sent with `Cache-Control: public, max-age=86400, s-maxage=3600, stale-while-revalidate=86400`: the browser keeps it a day, across tabs, reloads and return visits, and serves it from disk with nothing sent over the network. Vercel's part (`s-maxage`, `stale-while-revalidate`) is unchanged.
+- `v` is now the ingest run id and the deployment (`3.dpl_...` on Vercel, `3.local` elsewhere), given by `/api/meta` as `v`. Reason: answers are kept a day, so a deploy that changes what a route answers (a new field, a fix) must not meet answers the browser kept from the deployment before. Vercel empties its own cache on every deploy; the browser does not, so the deployment has to be in the URL.
+- The server only says "keep a day" when the request's `v` is the current one. It reads the last ingest run (one small query, run beside the route's own queries and remembered for a minute per server instance; `/api/meta` refreshes it). A request with no `v`, an old `v` or a made-up one gets the short header of before (`max-age=60`), so nobody can pin an answer for a day under a URL that does not change when the data does, for example by asking a future `v` before that ingest exists.
+- `/api/meta` is the one answer checked often: `public, max-age=60, s-maxage=60, stale-while-revalidate=60`.
+- POST answers stay `no-store`. Error answers (400, 404, 500) now say `no-store` too; before they had no header, and a 404 may be kept by a browser by its own rules.
+- `?caps=low` and every filter are part of the URL, so they are separate answers, kept the same way.
+- Next.js 16 with `cacheComponents` keeps the route's own `Cache-Control`: checked with `curl -D -` on a production build (`next start`), see the numbers below.
+- The tab's memory (`src/lib/api.ts`) stays the first layer and is now bounded: at most 600 answers or about 80 MB of JSON text, least recently used dropped first. A request on its way and `/api/meta` are never dropped. A view that still shows a dropped answer keeps it on screen (`useQuery` holds it), and asking again simply loads it again, from the HTTP cache.
+
+**Worst case staleness for a returning visitor after an ingest or a deploy: about 4 minutes, one page load.** The page asks `/api/meta` on every load. Vercel's network may hold the old `/api/meta` for up to 1 minute plus 1 minute stale while it refreshes; the browser may hold its copy 1 minute plus, in Chrome, 1 more minute served stale while it refreshes in the background. After that the page gets the new `v` and asks new URLs. A tab left open keeps its `v` until it is reloaded, as before. Well inside the owner's "once a day".
+
+**Rejected.**
+
+- A store of our own in the browser (Cache Storage or IndexedDB). The HTTP cache already keeps the answers across visits once the header says so (measured below), with its own size limit and eviction. A second store would be more code that has to agree with the first.
+- `max-age=86400` for every GET whatever its `v`. Simpler, but an unversioned URL, or a `v` asked before it exists, would then be pinned for a day with the wrong data.
+- `immutable` on versioned answers. Not needed: within a day the browser does not ask anyway, and `immutable` would make a forced reload skip them too.
+- Asking `/api/meta` with `no-cache` (revalidate on every load). It would cost one round trip on every page load with no ETag to make it small, for a gain of a minute.
+
+**Measured** (29 to 30 Nov 2026, production build on this laptop, `next start` on port 3417, Playwright with Chrome and a persistent profile, the database in Singapore). Visit 1 starts with an empty profile and goes /map, /heatmaps/kill-locations (zoom in once, draw a box), /matches and one match's live map; the browser is closed, 125 s pass (so `/api/meta`, kept 60 s plus 60 s, is old), the browser is opened again on the same profile and the same steps are repeated. On visit 2 the only API request that went over the network was `/api/meta` (0.9 KB, on the first page; the later pages took it from the cache, under a minute old). Every other API answer came from the disk cache. Numbers in "Performance numbers", "First visit and return visit".
+
+**A new version is picked up.** With `/api/meta` intercepted in the test (CDP, the database untouched) to answer version 4, every page asked new URLs (`v=4.local`), got them from the server and drew (the Map page in 1.5 s, the 12 layer answers over the network again). No console errors on any visit.
+
+### Delivery
+
+One pull request into main (Aryan). The production Neon database is reloaded once, with Aryan's approval of 29 Nov 2026: existing tables keep their shape and new ones are added, so the live site keeps working while the pull request is open.
+
+---
+
+## Topic: the inferred layer (decided 29 Nov 2026)
+
+- **Port, not rewrite.** PR #20's `pipeline/infer.py` was carried onto main unchanged in its rules (PR #23), because nothing in `pipeline/` had changed since it was written and its tests already checked the rules against the real data.
+- **Real ids, not file positions.** Items first pointed at a match by its position in a static file. They now carry `match_id`, `user_id` and `j`, and `infer.py` no longer reads any viewer file.
+- **Shown apart from LILA's data.** One "Inferred" group on the Map page with a master switch, a dashed look, and a hover card that shows the sentence, how sure we are and the evidence numbers. Only exit zones are on by default.
+- **Kills with no recorded other side get no markers of their own** (about 2,565 items). They appear as a note in the player card beside the kill or death.
+
+---
+
+## Working rule
+
+Options are compared on design, risk and behaviour, not on how long the code takes to write (Aryan, 29 Nov 2026).
+
+## Performance numbers
+
+Measured 29 Nov 2026 for the pull request, 16:48 to 17:48 UTC, with `measure-v2.mjs` (Playwright and Chrome 158, headless, 1440 by 900, a fresh browser cache for every run, median of 3 runs; Chrome DevTools network presets). The scripts and every raw result are in the session's scratchpad `perf` folder: `baseline-main-2.json` and `.md` (before), `after-api.json` and `.md` (after), `before-after.md`, `cold-local.json`.
+
+**What was compared.** Before: the live site, https://afterlilablack.afteraryan.com, still on the ready-made files (main at the time, which includes PR #23). After: this branch, built with `npm run build` and served by `npm run start` on the laptop that ran the browser. The pull request's Vercel preview could not be measured: preview deployments are behind Vercel's login, which an automated browser cannot pass. So the "after" column is a local production build, and it is not a like-for-like deployment:
+
+- Page files (scripts, styles, map pictures) come from localhost, so they pay only the emulated network, not the real one.
+- Every API answer goes from this laptop in India to Neon in Singapore and is never a CDN cache hit. On Vercel the functions sit in Singapore next to the database and a repeated question is answered by the CDN, so the data part of the "after" times is pessimistic.
+- Both runs ran at the same time, in two browsers on the same machine and network.
+
+**Before and after, per scenario and network** (seconds until drawn, median of 3; KB transferred, compressed, everything in the window; number of requests):
+
+| Scenario | Network | Before (s) | After (s) | Change | Before KB | After KB | Before requests | After requests |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1. Open /map cold (Ambrose Valley) | No throttle | 1.10 | 1.08 | -0.02 s | 893 | 600 | 28 | 35 |
+| 1. Open /map cold (Ambrose Valley) | Fast 4G | 1.96 | 1.96 | +0.00 s | 893 | 600 | 28 | 35 |
+| 1. Open /map cold (Ambrose Valley) | Slow 4G | 7.33 | 6.04 | -1.28 s | 893 | 600 | 28 | 35 |
+| 1. Open /map cold (Ambrose Valley) | 3G | 25.02 | 20.62 (2 ok) | -4.40 s | 893 | 600 | 28 | 35 |
+| 2. On /map, switch to Lockdown through the map picker | No throttle | 0.28 | 0.48 | +0.20 s | 342 | 251 | 5 | 11 |
+| 2. On /map, switch to Lockdown through the map picker | Fast 4G | 0.63 | 0.59 | -0.04 s | 342 | 251 | 5 | 11 |
+| 2. On /map, switch to Lockdown through the map picker | Slow 4G | 2.52 | 2.06 | -0.46 s | 342 | 251 | 5 | 11 |
+| 2. On /map, switch to Lockdown through the map picker | 3G | 8.80 | 7.02 | -1.78 s | 342 | 251 | 5 | 11 |
+| 3. On /map, turn on Human routes | No throttle | 0.23 | 0.78 | +0.55 s | 0 | 186 | 0 | 2 |
+| 3. On /map, turn on Human routes | Fast 4G | 0.25 | 0.94 | +0.69 s | 0 | 186 | 0 | 2 |
+| 3. On /map, turn on Human routes | Slow 4G | 0.22 | 2.30 | +2.08 s | 0 | 186 | 0 | 2 |
+| 3. On /map, turn on Human routes | 3G | 0.23 | 7.95 | +7.71 s | 0 | 186 | 0 | 2 |
+| 4. Open /heatmaps/kill-locations cold | No throttle | 0.74 | 0.69 | -0.05 s | 840 | 499 | 29 | 32 |
+| 4. Open /heatmaps/kill-locations cold | Fast 4G | 1.84 | 1.66 | -0.19 s | 840 | 498 | 29 | 31 |
+| 4. Open /heatmaps/kill-locations cold | Slow 4G | 6.86 | 5.89 | -0.96 s | 840 | 498 | 29 | 31 |
+| 4. Open /heatmaps/kill-locations cold | 3G | 23.79 | 20.29 | -3.50 s | 840 | 498 | 29 | 31 |
+| 5. On the heatmap, draw a box with the area tool | No throttle | 0.01 | 0.62 | +0.61 s | 0 | 58 | 0 | 1 |
+| 5. On the heatmap, draw a box with the area tool | Fast 4G | 0.03 | 0.64 | +0.61 s | 0 | 58 | 0 | 1 |
+| 5. On the heatmap, draw a box with the area tool | Slow 4G | 0.01 | 0.95 | +0.94 s | 0 | 58 | 0 | 1 |
+| 5. On the heatmap, draw a box with the area tool | 3G | 0.02 | 3.26 | +3.24 s | 0 | 58 | 0 | 1 |
+| 6. Open /matches cold | No throttle | 0.40 | 0.77 | +0.37 s | 340 | 340 | 25 | 28 |
+| 6. Open /matches cold | Fast 4G | 1.05 | 1.33 | +0.28 s | 326 | 340 | 25 | 28 |
+| 6. Open /matches cold | Slow 4G | 3.50 | 3.98 | +0.48 s | 268 | 260 | 24 | 28 |
+| 6. Open /matches cold | 3G | 11.82 | 13.62 | +1.80 s | 265 | 258 | 21 | 26 |
+| 7. From /matches, click the first row to open its live map | No throttle | 0.76 | 0.59 | -0.17 s | 547 | 207 | 7 | 6 |
+| 7. From /matches, click the first row to open its live map | Fast 4G | 1.57 | 1.02 | -0.55 s | 588 | 207 | 11 | 6 |
+| 7. From /matches, click the first row to open its live map | Slow 4G | 5.74 | 3.27 | -2.47 s | 588 | 224 | 11 | 8 |
+| 7. From /matches, click the first row to open its live map | 3G | 19.73 | 11.66 | -8.07 s | 588 | 224 | 11 | 8 |
+| 8. On Human Traffic, zoom from 1x to 16x with the wheel | No throttle | 0.53 | 0.65 | +0.12 s | 489 | 499 | 1 | 5 |
+| 8. On Human Traffic, zoom from 1x to 16x with the wheel | Fast 4G | 0.67 | 0.90 | +0.23 s | 489 | 499 | 1 | 5 |
+| 8. On Human Traffic, zoom from 1x to 16x with the wheel | Slow 4G | 3.35 | 3.46 | +0.12 s | 489 | 499 | 1 | 5 |
+| 8. On Human Traffic, zoom from 1x to 16x with the wheel | 3G | 12.04 | 12.26 | +0.21 s | 489 | 499 | 1 | 5 |
+| 9. On /map, draw the first box with the area tool | No throttle | 0.09 | 1.02 | +0.93 s | 0 | 343 | 0 | 10 |
+| 9. On /map, draw the first box with the area tool | Fast 4G | 0.10 | 1.19 | +1.09 s | 0 | 343 | 0 | 10 |
+| 9. On /map, draw the first box with the area tool | Slow 4G | 0.08 | 3.17 | +3.09 s | 0 | 335 | 0 | 10 |
+| 9. On /map, draw the first box with the area tool | 3G | 0.07 | 11.07 | +11.00 s | 0 | 335 | 0 | 10 |
+| 10. On /map, draw a second box after a first one | No throttle | 0.04 | 0.04 | +0.00 s | 0 | 5 | 0 | 2 |
+| 10. On /map, draw a second box after a first one | Fast 4G | 0.05 | 0.04 | -0.01 s | 0 | 5 | 0 | 2 |
+| 10. On /map, draw a second box after a first one | Slow 4G | 0.04 | 0.04 | -0.00 s | 0 | 0 | 0 | 2 |
+| 10. On /map, draw a second box after a first one | 3G | 0.05 | 0.04 | -0.00 s | 0 | 0 | 0 | 2 |
+| 11. On /map, change the dates to 11 and 12 Feb in the picker | No throttle | 0.05 | 0.05 | -0.00 s | 0 | 0 | 0 | 0 |
+| 11. On /map, change the dates to 11 and 12 Feb in the picker | Fast 4G | 0.05 | 0.04 | -0.01 s | 0 | 0 | 0 | 0 |
+| 11. On /map, change the dates to 11 and 12 Feb in the picker | Slow 4G | 0.05 | 0.05 | -0.00 s | 0 | 0 | 0 | 0 |
+| 11. On /map, change the dates to 11 and 12 Feb in the picker | 3G | 0.05 | 0.04 | -0.01 s | 0 | 0 | 0 | 0 |
+| 12. On /map?caps=low, change the dates to 11 and 12 Feb (answers cut short, the server is asked) | No throttle | n/a | 0.43 | n/a | n/a | 28 | n/a | 2 |
+| 12. On /map?caps=low, change the dates to 11 and 12 Feb (answers cut short, the server is asked) | Fast 4G | n/a | 0.43 | n/a | n/a | 28 | n/a | 2 |
+| 12. On /map?caps=low, change the dates to 11 and 12 Feb (answers cut short, the server is asked) | Slow 4G | n/a | 0.82 | n/a | n/a | 28 | n/a | 2 |
+| 12. On /map?caps=low, change the dates to 11 and 12 Feb (answers cut short, the server is asked) | 3G | n/a | 2.65 | n/a | n/a | 28 | n/a | 2 |
+
+Scenarios 1, 4 and 6 are timed from navigation start; the others from the click, key or mouse release, after the page had fully loaded. "Drawn" is the same signal as in the first baseline (canvas unchanged for 1.5 s with nothing in flight, or a DOM condition such as the stepper showing "n/N"). One local run of scenario 1 on 3G timed out inside the harness although all 35 of its requests had finished (three separate 3G probes of the same load settled normally), so that median is of 2 runs. The first local run stalled inside the harness at scenario 7 (Slow 4G, the page kept answering), and the local server process later exited during scenario 12 without logging anything; scenarios 7 to 12 were measured again (scenario 12 on a rebuild that only adds the Map page selection fix of stage C).
+
+**Reading.**
+
+- **Opening a page got faster on slow networks, because less is downloaded.** The Map page downloads 600 KB instead of 893 KB (the whole-map file of 337 KB is gone): 7.3 to 6.0 s on Slow 4G and 25.0 to 20.6 s on 3G. Heatmaps: 840 to 498 KB, 23.8 to 20.3 s on 3G. A match from the Matches table: 588 to 224 KB, 5.7 to 3.3 s on Slow 4G and 19.7 to 11.7 s on 3G. Switching the map to Lockdown: 342 to 251 KB, 8.8 to 7.0 s on 3G. On Fast 4G and with no throttling these are within 0.2 s, except the match page, 0.5 s faster on Fast 4G.
+- **The Matches page opens a little slower** (0.40 to 0.77 s with no throttling, 1.05 to 1.33 s on Fast 4G, 11.8 to 13.6 s on 3G): it waits for `/api/meta` (the data version) before it can ask for the three match tables, two round trips in a row instead of two files in parallel.
+- **Things that were instant now wait once for the server.** On the live site the whole map was already in the browser. Now: turning on Human routes takes 0.8 s with no throttling, 2.3 s on Slow 4G and 8.0 s on 3G (186 KB, drawn in batches with the "Loading routes" pill); the first box on the Heatmaps page 0.6 s (58 KB for the other five layers; 3.3 s on 3G); the first box on the Map page 1.0 s (343 KB in 10 requests, the backdrop of whole journeys; 3.2 s on Slow 4G, 11 s on 3G). Each is paid once per tab: a second box took 0.04 s, as before, and turning a layer off and on again asks nothing.
+- **Filter changes stay instant.** With the default layers the answers are complete, so changing the dates was worked out in the browser: 0.05 s and no request, the same as before. With `?caps=low` (answers cut short, so the server is asked) the same change took 0.43 s with no throttling or on Fast 4G, 0.82 s on Slow 4G and 2.65 s on 3G (28 KB in 2 requests), with the old markers dimmed meanwhile; the live site has no such knob, so there is no "before".
+- **Zooming the heatmap to 16x** costs about the same (0.53 to 0.65 s with no throttling, +0.1 to +0.2 s throttled): both versions are dominated by loading the large map picture (489 KB); the new one also loads 4 detail tiles.
+- **A sleeping database** (Neon's free plan sleeps after 5 minutes idle): loading `/map` after 6.5 minutes with no requests from this machine, the first API request (`/api/meta`) took 1.56 s against 0.34 s on the next load, and every layer of the map had arrived 2.9 s after the first API request against 1.3 s. So the first visitor after a quiet spell waits about 1.2 to 1.6 s more. (Other local projects on the same machine could in principle have used the database during the wait; the 1.2 s jump of the first request says it was asleep.)
+- **CDN caching.** The same Cache-Control header as on main. Measured on the live site's own API routes (main's versions, same header), because the preview could not be reached: a new URL was a MISS (`/api/meta` 0.97 s, a heatmap 0.27 s) and the same URL right after a HIT (0.12 s and 0.11 s). On Vercel, most of the "wait once" times above would be CDN hits for every visitor after the first.
+- **Where it matters (first visits).** On Fast 4G and better, every difference is under about 1.1 s. On Slow 4G and 3G, opening the Map, Heatmaps and match pages or switching the map gains 0.5 to 8 s, the Matches page loses 0.5 to 1.8 s, and first-time actions (routes on, first box) lose 2 to 11 s. At a full month of data the old design could not load at all (the Ambrose Valley file alone would be 65 MB or more); the new one keeps each answer bounded.
+
+### First visit and return visit (answers kept a day, 29 to 30 Nov 2026)
+
+Measured with `visits.mjs` in the session's scratchpad `cache-check` folder (raw results `visits.json`, headers `headers.txt`): a local production build (`next start`), Playwright with Chrome and a persistent profile, one run per network profile, DevTools presets as above. Visit 1 starts with an empty profile; then the browser is closed, 125 s pass, and visit 2 opens the same profile. Steps in order: /map, /heatmaps/kill-locations, zoom in once, draw a box, /matches, one match's live map. Pages are timed from navigation start, the zoom and the box from the wheel or the mouse release; "drawn" uses the signals of `measure-v2.mjs`. Within visit 1 the later pages already reuse answers of the earlier ones (the match tables and `/api/meta`), which is why /matches asks nothing on either visit. KB are compressed bytes over the network; a request served by the browser cache counts 0.
+
+| Step | Network | Drawn, visit 1 (s) | Drawn, visit 2 (s) | API requests over the network, 1 → 2 | API KB over the network, 1 → 2 | All requests over the network, 1 → 2 | All KB over the network, 1 → 2 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| /map | No throttle | 2.28 | 0.97 | 12 of 12 → 1 of 12 | 134.3 → 0.9 | 35 of 35 → 9 of 34 | 599.9 → 7.8 |
+| /map | Slow 4G | 6.29 | 2.31 | 12 of 12 → 1 of 12 | 134.3 → 0.9 | 35 of 35 → 9 of 34 | 599.9 → 7.8 |
+| /map | 3G | 20.68 | 6.60 | 12 of 12 → 1 of 12 | 134.3 → 0.9 | 35 of 35 → 9 of 34 | 599.9 → 7.8 |
+| /heatmaps/kill-locations | No throttle | 0.48 | 0.18 | 1 of 5 → 0 of 5 | 3.9 → 0 | 13 of 31 → 12 of 31 | 18.1 → 9.5 |
+| /heatmaps/kill-locations | Slow 4G | 1.30 | 1.34 | 1 of 5 → 0 of 5 | 3.9 → 0 | 12 of 30 → 11 of 30 | 17.4 → 8.9 |
+| /heatmaps/kill-locations | 3G | 6.21 | 4.21 | 1 of 5 → 0 of 5 | 3.9 → 0 | 12 of 29 → 10 of 26 | 15.5 → 3 |
+| heatmap: zoom in once | No throttle | 0.88 | 0.58 | 4 of 4 → 0 of 4 | 6.5 → 0 | 4 of 4 → 0 of 4 | 6.5 → 0 |
+| heatmap: zoom in once | Slow 4G | 1.18 | 0.59 | 4 of 4 → 0 of 4 | 6.5 → 0 | 4 of 4 → 0 of 4 | 6.5 → 0 |
+| heatmap: zoom in once | 3G | 2.76 | 0.59 | 4 of 4 → 0 of 4 | 6.5 → 0 | 4 of 5 → 1 of 8 | 6.5 → 1.9 |
+| heatmap: draw a box | No throttle | 0.80 | 0.06 | 1 of 1 → 0 of 1 | 58.4 → 0 | 1 of 1 → 0 of 1 | 58.4 → 0 |
+| heatmap: draw a box | Slow 4G | 1.03 | 0.06 | 1 of 1 → 0 of 1 | 58.4 → 0 | 1 of 1 → 0 of 1 | 58.4 → 0 |
+| heatmap: draw a box | 3G | 3.23 | 0.05 | 1 of 1 → 0 of 1 | 58.4 → 0 | 1 of 1 → 0 of 1 | 58.4 → 0 |
+| /matches | No throttle | 0.17 | 0.19 | 0 of 4 → 0 of 4 | 0 → 0 | 9 of 27 → 9 of 27 | 34.8 → 7.1 |
+| /matches | Slow 4G | 0.76 | 0.75 | 0 of 4 → 0 of 4 | 0 → 0 | 7 of 21 → 7 of 21 | 6.4 → 0.5 |
+| /matches | 3G | 2.27 | 2.21 | 0 of 4 → 0 of 4 | 0 → 0 | 7 of 21 → 7 of 21 | 6.4 → 0.5 |
+| /matches/<id>/live-map | No throttle | 0.59 | 0.29 | 1 of 5 → 0 of 5 | 2.7 → 0 | 20 of 38 → 16 of 37 | 46.9 → 17.5 |
+| /matches/<id>/live-map | Slow 4G | 2.58 | 2.12 | 1 of 5 → 0 of 5 | 2.7 → 0 | 20 of 38 → 18 of 39 | 46 → 18.8 |
+| /matches/<id>/live-map | 3G | 10.04 | 8.03 | 1 of 5 → 0 of 5 | 2.7 → 0 | 20 of 33 → 15 of 31 | 38.2 → 6.4 |
+
+- **On the return visit only `/api/meta` went over the network** (0.9 KB, once; the other pages took it from the cache, under a minute old). The rest that still went over the network are page files that revalidate: the HTML and Next.js route data (`?_rsc=`) and the map pictures (`max-age=0`, so the browser asks again each time).
+- **The Map page draws in 1.0 s instead of 2.3 s with no throttling, 2.3 s instead of 6.3 s on Slow 4G, 6.6 s instead of 20.7 s on 3G**: it downloads 8 KB instead of 600 KB. The heat zoom and the box draw from the disk cache (box 0.06 s instead of 0.8 to 3.2 s). The match page gains 0.3 to 2 s; on 3G it and the Heatmaps page still take 4 to 8 s, spent on the HTML and route data, each a 2 s round trip on that preset.
+- Before this change the same return visit would have downloaded every API answer again (the browser kept them 60 s); not measured, it follows from the header.

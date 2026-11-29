@@ -120,6 +120,8 @@ export class MapView {
   private mask: HTMLCanvasElement | null = null;
   private bigUrl: string | null = null;
   private drag: { x: number; y: number; t: number; moved: boolean; id: number } | null = null;
+  /** a drag moved the view since the last frame (it moves it in the pointer handler, before the frame looks) */
+  private dragged = false;
   private fitted = false;
   private ro: ResizeObserver;
   private opts: MapViewOptions;
@@ -412,7 +414,8 @@ export class MapView {
     this.clamp();
 
     this.paint();
-    if (beforeK !== this.k || beforeX !== this.cx || beforeY !== this.cy) {
+    if (this.dragged || beforeK !== this.k || beforeX !== this.cx || beforeY !== this.cy) {
+      this.dragged = false;
       this.onView();
       this.touch();
     }
@@ -651,6 +654,9 @@ export class MapView {
       const dt = Math.max(1, now - d.t);
       this.cx -= dx / this.k;
       this.cy -= dy / this.k;
+      // so the next frame counts this as a change of view: onView runs, and onIdle once the hand stops,
+      // also when it stops before letting go (then there is no glide to report it)
+      this.dragged = true;
       const mix = Math.min(1, dt / 60);
       this.vx += (dx / dt - this.vx) * mix;
       this.vy += (dy / dt - this.vy) * mix;
@@ -672,7 +678,10 @@ export class MapView {
       const a = this.sel;
       this.selStart = null;
       if (a && Math.abs(a.u1 - a.u0) * this.k > 6 && Math.abs(a.v1 - a.v0) * this.k > 6) {
-        this.sel = { u0: Math.min(a.u0, a.u1), v0: Math.min(a.v0, a.v1), u1: Math.max(a.u0, a.u1), v1: Math.max(a.v0, a.v1) };
+        // in whole map units, as the API takes a rectangle, so a box worked out here and one asked of the
+        // server count the same things on its edges
+        const r = Math.round;
+        this.sel = { u0: r(Math.min(a.u0, a.u1)), v0: r(Math.min(a.v0, a.v1)), u1: r(Math.max(a.u0, a.u1)), v1: r(Math.max(a.v0, a.v1)) };
         this.onSel(this.sel);
         this.tool = "pointer";
         this.onTool("pointer");

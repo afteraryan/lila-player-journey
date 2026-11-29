@@ -68,16 +68,96 @@ function blur(src: Float32Array, w: number, h: number, r: number) {
   }
 }
 
+/** when a data cell is wider than this many heat pixels, the cells are drawn as a smooth surface, not as points */
+const SMOOTH_FROM = 1.5;
+
+/**
+ * Heat detail on zoom: which detail level (/api/heatmap/tile) the view needs for a whole-map grid of
+ * `grid` cells per side. 0 means the whole-map grid is sharp enough: the view is at fit (the first load
+ * stays as it is), or a data cell is at most SMOOTH_FROM heat pixels wide, so the grid is drawn as points.
+ * Otherwise the coarsest level whose cells are drawn as points, at most `maxLevel`.
+ */
+export function detailLevel(mv: MapView, grid: number, maxLevel: number): number {
+  if (mv.zoom < 1.001) return 0;
+  const px = (cells: number) => ((SIZE / cells) * mv.k) / CELL; // heat pixels per data cell
+  if (px(grid) <= SMOOTH_FROM) return 0;
+  for (let level = 1; level < maxLevel; level++) if (px(grid * 2 ** level) <= SMOOTH_FROM) return level;
+  return maxLevel;
+}
+
+/** extra share of the view's width and height asked for around it, so a short pan stays sharp */
+const DETAIL_MARGIN = 0.1;
+
+/** the tiles of a level that cover the view plus a small margin: columns x0 to x1 and rows y0 to y1, both ends inside */
+export function tilesInView(mv: MapView, level: number) {
+  const vis = mv.visible();
+  const n = 2 ** level,
+    span = SIZE / n;
+  const padU = (vis.u1 - vis.u0) * DETAIL_MARGIN,
+    padV = (vis.v1 - vis.v0) * DETAIL_MARGIN;
+  const at = (x: number) => Math.min(n - 1, Math.max(0, Math.floor(x / span)));
+  return { x0: at(vis.u0 - padU), y0: at(vis.v0 - padV), x1: at(vis.u1 + padU), y1: at(vis.v1 + padV) };
+}
+
+/** a sharper part of the heat: inside the rectangle (map units) these points replace the whole-map grid */
+export interface HeatPatch {
+  u0: number;
+  v0: number;
+  u1: number;
+  v1: number;
+  /** flat [u, v, weight, ...] at the centres of the fine cells */
+  pts: Float32Array;
+}
+
 export class HeatLayer {
   /** flat [u, v, weight, u, v, weight, ...] */
   private pts: Float32Array = new Float32Array(0);
+  /** the grid of counts the points came from, when the heat is a grid of cells */
+  private cells: { dense: Float32Array; grid: number } | null = null;
+  /** sharper heat for the part of the map zoomed into; outside these the grid above is drawn */
+  private patches: HeatPatch[] = [];
   private tex: HTMLCanvasElement | null = null;
   private rect: Area | null = null;
   private madeFor = "";
   private stamp = 0;
+  private detailFor = "";
 
   setPoints(p: Float32Array) {
     this.pts = p;
+    this.cells = null;
+    this.patches = [];
+    this.detailFor = "";
+    this.stamp++;
+    this.madeFor = "";
+  }
+
+  /**
+   * Sharper heat for parts of the map (heat detail on zoom). `key` names what the patches hold, so
+   * setting the same detail again does not force a redraw. An empty list goes back to the grid alone.
+   */
+  setDetail(patches: HeatPatch[], key: string) {
+    if (key === this.detailFor) return;
+    this.detailFor = key;
+    this.patches = patches;
+    this.stamp++;
+    this.madeFor = "";
+  }
+
+  /**
+   * Heat from a grid of counts (the API's heatmap, `grid` cells per side, dense[gy * grid + gx]).
+   * Zoomed out, each cell is a point of its weight at the cell's centre, which draws the same as the
+   * single events did, since a cell is smaller than a heat pixel. Zoomed in, where a cell is several
+   * pixels wide, the counts are drawn as a smooth surface between the cell centres instead, so the
+   * picture does not break up into a lattice of dots.
+   */
+  setCells(dense: Float32Array, grid: number) {
+    const s = SIZE / grid;
+    const pts: number[] = [];
+    for (let i = 0; i < dense.length; i++) if (dense[i]) pts.push(((i % grid) + 0.5) * s, (Math.floor(i / grid) + 0.5) * s, dense[i]);
+    this.pts = Float32Array.from(pts);
+    this.cells = { dense, grid };
+    this.patches = [];
+    this.detailFor = "";
     this.stamp++;
     this.madeFor = "";
   }
@@ -113,21 +193,69 @@ export class HeatLayer {
     }
     const grid = new Float32Array(gw * gh);
     const p = this.pts;
-    for (let i = 0; i < p.length; i += 3) {
-      const gx = (p[i] - r.u0) / cell - 0.5,
-        gy = (p[i + 1] - r.v0) / cell - 0.5;
+    const cu = this.cells ? SIZE / this.cells.grid : 0; // map units per data cell
+    // heat pixels whose centre lies in a patch take the patch's points, not the whole-map grid
+    const patches = this.patches;
+    let mask: Uint8Array | null = null;
+    if (patches.length) {
+      mask = new Uint8Array(gw * gh);
+      const first = (a: number, o: number) => Math.ceil((a - o) / cell - 0.5);
+      for (const q of patches) {
+        const xa = Math.max(0, first(q.u0, r.u0)),
+          xb = Math.min(gw, first(q.u1, r.u0)),
+          ya = Math.max(0, first(q.v0, r.v0)),
+          yb = Math.min(gh, first(q.v1, r.v0));
+        for (let y = ya; y < yb; y++) mask.fill(1, y * gw + xa, y * gw + Math.max(xa, xb));
+      }
+    }
+    const inPatch = (u: number, v: number) => {
+      for (const q of patches) if (u >= q.u0 && u < q.u1 && v >= q.v0 && v < q.v1) return true;
+      return false;
+    };
+    const splat = (pu: number, pv: number, wt: number) => {
+      const gx = (pu - r.u0) / cell - 0.5,
+        gy = (pv - r.v0) / cell - 0.5;
       const x0 = Math.floor(gx),
         y0 = Math.floor(gy);
-      if (x0 < 0 || y0 < 0 || x0 >= gw - 1 || y0 >= gh - 1) continue;
+      if (x0 < 0 || y0 < 0 || x0 >= gw - 1 || y0 >= gh - 1) return;
       const fx = gx - x0,
         fy = gy - y0,
-        wt = p[i + 2],
         o = y0 * gw + x0;
       grid[o] += wt * (1 - fx) * (1 - fy);
       grid[o + 1] += wt * fx * (1 - fy);
       grid[o + gw] += wt * (1 - fx) * fy;
       grid[o + gw + 1] += wt * fx * fy;
-    }
+    };
+    if (this.cells && cu / cell > SMOOTH_FROM) {
+      // bilinear between the cell centres; each heat pixel gets its share of the cell's count
+      const { dense, grid: g } = this.cells;
+      const mass = (cell / cu) ** 2;
+      const xi = new Int32Array(gw),
+        xt = new Float32Array(gw);
+      for (let x = 0; x < gw; x++) {
+        const fx = (r.u0 + (x + 0.5) * cell) / cu - 0.5;
+        xi[x] = Math.floor(fx);
+        xt[x] = fx - xi[x];
+      }
+      const at = (x: number, y: number) => (x < 0 || y < 0 || x >= g || y >= g ? 0 : dense[y * g + x]);
+      for (let y = 0; y < gh; y++) {
+        const fy = (r.v0 + (y + 0.5) * cell) / cu - 0.5;
+        const y0 = Math.floor(fy),
+          ty = fy - y0;
+        if (y0 < -1 || y0 >= g) continue;
+        for (let x = 0; x < gw; x++) {
+          const x0 = xi[x],
+            tx = xt[x];
+          if (x0 < -1 || x0 >= g) continue;
+          if (mask && mask[y * gw + x]) continue;
+          const top = at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx;
+          const bot = at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx;
+          grid[y * gw + x] = mass * (top * (1 - ty) + bot * ty);
+        }
+      }
+    } else for (let i = 0; i < p.length; i += 3) if (!patches.length || !inPatch(p[i], p[i + 1])) splat(p[i], p[i + 1], p[i + 2]);
+    // the sharper cells, as points (a fine cell is at most SMOOTH_FROM heat pixels wide, see detailLevel)
+    for (const q of patches) for (let i = 0; i < q.pts.length; i += 3) splat(q.pts[i], q.pts[i + 1], q.pts[i + 2]);
     const scale = CELL / (cell * mv.k); // 1 unless the grid was capped
     blur(grid, gw, gh, Math.max(1, Math.round(4 * scale)));
     const wide = grid.slice();

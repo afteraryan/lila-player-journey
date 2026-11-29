@@ -5,22 +5,22 @@
 LILA's rows are never changed. This step reads the clean tables that
 extract.py and transform.py build, works out the things the data does not say
 directly (where the exits are, who extracted, who disappeared, which bots look
-human, which kills have no recorded other side) and writes one file per map:
-
-    public/data/inferred_<MapId>.json
+human, which kills have no recorded other side). `ingest.py` runs it and loads
+the result into the database (the tables inference_rules, exit_zones,
+inferences and inference_counts), which the website reads through
+/api/inferences and /api/matches/<id>. Run on its own it only prints a
+summary; `--out <dir>` also writes one JSON file per map there
+(inferred_<MapId>.json), for looking at the result without a database.
 
 Every item points back at one journey by its real ids: `match_id` (the match
 UUID without the ".nakama-0" suffix), `user_id` (a UUID for a human, a number
 string for a bot) and `j`, the journey number. (match_id, j) is the key of a
-journey in the clean tables, the database `journeys` table and the viewer files.
-Each item also carries a time and a minimap position in the same encoding as
-public/data/m_<MapId>.json, says how sure we are, and lists the numbers that
-back it up. The viewer can show these in their own style or hide them all.
+journey in the clean tables and the database `journeys` table. Each item also
+carries a time and a minimap position in the API's encoding (whole numbers 0 to
+10000, see docs/API.md), says how sure we are, and lists the numbers that back
+it up. The website shows these in their own style or hides them all.
 
-This step reads only the clean tables, never the viewer files, so it can run
-before or after them.
-
-Nothing else in public/data is written or changed.
+This step reads only the clean tables.
 """
 
 from __future__ import annotations
@@ -68,11 +68,10 @@ BOTKILL_MAX_UNITS = 40.0
 # BOTKILL_MAX_UNITS of it. Positions are logged about every 5 seconds.
 BOTKILLED_MAX_SECONDS = 5
 
-# Positions in the viewer files are fractions of the minimap times this number,
-# rounded to whole numbers (see learn/builds/shared/build_shared.py).
+# Positions are fractions of the minimap times this number, rounded to whole
+# numbers, as the API serves them.
 UV_SCALE = 10000
 
-OUT_DIR = REPO_DIR / "public" / "data"
 DEFAULT_SOURCE = REPO_DIR / "data" / "raw" / "player_data.zip"
 
 COMBAT_EVENTS = ["BotKill", "BotKilled", "Kill", "Killed"]
@@ -370,7 +369,18 @@ def check_outcomes(out: dict) -> list[str]:
     return problems
 
 
-def run(source: Path, write: bool = True) -> dict[str, dict]:
+def write_files(results: dict[str, dict], out_dir: Path) -> list[Path]:
+    """One inferred_<MapId>.json per map in out_dir (only for --out)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    files = []
+    for m, out in results.items():
+        f = out_dir / f"inferred_{m}.json"
+        f.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        files.append(f)
+    return files
+
+
+def run(source: Path, out_dir: Path | None = None) -> dict[str, dict]:
     cfg = load_config()
     raw = read_source(source)
     rows = _file_rows(raw.rows)
@@ -379,10 +389,9 @@ def run(source: Path, write: bool = True) -> dict[str, dict]:
     results = {m: infer_map(m, clean, rows, cfg) for m in cfg.maps}
     problems = [p for out in results.values() for p in check_outcomes(out)]
     if problems:
-        raise SystemExit("Inferred layer NOT written. The outcomes do not add up:\n  - " + "\n  - ".join(problems))
-    if write:
-        for m, out in results.items():
-            (OUT_DIR / f"inferred_{m}.json").write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+        raise SystemExit("Inferred layer NOT made. The outcomes do not add up:\n  - " + "\n  - ".join(problems))
+    if out_dir is not None:
+        write_files(results, out_dir)
     return results
 
 
@@ -402,12 +411,14 @@ def summary(results: dict[str, dict]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", type=Path, default=DEFAULT_SOURCE, help="the zip from LILA, or a folder with the same layout")
+    parser.add_argument("--out", type=Path, default=None, help="also write inferred_<MapId>.json files to this folder (the database load does not need them)")
     args = parser.parse_args()
-    results = run(args.source)
+    results = run(args.source, args.out)
     print(summary(results))
-    for m in results:
-        f = OUT_DIR / f"inferred_{m}.json"
-        print(f"wrote {f.relative_to(REPO_DIR)} ({f.stat().st_size // 1024} KB)")
+    if args.out is not None:
+        for m in results:
+            f = args.out / f"inferred_{m}.json"
+            print(f"wrote {f} ({f.stat().st_size // 1024} KB)")
     return 0
 
 

@@ -35,6 +35,23 @@ MATCH_ID_SUFFIX = ".nakama-0"
 # we do not assume the player walked the straight line between them.
 MAX_GAP_SECONDS = 60
 
+# The website shows dates in Philippine time (UTC+8), where the game launched,
+# and puts a match on the local date it started. `matches.local_day` follows
+# that rule. `matches.day` stays the UTC date the match ended (how LILA files
+# its folders). The two differ for about one match in five.
+LOCAL_UTC_OFFSET_HOURS = 8
+
+# Match Data Score: a human's kill or death counts as logged by both sides when
+# a bot file in the same match has the opposite row at most this many seconds
+# away (same rule as the old scripts/build_match_score.py, removed on 29 Nov 2026).
+SCORE_PAIR_SECONDS = 2
+
+# Heatmap layers. The first six are counted per UTC day in heat_cells (their
+# meaning has not changed). All eight are counted per match and per local day.
+HEAT_LAYERS_PER_UTC_DAY = ["traffic", "kills", "deaths", "storm", "loot", "last_seen"]
+HEAT_LAYERS = HEAT_LAYERS_PER_UTC_DAY + ["samples", "killed"]
+KILLED_EVENTS = {"Killed", "BotKilled"}  # deaths by a player or bot, the storm left out
+
 
 @dataclass(frozen=True)
 class MapConfig:

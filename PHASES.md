@@ -35,11 +35,11 @@ Costs accepted: more parts that can fail, about 3 to 4 extra hours, and the free
 | Phase | What it delivers | Status | Dates |
 |---|---|---|---|
 | 0 | Understand the brief and the data | Done | 26 Nov 2026 |
-| 1 | Data pipeline, database and API: raw files cleaned and loaded, server code that answers questions about them | Done | 27 Nov 2026 |
-| 2 | Map viewer: paths on the right map, humans vs bots, event markers, filters | Built as the selection Artifact, moved into the Next.js app on 28 Nov (reads static JSON, not the API yet) | 27 to 28 Nov 2026 |
-| 3 | Timeline playback: watch one match unfold | Five mockups made, design not chosen | |
-| 4 | Heatmaps: kill zones, death zones, busy areas | Built in the viewer; human and bot toggles pending | 28 Nov 2026 |
-| 5 | Go live and write up: deploy, README, ARCHITECTURE.md, INSIGHTS.md, final polish | Not started | |
+| 1 | Data pipeline, database and API: raw files cleaned and loaded, server code that answers questions about them | Done; extended on 29 Nov with the tables and routes the website reads (stage A) | 27 and 29 Nov 2026 |
+| 2 | Map viewer: paths on the right map, humans vs bots, event markers, filters | Built as the selection Artifact, moved into the Next.js app on 28 Nov; reads only the database API since 29 Nov | 27 to 29 Nov 2026 |
+| 3 | Timeline playback: watch one match unfold | Built as the match page's Live Map (play, scrub, speeds, kill feed, player card); reads its one match from the database API since 29 Nov | 28 to 29 Nov 2026 |
+| 4 | Heatmaps: kill zones, death zones, busy areas | Built; reads grids of counts from the database API since 29 Nov, with sharper tiles when zoomed in; human and bot toggles pending | 28 to 29 Nov 2026 |
+| 5 | Go live and write up: deploy, README, ARCHITECTURE.md, INSIGHTS.md, final polish | Started: live on Vercel since 28 Nov and the README is current; ARCHITECTURE.md and INSIGHTS.md not written yet | 28 Nov 2026 onward |
 
 Rule: finish and polish one phase before going deep into the next.
 
@@ -169,7 +169,7 @@ A page that teaches Phase 1 from zero (rebuilt 27 Nov to show the raw rows behin
 - Vercel was not connected to the GitHub repo at first. Aryan connected it on 28 Nov 2026; every push to main now deploys.
 - Decided 27 Nov 2026 (Aryan): the repo is private for now, and LILA's raw zip is kept in the repo at `data/raw/player_data.zip`. The `exploration/` test pictures stay out.
 
-## Phase 2: map viewer (not started)
+## Phase 2: map viewer (built; reads only the database API since 29 Nov 2026)
 
 Goal: open the site, pick a map, see paths and markers in the right place.
 
@@ -216,9 +216,61 @@ Added 29 Nov 2026 (branch `inferred-layer-app`, replaces PR #20): the inferred l
 - Learned: seen on the map, 4 of the 6 exit zones on Ambrose Valley sit right next to a spawn area, and most are inside the map rather than at its edge.
 - Pending: inferred items are not included when a box selects players. No heatmap of last positions yet.
 
-What was learned: (filled in when the phase is done)
+Added 29 Nov 2026 (branch `viewer-on-database`, stage A of moving the viewer onto the database; the pages do not use it yet): database, pipeline and API. The decisions are in DECISIONS.md, the API contract in `docs/API.md`.
 
-## Phase 3: timeline playback (not started)
+- Done: the pipeline now also counts heat per match (eight layers, adding `samples` and `killed`, which are what the Heatmaps page draws), the same summed per local day, the Match Data Score parts, the website's local date of each match, and the spawn areas (`pipeline/spawns.py`). `ingest.py` runs the inferred layer (`infer.py`) and loads it too. Everything goes in one all-or-nothing transaction; `load.py` rebuilds the per-day heat from the per-match heat in SQL and refuses to commit unless the two agree cell for cell.
+- Done: new tables `heat_match_cells`, `heat_cells_local_day`, `spawn_areas`, `inference_rules`, `exit_zones`, `inferences`, `inference_counts`; new columns on `matches` (`local_day`, `files`, `fights`, `both_logged`), `positions` (`map_id`) and `maps` (`max_step`). Only additions: the live site's API kept working on the reloaded database (its own `check_api.py`, 54 of 54, before and after).
+- Done: the production database was reloaded once (approved by Aryan, 29 Nov 2026). It went from 69 MB to 152 MB of the 1 GB allowed.
+- Done: API routes for everything the pages need, with one shared filter in the query string (`src/lib/filter.ts`) and its canonical form so equal questions give equal URLs. New: `/api/journeys`, `/api/box`, `/api/spawns`, `/api/inferences`. Extended: `/api/meta`, `/api/matches`, `/api/heatmap`, `/api/events`, `/api/paths`, `/api/matches/<id>`.
+- Done: `scripts/compare_api_with_files.py` compares the API with the files in `public/data` for all three maps: match list and scores, journeys and user ids, routes, events, spawn areas, the inferred layer, heat (with no filter and two filters) and box select. Result: no difference that is not explained. `scripts/check_api.py` rewritten for the new answers (74 checks pass).
+- Learned: `spawn_points.json` was made by a one-off script in an analysis chat on 28 Nov 2026 and never saved in the repo. Found in that chat's log and ported to `pipeline/spawns.py`. It reproduces the file exactly (same ids, starts, centres, outcome counts) only because it copies the old script's walking order, ties included.
+- Learned: the website's dates (Philippine time, start of the match) are not the database's `day` (UTC, end of the match) for 179 of 796 matches, so the old per-day heat table could not answer the website's date filter. Hence `matches.local_day` and a second per-day table keyed by it.
+- Learned: the old files left out 3 journeys with a single movement sample, and the Heatmaps page's traffic left out 11 samples on Ambrose Valley (and 7 on Lockdown) that were not part of a two-sample segment. The API keeps both: they are real rows.
+- Learned: Vercel preview deployments of this project read the same Neon database as production (all database variables are set for Production, Preview and Development, and an 11 hour old preview showed the new load time right after the reload). The final pull request's preview therefore has the new tables.
+- Pending: stages B and later: the Map, Heatmaps, Matches and match pages read from these routes, then the files in `public/data` are deleted.
+
+Added 29 Nov 2026 (branch `viewer-on-database`, stage B1): the Matches page, the match pages, the map picker, the search and the Heatmaps page read from the API.
+
+- Done: a small client data layer. `src/lib/api.ts` asks a route in the canonical form of the shared filter with the data version as `v=`, and keeps every answer in memory by its URL for the life of the tab (requests on their way are shared, failures are forgotten so Retry asks again). `src/components/useApi.ts` has `useQuery`: the last answer stays on screen while a new question loads, late answers to an old question are dropped, and an answer already in memory shows in the same render with no request.
+- Done: loading pieces in the site's dark style (`src/components/Loading.tsx`, one marked block at the end of `globals.css`): skeleton rows in the shape of the real rows that appear only after 0.15 s, a thin moving bar over a panel whose data is being refreshed with the old content dimmed, grey chips for numbers not known yet, a "Loading heatmap" pill beside the "Data from N matches" note, and an error with a Retry button where the content would be.
+- Done: the maps and the match tables come from `/api/meta` and `/api/matches` (one request per map, 27 KB compressed in all). The `Meta` and `Match` objects are built exactly as before; for all 796 matches the order, dates, counts and score parts equal the old `meta.json` and `match_score.json`, so the Map page (still on the files) keeps working with the same match numbers.
+- Done: a match page asks only for its match (`/api/matches/<id>`, about 7 KB). Kills and deaths are paired in the browser as before. Compared with the old file loader for all 796 matches: journeys, names, player ids, times, deaths, end points and the pairing are identical; positions differ by at most 1 unit of 10,000 (rounding), and a few events in the same second come in another order. The match loads when the mouse rests on its row. A link to an unknown id shows "No match with that id".
+- Done: the Heatmaps page asks for one grid of counts for the layer on screen, with the picker's whole filter. A box loads the other five layers in one request, then every box, resize and layer switch is worked out from memory. A filter already seen, a layer already seen and going back to a match cost no request.
+- Learned: drawn as points at the cell centres the heat looks the same as before at 1x. Zoomed in to 16x a 256 cell grid would show as a lattice of dots, so there the cells are drawn as a smooth surface between their centres. It is softer than the single events were: a hot spot is up to about twice as wide and can sit up to one cell (about 3.5 m on Ambrose Valley) from where the events really are.
+- Learned: the box card's numbers now differ from the old ones by cell-edge rounding only (a 203 m by 178 m box on Ambrose Valley: kills 1.13 per match against 1.14, loot 2.80 against 2.90, ratios within 0.1).
+- Pending: stage B2: the Map page (routes, events, spawns, last seen, the inferred layer, box select) moves to the API, then `public/data` is deleted.
+
+Added 29 Nov 2026 (branch `viewer-on-database`, stage B2): the Map page reads from the API and the ready-made files are deleted. Every page of the website now reads only the database API. The choices and their reasons are in DECISIONS.md ("stage B2").
+
+- Done: each layer of the Map page is asked for on its own, only while it is on: events per layer and actor (`/api/events`), spawns and last positions per actor (`/api/journeys`), routes per actor in pages of 300 drawn as they arrive (`/api/paths`), spawn areas (`/api/spawns`), the inferred group (`/api/inferences`). Measured on a production build on 29 Nov 2026: the default Ambrose Valley view asks for 101 KB compressed for its layers (journeys, kills by humans, human deaths, storm deaths, spawn areas, inferred layer, counts) plus the 27 KB of match tables every page loads, 129 KB in 12 requests; the live site (files) downloads 436 KB in 6 files for the same view (337 KB of it the map's file).
+- Done: a new route, `/api/counts`, gives every layer's count per match, so the side panel's counts follow the filters with no request, also for layers that were never downloaded.
+- Done: a complete answer is filtered in the browser (no request on a filter change, checked). An answer cut short is asked again with the filter (old markers dimmed under the moving bar); events cut short are drawn as grouped counts and asked again for the visible rectangle when zoomed in; routes cut short say "Showing N of M human routes"; a box over layers cut short asks `/api/box`. All of these were exercised with the new testing knob `/map?caps=low`.
+- Done: the selected player's card, route and events come from their match (`/api/matches/<id>`), loaded when the mouse rests on them; Open in Map draws the match from its own answer, already in memory after the match page.
+- Done: loading states from stage B1 on the Map page: grey chips for counts not known yet, a spinner where a toggle's count sits while its layer loads, the "Loading routes, 300 of 552" pill, the moving bar with dimmed markers, a spinner in the card's stepper while the server finds a box's players, a card of grey bars while a player's match loads, and an error with Retry.
+- Done: compared with the live site (still on the files) on all three maps: the side panel's counts are equal for every layer with no filter and with filters, except Human spawns (+2 on Ambrose Valley, +1 on Lockdown: the journeys with a single movement sample, now shown). The pictures, the box select order, the stepper and the cards match.
+- Done: deleted `public/data` (meta, match_score, player_ids, spawn_points, m_<Map>, inferred_<Map>), the scripts that built them and `scripts/compare_api_with_files.py`, after its last run passed at commit a5199af (0 differences, 35 explained notes). `pipeline/infer.py` writes files only with `--out <folder>`. The pipeline tests that read the files now check the same things against the clean tables. `scripts/check_api.py` checks `/api/counts` too (80 checks pass).
+- Learned: grouping markers is greedy and depends on exact positions, so the 1 in 10,000 rounding of the API moves a few cluster numbers in the busiest spots (the counts and the markers are the same).
+- Learned: a layer that is off still needs a count in the side panel; asking the events route for counts would have meant a request on every filter change. Counting per match once, like the match table, keeps filters instant.
+- Then: the review of the whole branch, the measurements before and after for the pull request, and the pull request itself (stage C, below).
+
+Added 29 Nov 2026 (branch `viewer-on-database`, stage C): the review of the whole branch, the measurements and the pull request.
+
+- Done: merged `heat-detail-on-zoom` (no conflicts; `main` had not moved).
+- Done: fixed in review. A drag that stops before the mouse is let go now redraws (MapView counts a drag as a change of view; the Heatmaps page's workaround is removed). A drawn box is rounded to whole map units, so the box worked out in the browser and the one asked of the server count the same events on its edges (they differed by 6 loot events in one Ambrose Valley box). The match page shows an error and Retry when `/api/meta` fails (it waited for ever). The grouped answer of `/api/events` may hold at most 128 by 128 cells (a tiny `cell` could make it as long as the event list). The largest `cap` of journeys, box and inferences was lowered to 35,000, 40,000 and 15,000, because at the old maxima the answer (measured at 110, 90 and 220 bytes a row unpacked) would pass the 4.5 MB a Vercel function may send. Later route pages are found by the same URL builder as the request, not by editing the first page's URL. The first rectangle request of a cut-short layer waits 0.3 s like later ones.
+- Done: fixed two Map page defects that the live site has too. Switching the map with a player selected showed an unrelated player of the new map (the selection is a match number and a journey number); the player and the box are now let go. After visiting the Map page, Open in Map from a match page selected no player (Next keeps the Map page mounted, and the request was read only when it was first made); it now does.
+- Done: measured before (the live site) and after (a local production build; the preview is behind Vercel's login) on four network speeds, plus a sleeping database and the CDN cache. Numbers and reading in DECISIONS.md, "Performance numbers". In short: pages open faster on slow networks (less to download), actions that were instant (routes on, the first box) now wait once for the server, filter changes stay instant, and a sleeping database adds about 1.2 to 1.6 s for the first visitor.
+- Done: checks. `npm run lint` and `npx tsc --noEmit` clean, `npm run build` passes, 31 pipeline tests pass, `scripts/check_api.py` 182 checks pass against a local production build (including the new refusals and `/api/counts`).
+- Done: a full regression in a real browser on a local production build, compared step by step with the live site (still on the files): 62 steps on all three maps (default layers, every layer, the Inferred group, six filters, a filter change in the picker, box select with the stepper, a second box, Open in Map, the six heat layers, the heat box card, the Matches table, the match page, Ctrl+K). 45 steps identical; the others differ only in Human spawns (+2 on Ambrose Valley, +1 on Lockdown, the single-sample journeys), the heat box card (cell rounding, for example kills 1.10 against 1.12 per match) and the reworded page for an unknown match id. No console errors, no request under `/data/`. `?caps=low` checked on all three maps.
+- Learned: in `next dev` this worktree's pages reloaded themselves in a loop (Turbopack's HMR socket sent `restart` for the entry chunk list on every connect). It did not follow the code: the same commit stopped doing it once the dev cache in `.next/dev` was rebuilt, and origin/main and every commit of the branch then loaded once. Deleting `.next/dev` and restarting `next dev` clears it. A production build has no HMR socket.
+- Learned: Next keeps pages already visited mounted and hidden, so a page can be in the DOM several times (several Heatmaps canvases after switching layers). Tests must pick the visible one.
+
+Added 29 to 30 Nov 2026 (branch `viewer-on-database`): answers are kept in the browser for a day (Aryan's decision of 29 Nov 2026). Design and reasons in DECISIONS.md, "Answers are kept in the browser for a day"; headers in `docs/API.md`, "Caching".
+
+- Done: an answer under the current `v=` is sent with `max-age=86400`, so the browser's HTTP cache keeps it across tabs, reloads and return visits. `v` is now the ingest run id and the deployment, and the server checks it before saying "keep a day". `/api/meta` is kept a minute, so a new ingest or deploy is seen within about 4 minutes. Errors and POST answers are `no-store`. The tab's memory is bounded (600 answers or about 80 MB, least recently used dropped first).
+- Done: measured with a persistent Chrome profile on a local production build: on the return visit only `/api/meta` (0.9 KB) went over the network of all the API requests; the Map page drew in 1.0 s instead of 2.3 s (no throttling) and 6.6 s instead of 20.7 s (3G). A faked new version made every page ask new URLs and draw. `scripts/check_api.py` checks the headers (190 checks pass).
+- Not checked: the headers as Vercel's network passes them on to the browser (the preview is behind Vercel's login).
+
+## Phase 3: timeline playback (built as the match page's Live Map)
 
 Goal: pick a match and watch it unfold.
 
@@ -229,7 +281,7 @@ To do:
 
 What was learned: (filled in when the phase is done)
 
-## Phase 4: heatmaps (not started)
+## Phase 4: heatmaps (built)
 
 Goal: see at a glance where kills, deaths and traffic concentrate.
 
@@ -240,7 +292,17 @@ To do:
 
 What was learned: (filled in when the phase is done)
 
-## Phase 5: go live and write up (not started)
+Added 29 Nov 2026 (branch `heat-detail-on-zoom`, off `viewer-on-database`): heat detail on zoom. Decision and design in DECISIONS.md, the route in `docs/API.md`.
+
+- Done: `/api/heatmap/tile` answers one tile of a sharper grid (levels 1 to 4, 256 by 256 cells per tile, at most 65,536 cells per answer), counted from the raw `events` and `positions` rows inside the tile with the full shared filter.
+- Done: the Heatmaps page asks for the tiles covering the view when the view settles at a zoom where the whole-map grid is too coarse, draws what it has at once (coarser tiles in memory, else the whole-map grid), shows the "Loading heatmap" pill, and draws the sharp heat when the tiles arrive. Tiles stay in memory by URL; going back to a place costs no request. The hover count uses the tiles.
+- Done: at 16x the page now shows the same separate dots for single events as the old page; compared side by side with the live site at 1x, 4x, 8x and 16x for kill locations, loot, human and bot traffic on Ambrose Valley and kills and human traffic on Lockdown and Grand Rift.
+- Done: `scripts/check_api.py` checks that the fine cells add up exactly to the whole-map grid (every map, seven layers, four filters) and that bad tile parameters are refused.
+- Learned: `MapView` does not call `onIdle` after a drag that stops before the mouse is let go, so the heat was never drawn again after such a pan (also on the live site). Fixed in `src/lib/mapview.ts` during the review of `viewer-on-database`, which also fixes the Map page's rectangle requests.
+- Learned: in this sample only one match has two or more humans (Ambrose Valley, 13 Feb), so `humans=2-` gives a one-match heatmap.
+- Pending: if level 1 and 2 tiles get slow at real scale (they read a quarter and a sixteenth of the map's rows), pre-count those two levels at load.
+
+## Phase 5: go live and write up (started: live on Vercel, documents not written yet)
 
 Goal: everything LILA needs is in the public repo and the link works without help.
 
@@ -262,10 +324,11 @@ What was learned: (filled in when the phase is done)
 Things we know about but have not put in a phase.
 
 - Heatmap: a Humans and Bots toggle under each heat (traffic, kill zones, death zones), like the normal and storm death toggles, so a viewer can see bot kill zones, human kill zones or both (Aryan, 28 Nov 2026). Replaces the open questions about bots in the heat.
-- Move the viewer from the static JSON files onto the API and database.
+- Spawn areas and the inferred layer are counted over one delivery and replace what the database holds for its maps. With deliveries that each hold only some days they must be counted again over everything in the database.
 - Rewrite the viewer (`src/viewer/viewer.js`, plain DOM and canvas code moved as it is) into React components, if time allows.
 
 - Walkthrough format: README section with screenshots, or also a short screen recording.
+- ~~Move the viewer from the static JSON files onto the API and database~~ (done 29 Nov 2026, branch `viewer-on-database`, stages A, B1 and B2; the files in `public/data` are deleted. See the Phase 2 entries of 29 Nov and DECISIONS.md.)
 - ~~"Last seen (likely extracted or left)" markers~~ (done 29 Nov 2026 in the Inferred layer: "Reached an exit" and "Disappeared"). Still open: a heatmap of where humans were last seen (from quirk 9).
 - Show times in Philippine time.
 - Compare two dates or two groups side by side.

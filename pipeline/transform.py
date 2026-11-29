@@ -9,7 +9,9 @@ Output tables (see schema.sql for the database versions):
 - journeys   one row per player in a match
 - positions  the movement samples of every journey
 - events     kills, deaths, loot and storm deaths
-- heat_cells pre-counted heatmap cells per map and day
+- heat_match_cells  pre-counted heatmap cells per match
+- heat_cells        the same summed per map and UTC day (six original layers)
+- heat_local_cells  the same summed per map and local day (every layer)
 """
 
 from __future__ import annotations
@@ -34,7 +36,9 @@ class Clean:
     journeys: pd.DataFrame
     positions: pd.DataFrame
     events: pd.DataFrame
-    heat_cells: pd.DataFrame
+    heat_cells: pd.DataFrame              # per map and UTC day, the six original layers
+    heat_match_cells: pd.DataFrame = None  # per match, every layer
+    heat_local_cells: pd.DataFrame = None  # per map and local day, every layer
     report: dict = field(default_factory=dict)  # what was found and fixed, for the log
 
 
@@ -220,48 +224,110 @@ def _cells_crossed(u: np.ndarray, v: np.ndarray, t: np.ndarray, grid: int) -> np
     return np.unique(gx.astype("int64") * grid + gy)
 
 
-def build_heat_cells(journeys: pd.DataFrame, positions: pd.DataFrame, events: pd.DataFrame, grid: int) -> pd.DataFrame:
-    """Counts per (map, day, layer, human or bot, cell).
+def build_heat_match_cells(journeys: pd.DataFrame, positions: pd.DataFrame, events: pd.DataFrame, grid: int) -> pd.DataFrame:
+    """Counts per (match, layer, human or bot, cell).
 
-    Counting once here means a heatmap over any date range is a sum of small
-    daily rows, and its cost does not grow with the number of raw rows."""
+    Layers (C.HEAT_LAYERS):
+    - traffic    journeys that crossed the cell (each journey once per cell)
+    - samples    movement samples recorded in the cell (what the Heatmaps
+                 page draws as Human Traffic and Bot Traffic)
+    - kills      Kill and BotKill rows, at the killer
+    - deaths     Killed, BotKilled and KilledByStorm rows, at the victim
+    - killed     Killed and BotKilled rows (deaths without the storm)
+    - storm      KilledByStorm rows
+    - loot       Loot rows
+    - last_seen  last sample of journeys with no death
+
+    `actor` is the player who logged the row. Event layers add up `n`, the
+    identical rows one event stands for. The per-day tables are sums of these
+    rows (see per_day_cells), so every heatmap, filtered by match or not,
+    comes from the same counting."""
     parts: list[pd.DataFrame] = []
     jkey = ["match_id", "j"]
-    meta = journeys.set_index(jkey)[["map_id", "day", "is_bot"]]
+    bot_of = journeys.set_index(jkey)["is_bot"]
 
     # traffic: how many journeys crossed each cell
     traffic = []
     for (match_id, j), p in positions.groupby(jkey, sort=False):
         codes = _cells_crossed(p["u"].to_numpy(), p["v"].to_numpy(), p["t"].to_numpy(), grid)
-        m = meta.loc[(match_id, j)]
-        traffic.append(pd.DataFrame({"map_id": m["map_id"], "day": m["day"], "is_bot": m["is_bot"], "code": codes, "n": 1}))
+        traffic.append(pd.DataFrame({"match_id": match_id, "is_bot": bot_of.loc[(match_id, j)], "code": codes, "n": 1}))
     if traffic:
         t = pd.concat(traffic, ignore_index=True)
         t["layer"] = "traffic"
         parts.append(t)
 
+    # samples: every movement sample, counted where it was recorded
+    p = positions.merge(journeys[jkey + ["is_bot"]], on=jkey)
+    gx, gy = uv_to_cell(p["u"].to_numpy(), p["v"].to_numpy(), grid)
+    parts.append(pd.DataFrame({"match_id": p["match_id"], "is_bot": p["is_bot"], "code": gx.astype("int64") * grid + gy, "n": 1, "layer": "samples"}))
+
     # event layers
-    e = events.merge(journeys[jkey + ["day", "is_bot"]], on=jkey)
+    e = events.merge(journeys[jkey + ["is_bot"]], on=jkey)
     gx, gy = uv_to_cell(e["u"].to_numpy(), e["v"].to_numpy(), grid)
     e = e.assign(code=gx.astype("int64") * grid + gy)
-    layers = {"kills": C.KILL_EVENTS, "deaths": C.DEATH_EVENTS, "storm": C.STORM_EVENTS, "loot": C.LOOT_EVENTS}
+    layers = {"kills": C.KILL_EVENTS, "deaths": C.DEATH_EVENTS, "killed": C.KILLED_EVENTS, "storm": C.STORM_EVENTS, "loot": C.LOOT_EVENTS}
     for layer, kinds in layers.items():
-        part = e.loc[e["kind"].isin(kinds), ["map_id", "day", "is_bot", "code", "n"]].copy()
+        part = e.loc[e["kind"].isin(kinds), ["match_id", "is_bot", "code", "n"]].copy()
         part["layer"] = layer
         parts.append(part)
 
     # last seen: where journeys that did not die were last recorded
     alive = journeys[journeys["outcome"] == "alive_at_last_sample"]
-    last = positions.sort_values("seq").groupby(jkey, sort=False).tail(1).merge(alive[jkey + ["day", "is_bot"]], on=jkey)
+    last = positions.sort_values("seq").groupby(jkey, sort=False).tail(1).merge(alive[jkey + ["is_bot"]], on=jkey)
     gx, gy = uv_to_cell(last["u"].to_numpy(), last["v"].to_numpy(), grid)
-    parts.append(pd.DataFrame({"map_id": last["map_id"], "day": last["day"], "is_bot": last["is_bot"], "code": gx.astype("int64") * grid + gy, "n": 1, "layer": "last_seen"}))
+    parts.append(pd.DataFrame({"match_id": last["match_id"], "is_bot": last["is_bot"], "code": gx.astype("int64") * grid + gy, "n": 1, "layer": "last_seen"}))
 
     cells = pd.concat(parts, ignore_index=True)
     cells["actor"] = np.where(cells["is_bot"], "bot", "human")
-    cells = cells.groupby(["map_id", "day", "layer", "actor", "code"], as_index=False)["n"].sum()
+    cells = cells.groupby(["match_id", "layer", "actor", "code"], as_index=False)["n"].sum()
     cells["gx"] = (cells["code"] // grid).astype("int16")
     cells["gy"] = (cells["code"] % grid).astype("int16")
-    return cells.drop(columns="code")
+    cells["n"] = cells["n"].astype("int32")
+    return cells.drop(columns="code")[["match_id", "layer", "actor", "gx", "gy", "n"]]
+
+
+def per_day_cells(match_cells: pd.DataFrame, matches: pd.DataFrame, day_column: str, layers: list[str]) -> pd.DataFrame:
+    """Adds the per-match cells up per (map, day, layer, actor, cell). With
+    day_column "day" this is the heat_cells table (UTC day the match ended),
+    with "local_day" the heat_cells_local_day table (local day it started)."""
+    c = match_cells[match_cells["layer"].isin(layers)].merge(matches[["match_id", "map_id", day_column]], on="match_id")
+    c = c.groupby(["map_id", day_column, "layer", "actor", "gx", "gy"], as_index=False)["n"].sum()
+    c["n"] = c["n"].astype("int32")
+    return c
+
+
+# --- Match Data Score -------------------------------------------------------------------
+
+
+def match_score_parts(journeys: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
+    """The numbers behind a match's Match Data Score, with the same rule as
+    the old scripts/build_match_score.py (which counted them from the viewer files, removed on 29 Nov 2026):
+
+    - files:  players with a file (humans plus bots)
+    - fights: kill and death rows a human logged (Kill, BotKill, Killed,
+              BotKilled; storm deaths are not fights, bot-on-bot fights do not count)
+    - both:   of those, how many the other side's file also logged: a human's
+              kill of a bot (BotKill) pairs with a bot's death row, a human's
+              death by a bot (BotKilled) with a bot's kill row, at most
+              C.SCORE_PAIR_SECONDS apart. Kill and Killed are fights with a
+              human, and no human's file ever holds the other side of those.
+
+    A row counts once however many identical rows it stands for (`n`)."""
+    jkey = ["match_id", "j"]
+    fight_kinds = C.KILL_EVENTS | C.KILLED_EVENTS
+    e = events[events["kind"].isin(fight_kinds)].merge(journeys[jkey + ["is_bot"]], on=jkey).reset_index(drop=True)
+    e["is_kill"] = e["kind"].isin(C.KILL_EVENTS)
+    e["row"] = np.arange(len(e))
+    mine = e[~e["is_bot"]]
+    pairable = mine[~mine["kind"].isin({"Kill", "Killed"})]
+    bots = e[e["is_bot"]]
+    pairs = pairable.merge(bots[["match_id", "t", "is_kill"]], on="match_id", suffixes=("", "_bot"))
+    pairs = pairs[(pairs["is_kill"] != pairs["is_kill_bot"]) & ((pairs["t"] - pairs["t_bot"]).abs() <= C.SCORE_PAIR_SECONDS)]
+    out = pd.DataFrame(index=pd.Index(journeys["match_id"].unique(), name="match_id"))
+    out["files"] = journeys.groupby("match_id").size()
+    out["fights"] = mine.groupby("match_id").size()
+    out["both"] = pairs.drop_duplicates("row").groupby("match_id").size()
+    return out.fillna(0).astype("int32").reset_index()
 
 
 # --- the whole step --------------------------------------------------------------------------
@@ -300,6 +366,8 @@ def transform(raw: RawData, cfg: C.Config) -> Clean:
     m["duration_s"] = (m["end_ts"] - m["start_ts"]).astype("int32")
     # LILA files each match under the UTC date it ended on, so we use the same rule.
     m["day"] = m["ended_at"].dt.date
+    # The website's date: the local date the match started (see config.py).
+    m["local_day"] = (m["started_at"] + pd.Timedelta(hours=C.LOCAL_UTC_OFFSET_HOURS)).dt.date
     rows = rows.merge(m[["match_id", "start_ts"]], on="match_id")
     rows["t"] = (rows["ts"] - rows["start_ts"]).astype("int32")
     rows = rows.sort_values(["match_id", "user_id", "row_in_file"]).reset_index(drop=True)
@@ -326,7 +394,8 @@ def transform(raw: RawData, cfg: C.Config) -> Clean:
         table["u"] = u.astype("float32")
         table["v"] = v.astype("float32")
     positions["seq"] = positions.groupby(["match_id", "j"]).cumcount().astype("int32")
-    positions = positions[["match_id", "j", "seq", "t", "x", "y", "z", "u", "v", "map_id"]]
+    # `event` (Position or BotPosition) is kept for the spawn and inferred steps; it is not loaded
+    positions = positions[["match_id", "j", "seq", "t", "x", "y", "z", "u", "v", "map_id", "event"]]
     events = events.rename(columns={"event": "kind"}).sort_values(["match_id", "t", "j", "row_in_file"]).reset_index(drop=True)
     events = events[["match_id", "j", "t", "kind", "n", "x", "y", "z", "u", "v", "map_id"]]
 
@@ -350,10 +419,14 @@ def transform(raw: RawData, cfg: C.Config) -> Clean:
     counts = ["humans", "bots", "kills", "deaths", "storm_deaths", "loot"]
     m[counts] = m[counts].fillna(0).astype("int32")
     m = m.reset_index()
+    m = m.merge(match_score_parts(j, events), on="match_id", how="left")
+    m[["files", "fights", "both"]] = m[["files", "fights", "both"]].fillna(0).astype("int32")
 
-    heat = build_heat_cells(j, positions, events, cfg.heat_grid)
+    match_cells = build_heat_match_cells(j, positions, events, cfg.heat_grid)
+    heat = per_day_cells(match_cells, m, "day", C.HEAT_LAYERS_PER_UTC_DAY)
+    local_heat = per_day_cells(match_cells, m, "local_day", C.HEAT_LAYERS)
 
-    matches = m[["match_id", "map_id", "day", "started_at", "ended_at", "duration_s", *counts]]
+    matches = m[["match_id", "map_id", "day", "started_at", "ended_at", "duration_s", *counts, "local_day", "files", "fights", "both"]]
     journeys = j[["match_id", "j", "user_id", "is_bot", "mixed_signals", "outcome", "first_t", "last_t", "n_positions", "kills", "loot", "map_id", "day", "folder", "file"]]
     report.update(
         matches=len(matches),
@@ -364,5 +437,7 @@ def transform(raw: RawData, cfg: C.Config) -> Clean:
         events=len(events),
         event_rows_represented=int(events["n"].sum()),
         heat_cells=len(heat),
+        heat_match_cells=len(match_cells),
+        heat_local_cells=len(local_heat),
     )
-    return Clean(matches, journeys, positions, events, heat, report)
+    return Clean(matches, journeys, positions, events, heat, match_cells, local_heat, report)
