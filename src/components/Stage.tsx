@@ -106,18 +106,35 @@ export function MapTools({
   firstCol,
   valueCol,
   rowsFor,
+  onArea,
 }: {
   mv: MapView | null;
   firstCol: string;
   valueCol: string;
   rowsFor: (a: Area) => AreaRow[];
+  /** told when a box is drawn or cleared, for a page that does more with the box than count what is in it */
+  onArea?: (a: Area | null) => void;
 }) {
   const [tool, setTool] = useState<Tool>("pointer");
   const [area, setArea] = useState<Area | null>(null);
   const [, tick] = useState(0);
+  // where the person dragged the "Selected area" card to; until then it sits in the top left corner
+  const [at, setAt] = useState<{ x: number; y: number } | null>(null);
+  const grab = useRef<{ dx: number; dy: number } | null>(null);
+  const tell = useRef(onArea);
+  useEffect(() => {
+    tell.current = onArea;
+  }, [onArea]);
   useEffect(() => {
     if (!mv) return;
-    mv.on({ onTool: setTool, onSel: setArea, onView: () => tick((n) => n + 1) });
+    mv.on({
+      onTool: setTool,
+      onSel: (a) => {
+        setArea(a);
+        tell.current?.(a);
+      },
+      onView: () => tick((n) => n + 1),
+    });
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey || document.querySelector(".overlay")) return;
@@ -143,16 +160,30 @@ export function MapTools({
     const rows = rowsFor(area);
     const size = mv.areaSize(area);
     const cardH = 84 + rows.length * 36;
-    const x0 = mv.X(area.u0),
-      x1 = mv.X(area.u1),
-      y0 = mv.Y(area.v0),
-      y1 = mv.Y(area.v1);
-    const left = Math.max(8, Math.min(mv.w - 328, (x0 + x1) / 2 - 160));
-    let top = y0 - cardH - 12;
-    if (top < 8) top = y1 + 12 + cardH < mv.h - 60 ? y1 + 12 : 8;
+    // The card starts in the top left corner of the map area, where it covers the least of the map,
+    // and stays wherever it is dragged to. It is kept inside the map area.
+    const left = Math.max(8, Math.min(mv.w - 328, at ? at.x : 12));
+    const top = Math.max(8, Math.min(Math.max(8, mv.h - cardH - 8), at ? at.y : 12));
     card = (
       <section className="selcard" style={{ left, top }} aria-label="Selected area">
-        <header>
+        <header
+          title="Drag to move this card"
+          onPointerDown={(e) => {
+            if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            grab.current = { dx: e.clientX - left, dy: e.clientY - top };
+          }}
+          onPointerMove={(e) => {
+            const g = grab.current;
+            if (g) setAt({ x: e.clientX - g.dx, y: e.clientY - g.dy });
+          }}
+          onPointerUp={() => {
+            grab.current = null;
+          }}
+          onPointerCancel={() => {
+            grab.current = null;
+          }}
+        >
           <div>
             <p className="t14">Selected area</p>
             <p className="t12">

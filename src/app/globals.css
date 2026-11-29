@@ -862,6 +862,9 @@ main.split {
   z-index: 6;
 }
 .selcard header {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -869,6 +872,12 @@ main.split {
 }
 .selcard header div {
   flex: 1;
+}
+.selcard header:active {
+  cursor: grabbing;
+}
+.selcard header button {
+  cursor: pointer;
 }
 .xbtn {
   width: 28px;
@@ -3367,9 +3376,11 @@ button.cal-day.in.lo.hi:hover:not(:disabled) {
   --jc: var(--g1);
   --jc-slot: oklch(23% 0 0);
   position: absolute;
-  top: 12px;
+  /* on the right edge, with its middle at the middle of the map area */
+  top: 50%;
   right: 12px;
-  width: 330px;
+  transform: translateY(-50%);
+  width: 372px;
   max-width: calc(100% - 24px);
   max-height: calc(100% - 48px);
   display: flex;
@@ -3452,6 +3463,54 @@ button.cal-day.in.lo.hi:hover:not(:disabled) {
 .jc-x svg {
   width: 18px;
   height: 18px;
+}
+/* stepping through the players a drawn box selected: chevron, "1/10", chevron, then a thin line before the close button */
+.jc-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.jc-step > span {
+  min-width: 30px;
+  padding: 0 2px;
+  text-align: center;
+}
+.jc-step button {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--txt2);
+  transition: background 0.15s ease-out;
+}
+.jc-step button:hover {
+  background: var(--w10);
+  color: var(--txt);
+}
+.jc-step svg {
+  width: 16px;
+  height: 16px;
+}
+.jc-dv {
+  width: 1px;
+  height: 20px;
+  margin: 0 5px 0 4px;
+  background: var(--w17);
+}
+/* While a box's players are stepped through, the top of the card is held where the top of the tallest
+   of their cards is (that one sits exactly in the middle). Each card is as tall as its own list and
+   grows downwards, so the tabs never move. */
+.jcard.held {
+  --jc-room: min(var(--jc-tallest), calc(100% - 48px));
+  top: calc(50% - var(--jc-room) / 2);
+  transform: none;
+  max-height: var(--jc-room);
 }
 .jc-body {
   display: flex;
@@ -3622,7 +3681,7 @@ button.cal-day.in.lo.hi:hover:not(:disabled) {
 }
 /* the zoom buttons move out from under the card */
 .stage:has(.jcard) .zoomer {
-  right: 354px;
+  right: 396px;
 }
 @media (max-width: 760px) {
   .stage:has(.jcard) .zoomer {

@@ -488,7 +488,7 @@ export default function LiveMap({
           <section className="sidecard right" aria-label={`${sel.name}: numbers and events`}>
             <header>
               <Glyph k={sel.bot ? "b" : "h"} size={18} />
-              <p className="t14">{sel.name}</p>
+              <p className="t14">{sel.bot ? sel.name : sel.name.replace(/^Human\s*/, "")}</p>
               <span className={`badge ${badge.cls}`}>{badge.text}</span>
               <span className="nav">
                 <button onClick={() => step(-1)} aria-label="Previous player on the map" title="Previous player on the map (,)">

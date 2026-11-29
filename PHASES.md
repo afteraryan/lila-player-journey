@@ -193,6 +193,18 @@ Added 29 Nov 2026 (branch `map-player-card`, not merged yet): the selected playe
 - Learned: the other side of a fight is rarely known. On Ambrose Valley 14 of 1,641 kills by humans can be paired with a victim, and across all three maps none of the 403 human deaths can be paired with a killer. A bot's death row does not even say whether a human or a bot killed it.
 - Pending: the card is built for a desktop window. On a narrow window it covers most of the map.
 
+Added 29 Nov 2026 (branch `player-card-followups`): selecting players with a box.
+
+- Done: drawing a box with the area tool selects every player with something shown on the map inside it. What counts follows the layers that are switched on: an event of a shown layer, a spawn or last position if those are shown, the route itself if routes are shown. With only "Bot spawns" on, a box around three bot spawns selects those three bots. The first player becomes the active one and the view stays on the box.
+- Done: three levels on the map. Everyone else is faded. The box's players are a faint backdrop that shows their whole journeys (route, spawn, last position, every event) at one fixed strength: icons 34%, routes 22%. The active player is at full strength with a thicker route and larger icons.
+- Done: a stepper in the card's right tab ("1/10" between two chevrons) moves through the box's players, in the order of their first thing in the box (earliest match first). Clicking anything of a box player makes that player the active one.
+- Done: the card sits on the right with its middle at the middle of the map area. While a box's players are stepped through, the card's top is held in place and only its bottom edge moves, so the stepper stays under the mouse.
+- Done: the "Selected area" card starts in the top left corner and can be dragged by its title area. This also applies on the Heatmaps page, which uses the same card.
+- Done: going to a player's route is one eased glide of zoom and position together.
+- Done: the replay card header no longer writes "Human" beside the human icon.
+- Done: the yellow "10-14 Feb" pill is removed from the top bar.
+- Learned: drawing many half-clear icons one by one does not dim a pile of them, because they add up to full brightness where they overlap. Painting them on a separate layer and laying that layer on the map faint keeps a pile as faint as one icon.
+
 What was learned: (filled in when the phase is done)
 
 ## Phase 3: timeline playback (not started)

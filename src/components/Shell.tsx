@@ -142,9 +142,6 @@ export default function Shell({ children }: { children: ReactNode }) {
             <Logo />
             <span>LILA BLACK</span>
           </Link>
-          <span className="badge amber" title="The data covers 10 to 14 February 2026">
-            10-14 Feb
-          </span>
         </div>
         <div className="top-r">
           <button className="searchbtn" onClick={() => setSearch(true)}>
