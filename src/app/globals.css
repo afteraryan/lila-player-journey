@@ -3690,26 +3690,13 @@ button.cal-day.in.lo.hi:hover:not(:disabled) {
 .jc-who:hover {
   background: var(--w17);
 }
-/* the zoom buttons move out from under the card */
-.stage:has(.jcard) .zoomer {
-  right: 396px;
-}
-@media (max-width: 760px) {
-  .stage:has(.jcard) .zoomer {
-    right: 10px;
-  }
-}
+/* the zoom buttons stay where they are when a player card opens; the card (z-index 6) covers them (DECISIONS.md, 30 Nov 2026) */
 /* ---------- the player card on the Live Map: the Map page's card with its own body ---------- */
 .jcard.lcard {
   top: 52px;
   transform: none;
   width: 330px;
   max-height: calc(100% - 64px);
-}
-@media (min-width: 761px) {
-  .stage:has(.lcard) .zoomer {
-    right: 354px;
-  }
 }
 .lcard .jc-live svg {
   width: 15px;

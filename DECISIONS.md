@@ -171,7 +171,7 @@ Made by the agent building stage B2, within the rules above. After this stage no
 - Every data URL already carries `v=`, so a new ingest gives new URLs. An answer under the current `v` is sent with `Cache-Control: public, max-age=86400, s-maxage=3600, stale-while-revalidate=86400`: the browser keeps it a day, across tabs, reloads and return visits, and serves it from disk with nothing sent over the network. Vercel's part (`s-maxage`, `stale-while-revalidate`) is unchanged.
 - `v` is now the ingest run id and the deployment (`3.dpl_...` on Vercel, `3.local` elsewhere), given by `/api/meta` as `v`. Reason: answers are kept a day, so a deploy that changes what a route answers (a new field, a fix) must not meet answers the browser kept from the deployment before. Vercel empties its own cache on every deploy; the browser does not, so the deployment has to be in the URL.
 - The server only says "keep a day" when the request's `v` is the current one. It reads the last ingest run (one small query, run beside the route's own queries and remembered for a minute per server instance; `/api/meta` refreshes it). A request with no `v`, an old `v` or a made-up one gets the short header of before (`max-age=60`), so nobody can pin an answer for a day under a URL that does not change when the data does, for example by asking a future `v` before that ingest exists.
-- `/api/meta` is the one answer checked often: `public, max-age=60, s-maxage=60, stale-while-revalidate=60`.
+- `/api/meta` is the one answer checked often: `public, max-age=60, s-maxage=60, stale-while-revalidate=60` at first; changed on 30 Nov 2026, see "Meta is checked in the background" below.
 - POST answers stay `no-store`. Error answers (400, 404, 500) now say `no-store` too; before they had no header, and a 404 may be kept by a browser by its own rules.
 - `?caps=low` and every filter are part of the URL, so they are separate answers, kept the same way.
 - Next.js 16 with `cacheComponents` keeps the route's own `Cache-Control`: checked with `curl -D -` on a production build (`next start`), see the numbers below.
@@ -189,6 +189,29 @@ Made by the agent building stage B2, within the rules above. After this stage no
 **Measured** (29 to 30 Nov 2026, production build on this laptop, `next start` on port 3417, Playwright with Chrome and a persistent profile, the database in Singapore). Visit 1 starts with an empty profile and goes /map, /heatmaps/kill-locations (zoom in once, draw a box), /matches and one match's live map; the browser is closed, 125 s pass (so `/api/meta`, kept 60 s plus 60 s, is old), the browser is opened again on the same profile and the same steps are repeated. On visit 2 the only API request that went over the network was `/api/meta` (0.9 KB, on the first page; the later pages took it from the cache, under a minute old). Every other API answer came from the disk cache. Numbers in "Performance numbers", "First visit and return visit".
 
 **A new version is picked up.** With `/api/meta` intercepted in the test (CDP, the database untouched) to answer version 4, every page asked new URLs (`v=4.local`), got them from the server and drew (the Map page in 1.5 s, the 12 layer answers over the network again). No console errors on any visit.
+
+**What Vercel actually sends (checked on the live site, 30 Nov 2026).** Vercel removes `s-maxage` and `stale-while-revalidate` from a `Cache-Control` header that comes alone. A visitor gets `public, max-age=60` for meta and for data without the current `v`, `public, max-age=86400` for data under the current `v` (`x-vercel-cache: HIT` on the second request, still HIT with `age: 587` ten minutes later), and `no-store` for errors. So Chrome's extra minute of stale meta in the 4 minute estimate above never happened on Vercel; the browser lifetimes that matter (a minute, a day) are as designed. `scripts/check_api.py` now compares those lifetimes rather than the full header text, so it passes both locally and on Vercel.
+
+### Meta is checked in the background (decided 30 Nov 2026)
+
+**The problem.** Vercel adds an `Age` header to answers from its network (meta: often 10 to 60 s), and the browser counts it against `max-age=60`. So meta often arrived nearly or fully expired, and most page loads asked it again and waited: one 0.7 KB request, and one round trip before the first data request, because every data URL needs `v`.
+
+**The change.** Meta is sent with two headers. `Cache-Control: public, max-age=60, stale-while-revalidate=240` for the browser, and `Vercel-CDN-Cache-Control: max-age=60, stale-while-revalidate=60` for Vercel's network (the same lifetime it had). Vercel's documentation ("Cache-Control headers", read 30 Nov 2026): when `Vercel-CDN-Cache-Control` is set, Vercel uses it for its own cache, does not pass it on, and passes `Cache-Control` on unchanged, `stale-while-revalidate` included. A browser that supports `stale-while-revalidate` (Chrome and Edge) then uses the meta it holds at once for up to 5 minutes after the meta was made, and asks for a fresh one in the background. Browsers without it behave as before.
+
+**Worst case staleness after an ingest or a deploy: about 5 minutes, then one more page load** (was "about 4 minutes" on paper). Vercel's network may hand out the old meta for up to 2 minutes after it was made; a browser may use a copy it holds until 5 minutes after the copy was made. Every old copy was made before the ingest or deploy, so from about 5 minutes after it every page load gets the new `v`. Well inside the owner's "once a day".
+
+**Weighed and not done.**
+
+- A shorter lifetime in Vercel's network than in the browser, to keep `Age` small. It would not remove the wait on a return visit after more than a minute, and it would call the database more often.
+- Remembering the last `v` in localStorage and starting data requests at once, rechecking meta in the background and reloading the data if `v` changed. It removes the round trip for every browser and every gap, but it is a new code path in every page's loading (two answers for one view when `v` changed) for a 0.7 KB request; the header change gets most of it for Chrome with no code path.
+
+**Can only be confirmed after the merge.** Preview deployments are behind Vercel's login. After the deploy: `curl -s -D - -o /dev/null https://afterlilablack.afteraryan.com/api/meta` should show `cache-control: public, max-age=60, stale-while-revalidate=240` and no `vercel-cdn-cache-control` line (run twice: `x-vercel-cache: HIT` the second time); in Chrome DevTools, a reload of /map 2 minutes after the first should show `/api/meta` from "(disk cache)" followed by a background request for it. Checked before the merge: a local production build (`next start`) sends both headers, and `scripts/check_api.py` passes against it and against the live site.
+
+### The zoom buttons stay where they are when a player card opens (decided 30 Nov 2026)
+
+**The decision (Aryan, 30 Nov 2026):** when the player card opens, the zoom buttons stay exactly where they are without a card. If the card overlaps them, it overlaps them: the card is above them.
+
+Before, the Map page moved the zoom buttons 396 px left and the Live Map 354 px left when a card was open; in a window about 1440 px wide they landed on the tool bar at the bottom centre. The two CSS rules that moved them are removed. The card has `z-index: 6` and the zoom buttons none, so the card covers them and a click there goes to the card. The Heatmaps page and its Selected area card are unchanged.
 
 ### Delivery
 
@@ -210,6 +233,10 @@ One pull request into main (Aryan). The production Neon database is reloaded onc
 Options are compared on design, risk and behaviour, not on how long the code takes to write (Aryan, 29 Nov 2026).
 
 ## Performance numbers
+
+Which numbers are from where: the first table and "First visit and return visit" below are from **a local production build** (measured for PR #24, before it was merged). After the merge, scenarios 1 and 2 and the return visit were measured again **on the live site**: see "Measured on the live site after the merge" at the end of this section. Scenarios 3 to 12 were not rerun on the live site (the machine ran low on memory), so for those the local numbers are still the only ones.
+
+### Before and after, local production build (29 Nov 2026)
 
 Measured 29 Nov 2026 for the pull request, 16:48 to 17:48 UTC, with `measure-v2.mjs` (Playwright and Chrome 158, headless, 1440 by 900, a fresh browser cache for every run, median of 3 runs; Chrome DevTools network presets). The scripts and every raw result are in the session's scratchpad `perf` folder: `baseline-main-2.json` and `.md` (before), `after-api.json` and `.md` (after), `before-after.md`, `cold-local.json`.
 
@@ -313,3 +340,38 @@ Measured with `visits.mjs` in the session's scratchpad `cache-check` folder (raw
 - **On the return visit only `/api/meta` went over the network** (0.9 KB, once; the other pages took it from the cache, under a minute old). The rest that still went over the network are page files that revalidate: the HTML and Next.js route data (`?_rsc=`) and the map pictures (`max-age=0`, so the browser asks again each time).
 - **The Map page draws in 1.0 s instead of 2.3 s with no throttling, 2.3 s instead of 6.3 s on Slow 4G, 6.6 s instead of 20.7 s on 3G**: it downloads 8 KB instead of 600 KB. The heat zoom and the box draw from the disk cache (box 0.06 s instead of 0.8 to 3.2 s). The match page gains 0.3 to 2 s; on 3G it and the Heatmaps page still take 4 to 8 s, spent on the HTML and route data, each a 2 s round trip on that preset.
 - Before this change the same return visit would have downloaded every API answer again (the browser kept them 60 s); not measured, it follows from the header.
+
+### Measured on the live site after the merge (29 Nov 2026, after PR #24)
+
+All numbers in this part are from **the live site**, https://afterlilablack.afteraryan.com, after PR #24 was deployed (data version 3, `v=3.dpl_Hjrf4jHFK6YAphH7rca9GGcpu3xb`), measured from this laptop in India with the same scripts as above. Raw results in the session's scratchpad `live-check` folder (`before-after-partial.md`, `measure.log`, `visits-live.json`, `visits-live.log`).
+
+**Opening /map and switching the map, live site before (files, 16:48 UTC) and after (database API, 18:56 UTC)**, seconds until drawn, median of 3 runs, fresh browser cache each run:
+
+| Scenario | Network | Before (s) | After (s) | Change |
+| --- | --- | ---: | ---: | ---: |
+| 1. Open /map cold (Ambrose Valley) | No throttle | 1.10 | 0.85 | -0.25 s |
+| 1. Open /map cold (Ambrose Valley) | Fast 4G | 1.96 | 1.66 | -0.30 s |
+| 1. Open /map cold (Ambrose Valley) | Slow 4G | 7.33 | 6.05 | -1.28 s |
+| 1. Open /map cold (Ambrose Valley) | 3G | 25.02 | 20.83 | -4.19 s |
+| 2. On /map, switch to Lockdown through the map picker | No throttle | 0.28 | 0.28 | 0.00 s |
+| 2. On /map, switch to Lockdown through the map picker | Fast 4G | 0.63 | 0.53 | -0.10 s |
+| 2. On /map, switch to Lockdown through the map picker | Slow 4G | 2.52 | 2.02 | -0.50 s |
+| 2. On /map, switch to Lockdown through the map picker | 3G | 8.80 | not measured | |
+
+Transferred with no throttling: /map 893 KB in 28 requests before, 599 KB in 35 after; the switch 342 KB in 5 before, 249 KB in 11 after. First contentful paint of /map did not change (0.30 to 0.32 s with no throttling, 6.77 to 6.80 s on 3G). On the live site the API answers come from Vercel's functions in Singapore next to the database, so the "after" times are a little better than the local build's (scenario 1 with no throttling: 0.85 s live against 1.08 s local).
+
+**First visit and return visit on the live site** (no throttling, persistent Chrome profile, 90 s between the visits):
+
+| Step | Drawn, visit 1 (s) | Drawn, visit 2 (s) | API requests over the network, 1 → 2 | API KB over the network, 1 → 2 |
+| --- | ---: | ---: | ---: | ---: |
+| /map | 1.85 | 0.75 | 12 of 12 → 1 of 12 | 128 → 0.8 |
+| /heatmaps/kill-locations | 0.23 | 0.22 | 1 of 5 → 1 of 5 | 3.6 → 0.7 |
+| heatmap: zoom in once | 0.72 | 0.57 | 4 of 4 → 0 of 4 | 5.3 → 0 |
+| heatmap: draw a box | 0.42 | 0.06 | 1 of 1 → 0 of 1 | 51.6 → 0 |
+| /matches | 0.21 | 0.21 | 1 of 4 → 0 of 4 | 0.8 → 0 |
+| /matches/<id>/live-map | 0.65 | 0.26 | 2 of 5 → 0 of 5 | 3.2 → 0 |
+
+- On the return visit the only API answers that went over the network were `/api/meta` (0.7 to 0.8 KB, on /map and again on the Heatmaps page): with `Age` counted against `max-age=60`, the copy from /map was already expired a page later. That is what "Meta is checked in the background" above addresses; its effect on Vercel is not measured yet.
+- Every data answer of the return visit came from the browser's disk cache. /map drew in 0.75 s instead of 1.85 s and downloaded 1.6 KB in all instead of 599 KB.
+
+**Headers as a visitor gets them on the live site:** meta `public, max-age=60`; data under the current `v` `public, max-age=86400`, `x-vercel-cache: HIT` on the second request and still HIT with `age: 587` ten minutes later; data without the current `v` `public, max-age=60`; errors `no-store`.

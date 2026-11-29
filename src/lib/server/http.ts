@@ -119,14 +119,22 @@ export function botFilter(actor: "human" | "bot" | "all"): boolean | null {
  * - CACHE_SHORT: a GET with no v= or with a v= that is not the current one.
  *   The browser keeps it only a minute, so nothing gets pinned for a day under
  *   a URL that does not change when the data does.
- * - CACHE_META: /api/meta, which tells the website the version. Kept a minute
- *   by the browser and by Vercel's network, so a visitor picks up a new ingest
- *   within minutes and from then on asks new URLs.
+ * - CACHE_META: /api/meta, which tells the website the version. The browser
+ *   uses it a minute, then for 4 more minutes may still use it once while it
+ *   fetches a fresh one in the background (stale-while-revalidate), so a page
+ *   load does not wait for it. Vercel's network keeps it a minute plus a minute
+ *   stale (CDN_META, sent as Vercel-CDN-Cache-Control). A visitor picks up a new
+ *   ingest or deploy within about 5 minutes and from then on asks new URLs.
+ *   Why two headers: when Cache-Control is the only one, Vercel removes
+ *   s-maxage and stale-while-revalidate before the answer reaches the browser;
+ *   when Vercel-CDN-Cache-Control is also set, Vercel uses that one for its own
+ *   cache, does not pass it on, and passes Cache-Control on unchanged.
  * - POST answers and error answers are never stored.
  */
 const CACHE_SHORT = "public, max-age=60, s-maxage=3600, stale-while-revalidate=86400";
 const CACHE_VERSIONED = "public, max-age=86400, s-maxage=3600, stale-while-revalidate=86400";
-const CACHE_META = "public, max-age=60, s-maxage=60, stale-while-revalidate=60";
+const CACHE_META = "public, max-age=60, stale-while-revalidate=240";
+const CDN_META = "max-age=60, stale-while-revalidate=60";
 const NO_STORE = "no-store";
 
 /**
@@ -138,6 +146,7 @@ const NO_STORE = "no-store";
  */
 export function json(data: unknown, opts: { post?: boolean; canonical?: string; meta?: boolean } = {}): Response {
   const headers: Record<string, string> = { "Cache-Control": opts.post ? NO_STORE : opts.meta ? CACHE_META : CACHE_SHORT };
+  if (opts.meta && !opts.post) headers["Vercel-CDN-Cache-Control"] = CDN_META;
   if (opts.canonical) headers["X-Canonical-Query"] = opts.canonical;
   return Response.json(data, { headers });
 }

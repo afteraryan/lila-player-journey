@@ -410,7 +410,7 @@ function DataNote({ match, md }: { match: Match; md: MatchData }) {
   let text = "";
   if (match.humans === 0) text = `This match has no human file. It has ${match.bots} bot ${match.bots === 1 ? "file" : "files"} only.`;
   else if (kills > deaths)
-    text = `${kills} ${kills === 1 ? "kill was" : "kills were"} logged in this match but only ${deaths} ${deaths === 1 ? "death" : "deaths"}. The other ${kills - deaths} killed ${kills - deaths === 1 ? "player has" : "players have"} no file of their own in the data (the match has ${match.humans} human ${match.humans === 1 ? "file" : "files"} and ${match.bots} bot ${match.bots === 1 ? "file" : "files"}).`;
+    text = `${kills} ${kills === 1 ? "kill was" : "kills were"} logged in this match but only ${deaths} ${deaths === 1 ? "player was" : "players were"} killed by a player or bot. The other ${kills - deaths} killed ${kills - deaths === 1 ? "player has" : "players have"} no file of their own in the data (the match has ${match.humans} human ${match.humans === 1 ? "file" : "files"} and ${match.bots} bot ${match.bots === 1 ? "file" : "files"}).`;
   if (!text) return null;
   return (
     <p className="note">
@@ -580,7 +580,8 @@ function Statistics({ match, info, md }: { match: Match; info: MapInfo; md: Matc
               </div>
             </div>
             <div className="stat">
-              <p className="lab">Deaths</p>
+              {/* deaths by a player or bot only; storm deaths are the next card, and "all deaths" there is the two added up */}
+              <p className="lab">Killed by players or bots</p>
               <p className="big">{d.all}</p>
               <div className="foot">
                 <span>Humans / bots</span>
@@ -590,10 +591,10 @@ function Statistics({ match, info, md }: { match: Match; info: MapInfo; md: Matc
               </div>
             </div>
             <div className="stat">
-              <p className="lab">Storm deaths</p>
+              <p className="lab">Died in the storm</p>
               <p className="big">{storm}</p>
               <div className="foot">
-                <span>Share of deaths</span>
+                <span>{d.all + storm === 1 ? "Share of the 1 death" : `Share of all ${d.all + storm} deaths`}</span>
                 <b>{d.all + storm ? Math.round((storm / (d.all + storm)) * 100) : 0}%</b>
               </div>
             </div>

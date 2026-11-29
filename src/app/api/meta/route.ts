@@ -10,8 +10,9 @@ import { json, noteVersion, route, urlVersion, type Row } from "@/lib/server/htt
  * `version` is the id of the last ingest run. `v` is what to put in data URLs
  * as v=: the version and the deployment, so a new load of the data or a new
  * deploy gives new cache keys. Answers under the current `v` are kept by the
- * browser for a day; this answer only a minute (src/lib/server/http.ts), so a
- * new load or deploy is seen within minutes.
+ * browser for a day; this answer only a minute, plus up to 4 minutes used once
+ * more while the browser fetches it again (src/lib/server/http.ts), so a new
+ * load or deploy is seen within about 5 minutes.
  * `days` are UTC dates the matches ended on (how LILA files its data).
  * `localDays` are the local dates (UTC+8) the matches started on: the
  * website's dates and what the days filter of every data route uses.
