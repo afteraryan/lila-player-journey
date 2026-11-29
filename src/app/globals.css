@@ -4224,6 +4224,15 @@ tbody tr.skelrow:hover {
     transform: rotate(360deg);
   }
 }
+/* a layer toggle whose markers are loading: the spinner sits where its count will be */
+.row .num .rowspin {
+  display: inline-block;
+  vertical-align: -1px;
+}
+/* the selected player's card while their match loads */
+.jcard.waiting .skelstack {
+  padding: 16px;
+}
 /* a failed load: what did not load, why, and Retry */
 .loaderr {
   display: flex;

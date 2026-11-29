@@ -4,11 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { CheckIcon as Check16 } from "@heroicons/react/16/solid";
 import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { ChevronDownIcon, XMarkIcon } from "@heroicons/react/24/outline";
-import { loadMap, loadMeta, type MapData, type MapId, type Meta } from "@/lib/data";
+import { loadMeta, type Meta } from "@/lib/data";
 import { COLOR, type GlyphKey } from "@/lib/markers";
 import { Glyph } from "./Glyph";
 import type { LayerId } from "@/lib/store";
 import { useQuery, type Query } from "./useApi";
+import { NumChip } from "./Loading";
 
 /* ---------- data hooks ---------- */
 
@@ -19,24 +20,6 @@ export function useMetaQuery(): Query<Meta> {
 /** the maps and every match table, or null until they have arrived */
 export function useMeta(): Meta | null {
   return useMetaQuery().data ?? null;
-}
-
-/** the old whole-map file, for the Map page only (it moves to the API in the next stage) */
-const mapNow: Partial<Record<MapId, MapData>> = {};
-export function useMapData(id: MapId | null): MapData | null {
-  const [, bump] = useState(0);
-  useEffect(() => {
-    if (!id || mapNow[id]) return;
-    let live = true;
-    loadMap(id).then((d) => {
-      mapNow[id] = d;
-      if (live) bump((n) => n + 1);
-    });
-    return () => {
-      live = false;
-    };
-  }, [id]);
-  return id ? mapNow[id] || null : null;
 }
 
 /* ---------- motion ---------- */
@@ -116,22 +99,31 @@ export function CheckRow({
   icon,
   name,
   count,
+  busy,
+  onWarm,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
   icon?: LayerId;
   name: string;
-  count: number;
+  /** null while the count is not known yet (a grey chip) */
+  count: number | null;
+  /** the layer's markers are loading: a small spinner where the count sits */
+  busy?: boolean;
+  /** the mouse rests on the row: start loading the layer early */
+  onWarm?: () => void;
 }) {
   return (
-    <label className="row" title={name}>
+    <label className="row" title={name} onMouseEnter={onWarm} onFocus={onWarm}>
       <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span className="cb">
         <Check16 />
       </span>
       {icon ? <LayerIcon id={icon} size={24} /> : null}
       <span className="name">{name}</span>
-      <span className="num">{count.toLocaleString("en-US")}</span>
+      <span className="num">
+        {busy ? <i className="spin rowspin" role="img" aria-label={`Loading ${name}`} /> : count == null ? <NumChip w={24} /> : count.toLocaleString("en-US")}
+      </span>
     </label>
   );
 }

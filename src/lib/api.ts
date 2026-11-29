@@ -174,6 +174,8 @@ export interface ApiMatch {
     died: 0 | 1 | 2;
     samples: number;
     firstT: number | null;
+    firstU: number | null;
+    firstV: number | null;
     lastT: number | null;
     lastU: number | null;
     lastV: number | null;

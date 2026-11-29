@@ -4,7 +4,7 @@
  * the map, the filters that pick matches (the same ones the first viewer had), and which map layers are on.
  */
 import { useSyncExternalStore } from "react";
-import { DAY_COUNT, dayShort, MAP_IDS, shortId, type Ev, type Journey, type MapData, type MapId, type MapInfo, type Match, type Meta } from "./data";
+import { DAY_COUNT, dayShort, MAP_IDS, shortId, type Ev, type MapId, type MapInfo, type Match } from "./data";
 
 /** the top of the humans and bots sliders: 20 means "20 or more" */
 export const NMAX = 20;
@@ -173,26 +173,4 @@ export function useView<T>(pick: (s: State) => T): T {
   );
 }
 
-/* ---------- cutting the data to the chosen matches ---------- */
-
-export interface Cut {
-  info: MapInfo;
-  journeys: Journey[];
-  events: Ev[];
-  /** matches the cut covers */
-  matches: number;
-}
-
-export function cut(meta: Meta, data: MapData, scope: Scope): Cut {
-  const info = meta.mapById[scope.map];
-  const list = chosen(info, scope);
-  if (list.length === info.matches.length) return { info, journeys: data.journeys, events: data.events, matches: list.length };
-  if (list.length === 1) {
-    const md = data.byMatch.get(list[0].k);
-    return { info, journeys: md?.journeys || [], events: md?.events || [], matches: 1 };
-  }
-  const ok = new Uint8Array(info.matches.length);
-  for (const m of list) ok[m.k] = 1;
-  return { info, journeys: data.journeys.filter((j) => ok[j.m]), events: data.events.filter((e) => ok[e.m]), matches: list.length };
-}
 export const DAYS = Array.from({ length: DAY_COUNT }, (_, i) => i);

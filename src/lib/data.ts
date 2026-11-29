@@ -1,8 +1,7 @@
 /**
  * The website's data types, and the loaders that turn the API's compact rows into named objects.
- * Meta (maps and match tables) and single matches come from the database API (src/lib/api.ts).
- * loadMap, loadSpawns and the player ids still read the old files in public/data for the Map page,
- * until that page moves to the API as well.
+ * Everything comes from the database API (src/lib/api.ts, docs/API.md): the maps and match tables,
+ * single matches, and the Map page's layers (src/lib/mapdata.ts).
  * Positions are whole numbers 0 to 10000: u from the left edge of the minimap, v from the top.
  * Times are seconds into the match. Dates are shown in Philippine time (UTC+8), where the game launched.
  */
@@ -99,6 +98,9 @@ export interface Journey {
   died: 0 | 1 | 2;
   firstT: number;
   lastT: number;
+  /** the first movement sample: where the player was first seen (the spawn marker) */
+  fu: number;
+  fv: number;
   /** when and where the journey ends: the death if there is one, else the last sample */
   endT: number;
   endU: number;
@@ -112,12 +114,6 @@ export interface Journey {
 export interface MatchData {
   journeys: Journey[];
   events: Ev[];
-}
-
-export interface MapData {
-  journeys: Journey[];
-  events: Ev[];
-  byMatch: Map<number, MatchData>;
 }
 
 const DAY0 = Date.UTC(2026, 1, 10);
@@ -218,7 +214,7 @@ function endOf(died: 0 | 1 | 2, own: Ev[], lt: number, lu: number, lv: number) {
  * `m` is the match's index in its map's list (-1 if not known yet; playback does not use it).
  * Journeys with a single movement sample are left out, as the old files did: they have no route.
  */
-export function matchDataOf(a: ApiMatch, m: number): MatchData {
+export function matchDataOf(a: ApiMatch, m: number, keepSingles = false): MatchData {
   const c = Object.fromEntries(a.events.columns.map((n, i) => [n, i]));
   const events: Ev[] = a.events.rows.map((r) => ({
     m,
@@ -235,88 +231,39 @@ export function matchDataOf(a: ApiMatch, m: number): MatchData {
   events.sort((x, y) => x.t - y.t);
   pairFights(events);
   const journeys: Journey[] = a.journeys
-    .filter((j) => j.segs.length > 0)
+    .filter((j) => j.segs.length > 0 || (keepSingles && j.samples > 0))
     .map((j) => {
       const lt = j.lastT ?? 0;
       const own = events.filter((e) => e.j === j.j);
-      return { m, j: j.j, bot: j.bot, segs: j.segs, times: j.times, died: j.died, firstT: j.firstT ?? 0, lastT: lt, ...endOf(j.died, own, lt, j.lastU ?? 0, j.lastV ?? 0), name: "", id: j.userId };
+      return {
+        m,
+        j: j.j,
+        bot: j.bot,
+        segs: j.segs,
+        times: j.times,
+        died: j.died,
+        firstT: j.firstT ?? 0,
+        lastT: lt,
+        fu: j.firstU ?? 0,
+        fv: j.firstV ?? 0,
+        ...endOf(j.died, own, lt, j.lastU ?? 0, j.lastV ?? 0),
+        name: "",
+        id: j.userId,
+      };
     });
   nameJourneys(journeys);
   return { journeys, events };
 }
 
-type RawPath = [number, number, number[][], 0 | 1 | 2, number, number, number, number, number, number, number, number[][]];
-type RawEv = [number, number, number, number, number, number, number, number, number];
-
-const mapP: Partial<Record<MapId, Promise<MapData>>> = {};
-export function loadMap(id: MapId): Promise<MapData> {
-  let p = mapP[id];
-  if (!p) {
-    p = Promise.all([
-      fetch(`/data/m_${id}.json`).then((r) => {
-        if (!r.ok) throw new Error(`m_${id}.json ${r.status}`);
-        return r.json() as Promise<{ p: RawPath[]; e: RawEv[] }>;
-      }),
-      loadPlayerIds(),
-    ]).then(([raw, ids]) => build(raw, ids[id] || []));
-    p.catch(() => {
-      delete mapP[id];
-    });
-    mapP[id] = p;
-  }
-  return p;
-}
-
-/** player ids by map, match and player number (see scripts/build_player_ids.py). The map still works without them. */
-let idsP: Promise<Partial<Record<MapId, string[][]>>> | null = null;
-function loadPlayerIds() {
-  if (!idsP)
-    idsP = fetch("/data/player_ids.json")
-      .then((r) => (r.ok ? r.json() : {}))
-      .catch(() => ({}));
-  return idsP;
-}
 /** a player id as shown on screen: the first 8 characters of a human's UUID, a bot's number as it is */
 export const shortPlayer = (id: string) => (id.length > 8 ? id.slice(0, 8) : id);
-
-function build(raw: { p: RawPath[]; e: RawEv[] }, ids: string[][]): MapData {
-  const events: Ev[] = raw.e.map(([m, t, g, oh, bot, u, v, j, n]) => ({
-    m,
-    t,
-    g: GROUPS[g],
-    otherHuman: !!oh,
-    bot: !!bot,
-    u,
-    v,
-    j,
-    n: n || 1,
-    other: null,
-  }));
-  const byMatch = new Map<number, MatchData>();
-  const slot = (m: number) => {
-    let s = byMatch.get(m);
-    if (!s) byMatch.set(m, (s = { journeys: [], events: [] }));
-    return s;
-  };
-  for (const e of events) slot(e.m).events.push(e);
-  for (const s of byMatch.values()) {
-    s.events.sort((a, b) => a.t - b.t);
-    pairFights(s.events);
-  }
-  const journeys: Journey[] = raw.p.map(([m, bot, segs, died, ft, , , lt, lu, lv, j, times]) => {
-    const own = (byMatch.get(m)?.events || []).filter((e) => e.j === j);
-    return { m, j, bot: !!bot, segs, times: times || [], died, firstT: ft, lastT: lt, ...endOf(died, own, lt, lu, lv), name: "", id: ids[m]?.[j] || "" };
-  });
-  for (const jr of journeys) slot(jr.m).journeys.push(jr);
-  for (const s of byMatch.values()) nameJourneys(s.journeys);
-  return { journeys, events, byMatch };
-}
 
 /* ---------- spawn areas ---------- */
 
 /**
- * A place where many journeys began, found by grouping the first positions of all 5 days.
- * It does not follow the match filters. u, v are map units; r is the radius in map units.
+ * A place where many journeys began, found by grouping the first positions of all 5 days
+ * (pipeline/spawns.py, served by /api/spawns). It does not follow the match filters.
+ * u, v are map units; r is the radius in map units.
  */
 export interface SpawnArea {
   id: string;
@@ -326,37 +273,14 @@ export interface SpawnArea {
   v: number;
   r: number;
 }
-type RawSpawn = { type: "human" | "bot"; starts: number; px: number; py: number; id: string };
-let spawnP: Promise<Record<MapId, SpawnArea[]>> | null = null;
-export function loadSpawns(scales: Record<MapId, number>): Promise<Record<MapId, SpawnArea[]>> {
-  if (!spawnP) {
-    spawnP = fetch("/data/spawn_points.json")
-      .then((r) => {
-        if (!r.ok) throw new Error("spawn_points.json " + r.status);
-        return r.json();
-      })
-      .then((raw: Record<MapId, { spawns: RawSpawn[] }>) => {
-        const out = {} as Record<MapId, SpawnArea[]>;
-        for (const id of MAP_IDS) {
-          const list = raw[id]?.spawns || [];
-          const most = Math.max(1, ...list.map((s) => s.starts));
-          // 20 to 25 metres, a little larger where more journeys began; positions are on a 1024 grid
-          out[id] = list.map((s) => ({
-            id: s.id,
-            bot: s.type === "bot",
-            starts: s.starts,
-            u: (s.px * 10000) / 1024,
-            v: (s.py * 10000) / 1024,
-            r: ((20 + 5 * Math.sqrt(s.starts / most)) * 10000) / (scales[id] || 900),
-          }));
-        }
-        return out;
-      });
-    spawnP.catch(() => {
-      spawnP = null;
-    });
-  }
-  return spawnP;
+export interface ApiSpawns {
+  map: string;
+  areas: { id: string; bot: boolean; starts: number; u: number; v: number }[];
+}
+/** the spawn areas of /api/spawns with their radius: 20 to 25 metres, a little larger where more journeys began */
+export function spawnAreasOf(a: ApiSpawns, scale: number): SpawnArea[] {
+  const most = Math.max(1, ...a.areas.map((s) => s.starts));
+  return a.areas.map((s) => ({ id: s.id, bot: s.bot, starts: s.starts, u: s.u, v: s.v, r: ((20 + 5 * Math.sqrt(s.starts / most)) * 10000) / (scale || 900) }));
 }
 
 /* ---------- formatting ---------- */
