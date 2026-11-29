@@ -73,6 +73,7 @@ On Vercel both are set automatically by the Neon integration. `vercel env pull` 
 | `python -m pipeline.ingest --source <zip> --dry-run` | Clean and check the data without touching the database. |
 | `python -m pipeline.ingest --source <zip>` | Clean, check and load. Safe to run again: it replaces the days in the delivery. |
 | `python -m pytest pipeline` | Tests for the coordinate conversion and for the cleaned sample. |
+| `python -m pipeline.infer --source <zip>` | Writes the inferred layer, `public/data/inferred_<Map>.json`. Changes nothing else. |
 | `python -m scripts.check_api <base url>` | Compares every API answer with what the pipeline produced. |
 | `python scripts/build_viewer_data.py` | Rebuilds the files the website reads (`public/data`), then runs `build_match_score.py` too. Run it after the data changes, then commit `public/data`. |
 | `python scripts/build_match_score.py` | Rebuilds only `public/data/match_score.json` (the Match Data Score numbers) from the files already in `public/data`. |
@@ -108,6 +109,44 @@ All endpoints are `GET` and return JSON. Positions are fractions of the minimap 
 | `/api/events?map=&markers=&actor=&from=&to=&limit=` | Event markers across matches. Markers: kill, death, storm, loot. |
 | `/api/paths?map=&actor=&from=&to=&limit=` | Paths of many players on a map, newest first. |
 
+## The inferred layer is kept apart from LILA's data
+
+LILA's rows are never changed. Everything we worked out from them, and that the data
+does not say directly, is written by `pipeline/infer.py` to its own file per map:
+`public/data/inferred_<Map>.json`. The viewer can show these in their own style, explain
+them on hover, or hide them all to show only LILA's data.
+
+### What the file holds
+
+- `rules`: for each type, a plain name, one or two sentences on how it is worked out,
+  and how sure we are: `sure` (a plain fact of the rows), `likely` or `assumption`.
+- `zones`: the exit zones of the map, with centre, number of journeys, median minute,
+  days used and spread.
+- `items`: one entry per inferred thing. `match` and `j` point at the journey in
+  `public/data/m_<Map>.json` (`match` is the position in that map's match list in
+  `meta.json`). `t` is seconds into the match and `u`, `v` are the minimap position
+  times 10000, the same as in `m_<Map>.json`. `evidence` holds the numbers behind the
+  item and `text` says it in one sentence.
+- `counts`: totals per type, for a summary line.
+
+### The types
+
+| Type | What it means | How sure |
+|---|---|---|
+| `exit_zone` (in `zones`) | A spot where at least 3 surviving humans end. 4 or more journeys on 2 or more days is a likely exit, otherwise a possible exit. | likely or assumption |
+| `extracted` | A human with no death who ends within 8 units of an exit zone. | as the zone |
+| `disappeared` | A human with no death who ends away from every exit zone. | likely |
+| `likely_fall_death` | A disappeared human whose last position is 8 or more units lower than the one before, within 10 seconds. Each journey gets only one of these three outcomes. | assumption |
+| `kill_and_died_same_moment` | A `Kill` and a `Killed` in the same second: a self-kill or a trade with a human who has no file. | sure |
+| `human_like_bot` | A numeric (bot) id whose file has `Position` or `Loot` rows. | sure |
+| `untracked_opponent` | A human kill or death whose other side has no file in the data. | likely for bots, sure for humans |
+
+Every human journey is exactly one of: died (in LILA's data), `extracted`, `disappeared`
+or `likely_fall_death`. The script stops without writing if that does not add up. The
+thresholds are named constants at the top of `infer.py`, and
+`pipeline/tests/test_inferred_layer.py` checks the counts on the Feb 2026 sample. Spawn
+points are still in `public/data/spawn_points.json`.
+
 ## Where things are
 
 ```
@@ -116,6 +155,7 @@ pipeline/
   transform.py    every data quirk is handled here, one function each
   validate.py     checks that stop the load if the data cannot be trusted
   load.py         write to Postgres in one transaction
+  infer.py        the inferred layer: exits, outcomes, falls, untracked opponents
   schema.sql      the database tables
   coords.py       game coordinates to minimap coordinates
   maps.json       scale and origin of each map
