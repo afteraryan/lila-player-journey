@@ -205,6 +205,17 @@ Added 29 Nov 2026 (branch `player-card-followups`): selecting players with a box
 - Done: the yellow "10-14 Feb" pill is removed from the top bar.
 - Learned: drawing many half-clear icons one by one does not dim a pile of them, because they add up to full brightness where they overlap. Painting them on a separate layer and laying that layer on the map faint keeps a pile as faint as one icon.
 
+Added 29 Nov 2026 (branch `inferred-layer-app`, replaces PR #20): the inferred layer on the Map page.
+
+- Done: `pipeline/infer.py` (from PR #20) writes `public/data/inferred_<Map>.json`: exit zones, and per journey "reached an exit", "disappeared", "likely fall death", "killed and died in the same moment", "bot with human-style rows" and "other side not in the data". LILA's rows and the other files in `public/data` are not changed.
+- Done: every item now points at its journey by real ids (`match_id`, `user_id`, `j`) instead of a position in `meta.json`. `infer.py` no longer reads the viewer files. File version 2. Tests check the ids against the clean tables and against `player_ids.json`.
+- Done: an "Inferred" group at the bottom of the Map page's layer list, marked "Worked out from the data, not logged by the game", with one switch for all of it. Layers: exit zones (on by default, map-wide like spawn areas), reached an exit, disappeared, likely fall deaths, bots with human-style rows, killed and died in the same moment (off by default). Inferred markers are hollow dashed rings with a small sign inside, so they never read as logged events. They follow the match filters and show counts.
+- Done: hovering an inferred thing shows its rule name, its sentence, how sure we are (Sure, Likely, Our assumption) and the numbers behind it. Clicking a marker selects that player like a last-seen marker does.
+- Done: in the selected player's card, a kill or death whose other side has no file gets a short grey note ("The bot killed here has no file in the data."), only while the Inferred group is on.
+- Learned: this project's Turbopack rule sends every `.css` file through Tailwind as plain CSS, so CSS modules do not work. The new parts use inline styles and leave `globals.css` alone.
+- Learned: seen on the map, 4 of the 6 exit zones on Ambrose Valley sit right next to a spawn area, and most are inside the map rather than at its edge.
+- Pending: inferred items are not included when a box selects players. No heatmap of last positions yet.
+
 What was learned: (filled in when the phase is done)
 
 ## Phase 3: timeline playback (not started)
@@ -255,7 +266,7 @@ Things we know about but have not put in a phase.
 - Rewrite the viewer (`src/viewer/viewer.js`, plain DOM and canvas code moved as it is) into React components, if time allows.
 
 - Walkthrough format: README section with screenshots, or also a short screen recording.
-- "Last seen (likely extracted or left)" markers and heatmap (from quirk 9).
+- ~~"Last seen (likely extracted or left)" markers~~ (done 29 Nov 2026 in the Inferred layer: "Reached an exit" and "Disappeared"). Still open: a heatmap of where humans were last seen (from quirk 9).
 - Show times in Philippine time.
 - Compare two dates or two groups side by side.
 - Make the repo public (or share it with LILA) before submitting. It is private since 27 Nov 2026.

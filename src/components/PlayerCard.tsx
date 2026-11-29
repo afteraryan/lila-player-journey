@@ -6,6 +6,7 @@ import { useMemo, type CSSProperties } from "react";
 import { clockPHT, dayLabel, mmss, shortId, shortPlayer, type Ev, type Journey, type Match } from "@/lib/data";
 import { COLOR, type GlyphKey } from "@/lib/markers";
 import { Glyph, ViewIcon } from "./Glyph";
+import { UntrackedNote } from "./Inferred";
 
 /** what one row of the card shows: an event of the player, or where their route starts and ends */
 type Kind = "first" | "last" | "kill" | "death" | "storm" | "loot";
@@ -90,6 +91,7 @@ export default function PlayerCard({
   onClose,
   step,
   tallest,
+  noteFor,
 }: {
   j: Journey;
   events: Ev[];
@@ -113,6 +115,8 @@ export default function PlayerCard({
    * and each card is only as tall as its own list, growing downwards.
    */
   tallest?: number;
+  /** set while the inferred layer is on: a short note for a kill or death whose other side has no file */
+  noteFor?: (e: Ev) => string | null;
 }) {
   const blocks = useMemo(() => byMinute(j, events), [j, events]);
   const kills = events.reduce((n, e) => n + (e.g === "kill" ? e.n : 0), 0);
@@ -207,9 +211,12 @@ export default function PlayerCard({
               <span className="jc-min">{b.minute}:00</span>
               <i className="jc-bar" style={{ background: b.bar }} />
               <div>
-                {b.rows.map((r, i) => (
+                {b.rows.map((r, i) => {
+                  // an inferred note, only for a fight whose other side the data does not know
+                  const note = r.ev && noteFor && (r.k === "kill" || r.k === "death") && !peerOf(r.ev) ? noteFor(r.ev) : null;
+                  return (
                   <div className="jc-row" key={i}>
-                    <button className="jc-hit" onClick={onShowRoute} aria-label={`${NAME[r.k]}${r.n > 1 ? `, ${r.n} times` : ""} at ${mmss(r.t)}. Show the whole route`} title={NAME[r.k]} />
+                    <button className="jc-hit" onClick={onShowRoute} aria-label={`${NAME[r.k]}${r.n > 1 ? `, ${r.n} times` : ""} at ${mmss(r.t)}. ${note ? `${note} ` : ""}Show the whole route`} title={note ? `${NAME[r.k]}. ${note} (inferred)` : NAME[r.k]} />
                     {r.k === "loot" ? (
                       <span className="jc-loots">
                         {Array.from({ length: r.n }, (_, n) => (
@@ -233,9 +240,11 @@ export default function PlayerCard({
                         ) : null}
                       </span>
                     )}
+                    {note ? <UntrackedNote text={note} /> : null}
                     <time>{mmss(r.t)}</time>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </li>
           ))}
