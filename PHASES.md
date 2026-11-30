@@ -345,6 +345,15 @@ To do:
 
 What was learned: (filled in when the phase is done)
 
+Added 30 Nov 2026: code quality clean-up, with no change to what the site does or shows. Order and reasons in DECISIONS.md, "Topic: code quality clean-up".
+
+- Done (PR #33): GitHub Actions CI (`.github/workflows/ci.yml`) on every pull request and push to main: lint, type check (`npm run typecheck`, which runs `next typegen` first), Vitest, build, and the 31 pipeline tests. No secrets, no database.
+- Done (PR #34): Vitest, 11 test files and 180 tests for `src/lib` and `src/lib/server` (the shared filter and canonical query, the tab's memory of answers, heat grids, playback, shaping of API answers, marker grouping, the Users page query), in a node environment with no jsdom.
+- Done (PR #36): `src/app/globals.css` went from 4,834 lines to a 27-line ordered list of `@import`s and 23 files in `src/app/styles/`, byte-identical in order; then 477 lines of rules for classes nothing uses were deleted. Computed styles matched the live site in 20 page states.
+- Open, in browser testing (PR #35): MapPage.tsx 1,501 to 1,033 lines and UsersPage.tsx 1,215 to 883, with new folders `src/components/map/` and `src/components/users/`.
+- Open, in browser testing (PR #37): LiveMap.tsx 882 to 361 lines, MatchPage.tsx 523 to 179, MapPicker.tsx 490 to 249, mapview.ts 761 to 664, with new folders `src/components/live/`, `match/`, `picker/` and `src/lib/mapimage.ts`, `mappill.ts`.
+- Done (branch `small-cleanups`): removed code nothing uses (`src/lib/events.ts`, seven unused exports, an unused prop, an inline style the base CSS already sets, a Python import and a debug print; the 3 tests of the removed `eventText` went with it, so 177 tests remain); comments describe the code as it is now; two CSS files renamed to say what they hold; README.md and docs/API.md corrected.
+
 ---
 
 ## Unphased backlog
@@ -364,3 +373,4 @@ Things we know about but have not put in a phase.
 - Bigger map pictures (4096 px) if zooming in looks blurry.
 - Load one day at a time (needs loading keyed by match, because of quirk 13).
 - Retention research (Aryan, 28 Nov 2026, "we'll come to this later"): what makes players come back match after match, and what kills their motivation. Starting facts are in INSIGHTS.md, "Players who disappear mid-match".
+- Code quality, not done in the clean-up because each can change behaviour or looks and needs its own visual check: merge the duplicated helpers (click-outside effects, sortable headers, the two saved-choices stores, the two player cards); move `Inferred.tsx`'s inline styles to CSS; replace `<img>` with `next/image`; merge the duplicated calendar blocks in `src/app/styles/`.

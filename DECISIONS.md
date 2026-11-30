@@ -4,6 +4,21 @@ Notes for writing ARCHITECTURE.md later. Each entry says what was decided, when,
 
 ---
 
+## Topic: code quality clean-up (decided 30 Nov 2026)
+
+The site is graded on code quality, so the code was tidied in a set of pull requests with one rule: nothing the site does or shows may change.
+
+- **Order: CI first, then tests, then file splits, then small clean-ups.** CI (PR #33) and the tests (PR #34) cannot change the site, and once in place they guard every later change.
+- **The Users page went in before the splits (Aryan).** PR #27 (Users page) merged before MapPage.tsx and globals.css were split, so the Users page did not have to be moved onto a new layout by hand, and UsersPage.tsx was split in the same pass as MapPage.tsx. PRs #17 and #18 are stale and were left alone.
+- **Claude merges each clean-up pull request itself (Aryan),** once CI is green and a browser comparison of the preview with the live site is clean.
+- **Test runner: Vitest 4 in a node environment, no jsdom.** The tests cover plain logic in `src/lib` and `src/lib/server`, so no browser environment is needed. Vitest 5 needs @types/node 22 and the repo pins 20. Tests sit in `__tests__` folders beside the code.
+- **CI needs no secrets and no database.** The build does not connect to Postgres, because every API route reads the request first and Next.js leaves it to request time. `scripts/check_api.py` stays out of CI because it needs a running site. `npm run typecheck` runs `next typegen` first because the code uses the route types Next.js writes.
+- **CSS: ordered plain files joined by `@import` in `globals.css`.** Not CSS modules: this project's Turbopack rule sends every `.css` file through the Tailwind loader as plain CSS, so modules do not work. Not regrouped by component: several later blocks override earlier ones, so the order must stay. The split was proven byte-identical first; unused rules were deleted in a separate commit. Three rules the old minifier dropped now reach the built CSS (calendar hover and end-day colour), but later rules with the same selector always override them, so nothing changes on screen. The duplicated calendar blocks were left as they are: merging them needs a visual check of a redesign.
+- **The splits moved code only.** Left in place on purpose: the Map page's canvas `draw` and `near` hit test (they close over about 15 values and shared refs), a `useMapPageData` hook (it would return about 25 values), the picker's match list, `MapView.paintTools` and its input handlers, and on the Users page the column move, resize and visible-rows code. Each split was checked by an independent read of the diff and by comparing the Vercel preview with the live site in a browser (DOM, computed styles, canvas, screenshots).
+- **Not done, and why.** Merging duplicated helpers (click-outside effects, sortable headers, the two saved-choices stores, the two player cards), moving `Inferred.tsx`'s inline styles to CSS, and replacing `<img>` with `next/image`: each can change behaviour or looks and needs its own visual check. They are in the unphased backlog of PHASES.md.
+
+---
+
 30 Nov 2026 (Aryan): the Human and Bot spawn areas rows moved from the "Spawn" group into the "Inferred" group of the Map side panel, because spawn areas are worked out by grouping first positions and the game does not log them. Only the panel changed: their look, hover cards, counts and default state are as before, their on or off choice still lives in the layer store, and the Inferred master switch now also hides them without losing that choice.
 
 ---
