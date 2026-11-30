@@ -31,14 +31,14 @@ import {
 } from "@/lib/inferred";
 import type { MapView } from "@/lib/mapview";
 import { LoadError, NumChip } from "./Loading";
+import { Tip } from "./Score";
 
 // Inline styles: this project's Turbopack rule turns every .css file into plain global CSS, so CSS
 // modules do not work here, and globals.css is shared with other open work.
 const S = {
   group: { position: "relative", margin: "0 4px", padding: "4px 0 6px", borderRadius: 12, border: "1px dashed rgb(255 169 77 / 0.45)" },
-  sub: { margin: "-6px 12px 4px 44px", fontSize: 12, lineHeight: "16px", color: "var(--txt3)" },
   rows: { border: 0, margin: 0, padding: 0, minWidth: 0 },
-  tip: { width: 300, whiteSpace: "normal", margin: "4px 0 2px" },
+  tip: { width: 300, whiteSpace: "normal", margin: "4px 0 2px", userSelect: "none", WebkitUserSelect: "none", pointerEvents: "none" },
   text: { fontSize: 13, lineHeight: "18px", color: "#fff" },
   conf: { marginTop: 6, fontSize: 12, lineHeight: "16px", color: INF_COLOR.exit },
   how: { marginTop: 6, fontSize: 12, lineHeight: "16px", color: "var(--txt2)" },
@@ -228,7 +228,7 @@ export function InfIcon({ id, size = 24 }: { id: InfLayerId; size?: number }) {
 }
 
 /**
- * The "Inferred" group: a master switch for all of it, a line saying it is not LILA's data, and one row
+ * The "Inferred" group: a master switch for all of it, and one row
  * per layer. With the master switch off nothing inferred is drawn and the rows are greyed out.
  */
 export function InferredPanel({
@@ -251,14 +251,15 @@ export function InferredPanel({
   const missing = !!error;
   return (
     <fieldset className="fs" style={S.group} aria-label="Inferred" disabled={disabled}>
-      <label className="cathead" title={st.all ? "Hide everything inferred" : "Show the inferred layers"}>
+      <label className="cathead">
         <input type="checkbox" checked={st.all} aria-label="All of Inferred" onChange={(e) => setInfAll(e.target.checked)} />
         <span className="cb">
           <CheckIcon />
         </span>
-        <span>Inferred</span>
+        <Tip tip="Worked out from the data, not logged by the game">
+          <span>Inferred</span>
+        </Tip>
       </label>
-      <p style={S.sub}>Worked out from the data, not logged by the game</p>
       {error ? (
         <div style={{ margin: "4px 8px 6px" }}>
           <LoadError what="The inferred layer" error={error} onRetry={onRetry} />
