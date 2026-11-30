@@ -114,6 +114,11 @@
   animation: rise-out 0.12s ease-in forwards;
 }
 
+/* the Users page's selection bar drops into its place on the first tick */
+.usbar {
+  animation: drop-in 0.14s var(--ease-out);
+}
+
 /* hover tips wait a moment, so passing the mouse over a heading does not flash one */
 .tipbox {
   animation: drop-in 0.14s var(--ease-out) 0.12s both;

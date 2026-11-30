@@ -167,7 +167,7 @@ export default function UsersPage() {
       const have = new Set(s.picked);
       return { picked: [...s.picked, ...rows.map((u) => u.id).filter((id) => !have.has(id))] };
     });
-  /** a group chip: the selected users go into that group (out of the other one) and the selection empties */
+  /** "Add to A" or "Add to B": the selected users go into that group (out of the other one) and the selection empties */
   const putIn = (g: Grp) =>
     setUsers((s) => {
       if (!s.picked.length) return {};
@@ -808,44 +808,55 @@ export default function UsersPage() {
         </div>
         <div className="ubody">
           <QueryBuilder q={uv.query} set={(query) => setUsers({ query })} meta={meta} days={apiMeta.data?.localDays ?? []} fresh={fresh} onAdd={setFresh} />
-          <div className="ubar">
-            {nPicked ? (
-              <span className="usel">
-                {nPicked} selected
-                <button className="cx" onClick={() => setUsers({ picked: [] })} aria-label="Clear the selection" title="Clear the selection">
-                  <XMarkIcon />
-                </button>
-              </span>
-            ) : (
-              <span className="usel none">Select users, then put them in A or B</span>
-            )}
-            <div className="seg" role="group" aria-label="Groups">
-              {(["A", "B"] as const).map((g) => {
-                const tip = nPicked ? `Put the ${nPicked === 1 ? "selected user" : `${nPicked} selected users`} in group ${g}` : `Group ${g}: select users first, then click here to put them in it`;
-                return (
-                  <span key={g} className="gchip">
-                    <button aria-disabled={!nPicked} onClick={() => putIn(g)} title={tip}>
+          <div className={`ubar${nPicked ? " picking" : ""}`}>
+            {/* the selection's actions, only while users are selected; in a narrow panel they take the row's one
+                line in place of the legend and "Only selected and grouped" */}
+            <div className="uslot">
+              {nPicked ? (
+                <div className="usbar" role="group" aria-label="Selected users">
+                  <span className="usn">{nPicked} selected</span>
+                  {(["A", "B"] as const).map((g) => (
+                    <button
+                      key={g}
+                      className="uact"
+                      onClick={() => putIn(g)}
+                      title={`Put the ${nPicked === 1 ? "selected user" : `${nPicked} selected users`} in group ${g}`}
+                    >
                       <i style={{ background: GROUP_COLOR[g] }} />
-                      {g}
+                      Add to {g}
                       <small>{count[g]}</small>
                     </button>
-                    {count[g] ? (
-                      <button className="cx" onClick={() => clearGroup(g)} aria-label={`Empty group ${g}`} title={`Empty group ${g}`}>
-                        <XMarkIcon />
-                      </button>
-                    ) : null}
-                  </span>
-                );
-              })}
+                  ))}
+                  {pickedGrouped ? (
+                    <button className="uact" onClick={unGroup} title="Take the selected users out of their group">
+                      No group
+                    </button>
+                  ) : null}
+                  <button className="cx" onClick={() => setUsers({ picked: [] })} aria-label="Clear the selection" title="Clear the selection">
+                    <XMarkIcon />
+                  </button>
+                </div>
+              ) : null}
             </div>
-            {pickedGrouped ? (
-              <button className="minibtn" onClick={unGroup} title="Take the selected users out of their group">
-                No group
-              </button>
-            ) : null}
-            <span style={{ flex: 1 }} />
+            <div className="seg" role="group" aria-label="Groups">
+              {(["A", "B"] as const).map((g) => (
+                <span key={g} className="gchip">
+                  <span className="glab" title={`Group ${g}: ${count[g]} ${count[g] === 1 ? "user" : "users"}`}>
+                    <i style={{ background: GROUP_COLOR[g] }} />
+                    {g}
+                    <small>{count[g]}</small>
+                  </span>
+                  {count[g] ? (
+                    <button className="cx" onClick={() => clearGroup(g)} aria-label={`Empty group ${g}`} title={`Empty group ${g}`}>
+                      <XMarkIcon />
+                    </button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+            <span className="uspace" style={{ flex: 1 }} />
             <button
-              className={`minibtn fill${uv.only ? " on" : ""}`}
+              className={`minibtn fill uonly${uv.only ? " on" : ""}`}
               aria-pressed={uv.only}
               onClick={() => setUsers({ only: !uv.only })}
               title="Show only the selected and grouped users. The filters are not applied while this is on."
