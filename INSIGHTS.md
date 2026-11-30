@@ -10,8 +10,8 @@ Three things learned about LILA BLACK by using the tool.
 
 ### What caught my eye
 
-- On the Users page, 106 of the 245 players have exactly one match.
-- On the Map page for Ambrose Valley, with "Human spawn areas" and "Loot by humans" on, the spawn points do not sit equally close to loot.
+- 106 of the 245 players played exactly one match.
+- On Ambrose Valley, some spawn points are much further from loot than others.
 
 ### Backing it up
 
@@ -59,8 +59,8 @@ The spawn is the one thing a player does not choose, and it decides their first 
 
 ### What caught my eye
 
-- On the Map page, "Loot by humans" holds 2,047 pickups for Lockdown's 170 matches, against 9,791 for Ambrose Valley's 554.
-- "Storm deaths" shows 17 markers on each of the two maps, though Ambrose Valley has more than three times the matches.
+- Players picked up 2,047 items in Lockdown's 170 matches, against 9,791 in Ambrose Valley's 554.
+- The storm killed 17 players on each of the two maps, though Ambrose Valley has more than three times the matches.
 
 ### Backing it up
 
@@ -83,7 +83,7 @@ The spawn is the one thing a player does not choose, and it decides their first 
 
 - Metrics this would affect: Lockdown matches with no loot (now 15.9%), items per minute (now 1.74), storm deaths (now 10.0% of matches).
 - Actions:
-  - Raise loot density on Lockdown towards the Ambrose Valley rate. On the Heatmaps page, start where "Human Traffic" is high and "Loot Pickups" is empty.
+  - Raise loot density on Lockdown towards the Ambrose Valley rate, starting where players walk and pick up nothing.
   - Shorten the routes out of the areas where the 17 storm deaths sit.
   - Keep Lockdown out of a new player's first matches until the loot is fixed. 43 of its 79 players had their first match there.
 
@@ -95,8 +95,8 @@ Lockdown is the second most played map and pays players about two thirds of what
 
 ### What caught my eye
 
-- On the Map page with "Human spawn areas" and "Human deaths" on, death markers crowd around a few spawn points and leave the others almost clear.
-- On Lockdown, the markers also pile up on the compound east of the centre (minimap pixel 640, 538).
+- Early deaths crowd around a few spawn points and leave the others almost clear.
+- On Lockdown, deaths also pile up in the compound east of the centre (minimap pixel 640, 538).
 
 ### Backing it up
 
