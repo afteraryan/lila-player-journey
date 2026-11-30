@@ -45,20 +45,6 @@ const S = {
   ev: { display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 12px", margin: "6px 0 0", fontSize: 11, lineHeight: "15px" },
   dt: { color: "var(--txt3)" },
   dd: { margin: 0, color: "var(--txt2)", textAlign: "right", fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" },
-  // two short lines at most, so the row keeps its height (28 px, which cardHeight in PlayerCard counts on)
-  note: {
-    flex: "0 1 auto",
-    maxWidth: 150,
-    overflow: "hidden",
-    display: "-webkit-box",
-    WebkitLineClamp: 2,
-    WebkitBoxOrient: "vertical",
-    fontSize: 10.5,
-    lineHeight: "12px",
-    fontStyle: "italic",
-    color: "var(--txt3)",
-    pointerEvents: "none",
-  },
 } satisfies Record<string, CSSProperties>;
 
 /** an exit zone's ring is the rule's own radius: a journey ending within 8 world units of the centre reached it */
@@ -291,11 +277,6 @@ export function InferredPanel({
       </fieldset>
     </fieldset>
   );
-}
-
-/** the note in the player card for a fight whose other side has no file */
-export function UntrackedNote({ text }: { text: string }) {
-  return <span style={S.note}>{text}</span>;
 }
 
 /** the inferred items of one journey that are drawn on the map now */
