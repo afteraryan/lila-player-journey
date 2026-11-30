@@ -14,7 +14,6 @@ Built by Aryan Saxena as the assignment for the Product Engineer role at LILA Ga
 For the curious:
 
 - `DECISIONS.md`: every decision, with the options that lost and why.
-- `RAW_INSIGHTS.md`: the working notes behind the insights.
 - `docs/API.md`: the API contract (parameters, answer shapes, caps).
 
 ## What you can do in the tool
@@ -279,7 +278,6 @@ data/raw/         the zip LILA provided, untouched
 ARCHITECTURE.md   stack, data flow, coordinate mapping, assumptions, trade-offs
 INSIGHTS.md       three insights about the game, with evidence
 DECISIONS.md      what was decided, by whom, and why the other options lost
-RAW_INSIGHTS.md   working notes on what the data shows about the game
 PHASES.md         the work in phases: what each phase holds and its status
 REVIEWS.md        reviews of the tool against LILA's checklist
 ```
