@@ -7,6 +7,7 @@ Status: the data pipeline, database and API are done and live, and every page of
 - Live URL: https://afterlilablack.afteraryan.com
 - How it was designed and why: `ARCHITECTURE.md` (in progress)
 - What the data showed about the game: `INSIGHTS.md` (in progress)
+- What the data says about retention, and the experiments to run: `docs/RETENTION.md`
 
 ## How it works
 
@@ -76,6 +77,8 @@ On Vercel both are set automatically by the Neon integration. `vercel env pull` 
 | `python -m pytest pipeline` | Tests for the coordinate conversion and for the cleaned sample. |
 | `python -m pipeline.infer --source <zip> [--out <folder>]` | Works out the inferred layer and prints a summary; with `--out`, also writes `inferred_<Map>.json` files there. The database load (`pipeline.ingest`) runs it by itself. |
 | `python -m scripts.check_api <base url>` | Compares every API answer with what the pipeline produced. |
+| `python -m scripts.retention_datasets --out <folder>` | Writes the datasets behind the retention dashboard (see `docs/RETENTION.md`). |
+| `python -m scripts.retention_checks` | Prints every table quoted in `docs/RETENTION.md`. Needs `scipy`. |
 | `npm run dev`, `npm run build`, `npm run lint` | The usual Next.js commands. |
 
 ## Match Data Score
