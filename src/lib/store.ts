@@ -181,7 +181,10 @@ export function loadSaved() {
     const s = JSON.parse(raw) as State;
     if (!MAP_IDS.includes(s.scope.map) || !Array.isArray(s.scope.days)) return;
     const users = usersFrom(s.users);
-    state = { scope: { ...defaultScope(s.scope.map), ...s.scope }, on: { ...DEFAULT.on, ...s.on }, rail: s.rail !== false, users, panels: { ...DEFAULT.panels, ...s.panels } };
+    // each panel is shown unless it was saved as hidden (false), so an old or damaged value can never hide one
+    const p = (s.panels && typeof s.panels === "object" ? s.panels : {}) as Partial<Record<PanelPage, unknown>>;
+    const panels = { map: p.map !== false, heat: p.heat !== false };
+    state = { scope: { ...defaultScope(s.scope.map), ...s.scope }, on: { ...DEFAULT.on, ...s.on }, rail: s.rail !== false, users, panels };
     subs.forEach((f) => f());
   } catch {}
 }
