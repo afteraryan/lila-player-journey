@@ -7,7 +7,7 @@ import { LoadError, NumChip, SkeletonRows, type SkelCell } from "./Loading";
 import { ChartBarIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
 import { clockPHT, dayLabel, MAP_IDS, mmss, shortId, type MapId, type Match } from "@/lib/data";
 import { ALL_DAYS, DAYS } from "@/lib/store";
-import { DateField } from "./MapPicker";
+import { DateField } from "./picker/DateField";
 import { ViewIcon } from "./Glyph";
 import { Field, Select, useMetaQuery } from "./ui";
 import { ScoreHow, ScoreMeter, Tip } from "./Score";
