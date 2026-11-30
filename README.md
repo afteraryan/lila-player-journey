@@ -31,7 +31,7 @@ parquet files  ->  ingest script  ->  Postgres  ->  API routes  ->  website
 
 ## Setup
 
-You need Node 20 or newer, Python 3.13 (the version CI tests with) and a Postgres database.
+You need Node 20 or newer, Python 3.11 or newer (developed and tested in CI on 3.13) and a Postgres database.
 
 ```bash
 # 1. website and API
