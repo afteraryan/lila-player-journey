@@ -24,6 +24,7 @@ import { END_NAME, endOf, GROUP_COLOR, INFERRED_NOTE, NEUTRAL } from "./users/co
 import { fields, jkey, OLD_ORDER, STRIP, USER, W_TICK, type Col } from "./users/columns";
 import { boxOf, CARD_W, DIMMED, FADE, once, pathOf, RANK, ROUTE_REACH, routeDist2, WHAT, type Drawn, type Hot } from "./users/drawing";
 import { MapToolbar } from "./users/MapToolbar";
+import { SummaryFoot } from "./users/SummaryBar";
 import { UserRow } from "./users/UserRow";
 
 export default function UsersPage() {
@@ -147,6 +148,10 @@ export default function UsersPage() {
   }, [query, only, sort, measure]);
   const first = Math.min(Math.max(0, Math.floor(view.top / view.rowH) - MARGIN), Math.max(0, rows.length - Math.ceil(view.h / view.rowH) - MARGIN));
   const last = Math.min(rows.length, Math.ceil((view.top + view.h) / view.rowH) + MARGIN);
+  // the summary bar (SummaryFoot) sits at the foot of the box even when the rows are fewer than fill it:
+  // an empty row takes the room between them (the heading is 36 px high, the bar 40 and its line)
+  const FOOT_H = 41;
+  const fill = Math.max(0, Math.floor(view.h - 36 - FOOT_H - Math.max(1, rows.length) * view.rowH));
 
   /** a click on a row selects the user; a second click takes them out of the selection (their group stays) */
   const toggle = useCallback((id: string) => setUsers((s) => ({ picked: s.picked.includes(id) ? s.picked.filter((x) => x !== id) : [...s.picked, id] })), []);
@@ -743,7 +748,7 @@ export default function UsersPage() {
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyLink = async () => {
     if (!users) return;
-    const url = `${location.origin}/users${VIEW_HASH}${encodeView({ query, groups, picked: uv.picked, only, sort, map, mode: uv.mode, marks }, allIds)}`;
+    const url = `${location.origin}/users${VIEW_HASH}${encodeView({ query, groups, picked: uv.picked, only, sort, map, mode: uv.mode, marks, summary: uv.summary }, allIds)}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -795,7 +800,7 @@ export default function UsersPage() {
             onClick={copyLink}
             disabled={!users}
             aria-live="polite"
-            title="Copy a link that opens the Users page with these filters, groups, selection, sort and map"
+            title="Copy a link that opens the Users page with these filters, groups, selection, sort, map and summaries"
           >
             {copied ? <CheckIcon /> : <LinkIcon />}
             {copied ? "Link copied" : "Share view"}
@@ -894,6 +899,7 @@ export default function UsersPage() {
                       </td>
                     </tr>
                   ) : null}
+                  {users && byUser.size && fill > 0 ? <tr className="gap" style={{ height: fill }} aria-hidden="true" /> : null}
                   {(usersQ.loading || journeysQ.loading) && !usersQ.error && !journeysQ.error ? <SkeletonRows cells={skeleton} rows={14} label="Loading the users" /> : null}
                   {usersQ.error || journeysQ.error ? (
                     <tr>
@@ -903,6 +909,7 @@ export default function UsersPage() {
                     </tr>
                   ) : null}
                 </tbody>
+                {users && byUser.size ? <SummaryFoot rows={rows} cols={cols} summary={uv.summary} sticky={stickyLeft} /> : null}
               </table>
             </div>
             {dropX != null ? <i className="udrop" style={{ left: dropX }} /> : null}

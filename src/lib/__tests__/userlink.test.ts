@@ -12,6 +12,7 @@ const VIEW: SharedView = {
   map: "Lockdown",
   mode: "last",
   marks: { kill: false, death: true, loot: true },
+  summary: { kills: "median", time: "max", first: "none", "map:Lockdown": "avg" },
 };
 
 describe("a link to a Users page view", () => {
@@ -29,6 +30,16 @@ describe("a link to a Users page view", () => {
     expect(decodeView("not a view!", IDS)).toBeNull();
     expect(decodeView(btoa("[1,2]"), IDS)).toBeNull();
     const back = decodeView(btoa(JSON.stringify({ q: 5, a: "x", s: ["kills", 9], m: "Nowhere", k: "1" })), IDS);
-    expect(back).toEqual({ query: { join: "and", items: [] }, groups: {}, picked: [], only: false, sort: { k: "matches", dir: -1 }, map: null, mode: "all", marks: { kill: true, death: true, loot: false } });
+    expect(back).toEqual({ query: { join: "and", items: [] }, groups: {}, picked: [], only: false, sort: { k: "matches", dir: -1 }, map: null, mode: "all", marks: { kill: true, death: true, loot: false }, summary: {} });
+  });
+  it("reads the summary bar's figures, dropping a column or figure it does not know", () => {
+    const text = btoa(JSON.stringify({ f: { kills: "max", time: "sum", user: "sum", nope: "avg", last: "range" } }));
+    expect(decodeView(text, IDS)?.summary).toEqual({ kills: "max", last: "range" });
+  });
+  it("reads a link from before the summary bar with every column at its default", () => {
+    const { f: _f, ...old } = JSON.parse(atob(encodeView(VIEW, IDS).replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>;
+    expect(_f).toEqual(VIEW.summary);
+    const back = decodeView(btoa(JSON.stringify(old)), IDS);
+    expect(back).toEqual({ ...VIEW, summary: {} });
   });
 });

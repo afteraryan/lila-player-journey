@@ -649,3 +649,105 @@
   opacity: 1;
   filter: none;
 }
+/* the summary bar: a footer row stuck to the bottom of the box, one figure per column over the users in
+   the list; opaque like the heading, with a line above; tick box, User and a fixed strip stay put */
+.utable tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  height: 40px;
+  padding: 0;
+  background: linear-gradient(var(--w3), var(--w3)), var(--g2);
+  box-shadow: inset 0 0.8px 0 var(--w13);
+  font-size: 13px;
+  line-height: 16px;
+  vertical-align: bottom;
+}
+.utable tfoot .s1,
+.utable tfoot .s3 {
+  z-index: 3;
+}
+.utable tfoot .s3 {
+  box-shadow:
+    inset -0.8px 0 0 var(--w13),
+    inset 0 0.8px 0 var(--w13);
+}
+/* the count of users in the list, on the values' line */
+.utable tfoot td.ucount {
+  padding: 0 8px 6px 10px;
+  color: var(--txt2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* a figure: its short name small and muted, the value under it; the whole cell opens the menu */
+.utable .ufig {
+  width: 100%;
+  height: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0 8px 6px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: background 0.15s ease-out;
+}
+/* a right-aligned figure ends where the column's numbers end; it has no left padding, so a big sum fits a
+   narrow column (the cell on its left keeps its own right padding between them) */
+.utable .r .ufig {
+  align-items: flex-end;
+  text-align: right;
+  padding-left: 0;
+}
+.utable .l .ufig {
+  align-items: flex-start;
+}
+.utable .ufig:hover,
+.utable .ufig.open {
+  background: var(--w7);
+}
+.utable .ufig:focus-visible {
+  outline: 2px solid var(--sel-tx);
+  outline-offset: -2px;
+}
+.utable .ufig span {
+  font-size: 12px;
+}
+.utable .ufig small {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--txt3);
+}
+.utable .ufig span,
+.utable .ufig small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* set to None: empty, with a faint hint on hover or focus, centred so it fits a narrow column */
+.utable td .ufig.none {
+  align-items: center;
+  padding-left: 2px;
+  padding-right: 2px;
+}
+.utable .ufig.none small {
+  opacity: 0;
+  transition: opacity 0.15s ease-out;
+}
+.utable .ufig.none:hover small,
+.utable .ufig.none:focus-visible small,
+.utable .ufig.none.open small {
+  opacity: 1;
+}
+/* the figures' menu: laid on the page above its cell, as narrow as its names */
+.menu.ufigmenu {
+  position: fixed;
+  top: auto;
+  left: auto;
+  min-width: 0;
+  width: max-content;
+  max-height: none;
+}
+.menu.ufigmenu button {
+  font-size: 13px;
+  padding-right: 14px;
+}
