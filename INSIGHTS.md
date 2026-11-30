@@ -96,7 +96,7 @@ Only 31.6% of players who try `Lockdown` play it again, against 51.6% on `Ambros
 
 ### Observation
 
-- [On the map][map], early deaths crowd around a few spawn points and leave the others almost clear.
+- [On the map][map], early deaths crowd around three spawn points and leave the others almost clear: `Spawn 6` on `Ambrose Valley`, and `Spawn 6` and `Spawn 8` on `Lockdown`.
 - On `Lockdown`, deaths also pile up in the compound east of the centre (minimap pixel 640, 538).
 
 ### Evidence
@@ -130,7 +130,7 @@ Players dead within 3 minutes of starting, by spawn point.
 | 5 | 653, 189 | 19 | 1 (5.3%) |
 | 2 | 149, 640 | 25 | 1 (4.0%) |
 
-- At these three spawn points a player is three to four times as likely to be dead within 3 minutes as at any other spawn point on the same map.
+- At `Spawn 6` on `Ambrose Valley`, and at `Spawn 6` and `Spawn 8` on `Lockdown`, a player is three to four times as likely to be dead within 3 minutes as at any other spawn point on the same map.
 - The `Ambrose Valley` result is reliable: 57 different players started at `Spawn 6`, and it shows on every full day (8 of 20, 7 of 22, 6 of 15, 6 of 12). The `Lockdown` result rests on fewer players (12 and 13), so it is less certain.
 - An early death costs the match: a median of 2 items looted, against 13 for players who die later.
 - The `Lockdown` compound: after minute 3, one square of 50 by 50 units holds 12 of the map's 47 combat deaths, by 9 different players. The time players spend there predicts 3.2, and 12 is too many to be luck.
