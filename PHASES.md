@@ -288,6 +288,11 @@ Added 30 Nov 2026 (branch `remove-match-statistics-and-leaderboard`): the Statis
 - Done: the API is unchanged (`/api/matches/<id>` keeps every field).
 - Not checked yet: the match page in a browser (to be looked at on the pull request's Vercel preview).
 
+Added 30 Nov 2026 (branch `live-speed-numbers`): the start of a sleeping database, measured on the live site.
+
+- Done: 6 tries with `curl` after 6.5 quiet minutes each, cold request against 3 warm ones. In the 3 tries where the database was really asleep, the first API answer took 0.7 to 1.4 s longer; after that, requests were back to 0.2 to 0.5 s. Tries 4 and 5 were disturbed by our own deploy and a preview. Table and reading in DECISIONS.md, "Start of a sleeping database, measured on the live site".
+- Not done, on Aryan's decision: the run of all 12 scenarios on the live site and the browser cold load of /map. The earlier results already answer the question and the machine was short on memory. Scenarios 3 to 12 keep their local production build numbers only.
+
 ## Phase 3: timeline playback (built as the match page's Live Map)
 
 Goal: pick a match and watch it unfold.
