@@ -1,4 +1,4 @@
-import { canonicalQuery, isMatchLevel, parseFilter, SHORT_ID_LENGTH, type Filter } from "@/lib/filter";
+import { canonicalQuery, isMatchLevel, parseFilter, parsePick, PICK_GET_MAX, PICK_MAX, SHORT_ID_LENGTH, type Filter } from "@/lib/filter";
 import { sql } from "./db";
 import { BadRequest, dayRange, NotFound, type Row } from "./http";
 
@@ -59,11 +59,13 @@ export function chosen(f: ServerFilter) {
 }
 
 /**
- * Checks the map exists and that no short excluded id stands for two matches
- * of the map (then the caller must send the full id). One small query.
+ * Checks the map exists and that no short excluded id (or short id in `pick`)
+ * stands for two matches of the map (then the caller must send the full id).
+ * One small query.
  */
-export async function checkFilter(f: ServerFilter): Promise<void> {
-  const short = f.excl.filter((x) => x.length === SHORT_ID_LENGTH);
+export async function checkFilter(f: ServerFilter, pick: Pick | null = null): Promise<void> {
+  // without repeats: several picked journeys can share a match
+  const short = [...new Set([...f.excl, ...(pick ? pick.ids : [])])].filter((x) => x.length === SHORT_ID_LENGTH);
   const rows = (await sql`select
       (select count(*)::int from maps where map_id = ${f.map}) as maps,
       (select coalesce(array_agg(p), array[]::text[]) from (
@@ -72,8 +74,42 @@ export async function checkFilter(f: ServerFilter): Promise<void> {
          group by p having count(*) > 1) a) as ambiguous`) as Row[];
   if (!rows[0].maps) throw new NotFound("No map with that id.");
   if (rows[0].ambiguous.length) {
-    throw new BadRequest(`these excluded ids stand for more than one match on this map, send the full ids: ${rows[0].ambiguous.join(", ")}`);
+    throw new BadRequest(`these ids stand for more than one match on this map, send the full ids: ${rows[0].ambiguous.join(", ")}`);
   }
+}
+
+/**
+ * The optional `pick` of /api/paths, /api/journeys and /api/events: single journeys of the map
+ * (src/lib/filter.ts, parsePick). `ids` and `js` are parallel lists; `text` is the canonical value.
+ */
+export interface Pick {
+  ids: string[];
+  js: number[];
+  text: string;
+}
+export function pickParam(q: URLSearchParams, post: boolean): Pick | null {
+  const value = q.get("pick");
+  if (value === null || value === "") return null;
+  const list = parsePick(value);
+  if (!post && list.length > PICK_GET_MAX) throw new BadRequest(`more than ${PICK_GET_MAX} picked journeys: POST the same parameters as JSON instead`);
+  if (list.length > PICK_MAX) throw new BadRequest(`at most ${PICK_MAX} picked journeys`);
+  return { ids: list.map((x) => x.id), js: list.map((x) => x.j), text: list.map((x) => `${x.id}.${x.j}`).join(",") };
+}
+
+/**
+ * "This journey is one of the picked ones", for a table aliased j (journeys) or e (events), as a
+ * fragment to put after a where clause (empty when nothing is picked). A short id stands for the
+ * match of the map that starts with it; an id that is not on the map picks nothing.
+ */
+export function pickedOnly(alias: "j" | "e", map: string, pick: Pick | null) {
+  if (!pick) return sql``;
+  // joined on the first 8 characters (an equality, so Postgres can sort or hash both sides: 7 ms for
+  // 554 picks on Ambrose Valley's events, against 97 ms with a case expression it could only loop over)
+  const picked = sql`select m.match_id, x.j from unnest(${pick.ids}::text[], ${pick.js}::int[]) as x(id, j)
+    join matches m on m.map_id = ${map}
+     and left(m.match_id::text, ${SHORT_ID_LENGTH}) = left(x.id, ${SHORT_ID_LENGTH})
+     and (length(x.id) = ${SHORT_ID_LENGTH} or m.match_id::text = x.id)`;
+  return alias === "j" ? sql`and (j.match_id, j.j) in (${picked})` : sql`and (e.match_id, e.j) in (${picked})`;
 }
 
 /** The group a raw event name belongs to, as numbered in the API (and the old viewer files). */

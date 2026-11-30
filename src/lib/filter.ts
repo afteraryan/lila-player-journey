@@ -133,14 +133,58 @@ export function filterPairs(f: Filter): [string, string][] {
  * after every ingest.
  */
 export function canonicalQuery(f: Filter, extra: Record<string, string | number | boolean | null | undefined> = {}, version?: string | number): string {
-  const pairs = filterPairs(f);
+  return encodePairs([...filterPairs(f), ...extraPairs(extra, version)]);
+}
+
+/** a route's own parameters in alphabetical order (empty ones left out), then v */
+function extraPairs(extra: Record<string, string | number | boolean | null | undefined>, version?: string | number): [string, string][] {
+  const pairs: [string, string][] = [];
   for (const key of Object.keys(extra).sort()) {
     const value = extra[key];
     if (value === undefined || value === null || value === "") continue;
     pairs.push([key, String(value)]);
   }
   if (version !== undefined && version !== null && version !== "") pairs.push(["v", String(version)]);
-  return pairs.map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%2C/gi, ",")}`).join("&");
+  return pairs;
+}
+
+const encodePairs = (pairs: [string, string][]) => pairs.map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%2C/gi, ",")}`).join("&");
+
+/**
+ * The canonical query string (without "?") of a route that takes no match filter (for example
+ * /api/users): its own parameters in alphabetical order, then v. Same rules as canonicalQuery.
+ */
+export function plainQuery(extra: Record<string, string | number | boolean | null | undefined> = {}, version?: string | number): string {
+  return encodePairs(extraPairs(extra, version));
+}
+
+/* ---------- picked journeys: pick=e325a53a.0,29be90a4.3 ---------- */
+
+/**
+ * `pick` chooses single journeys of the map on /api/paths, /api/journeys and /api/events (added
+ * 30 Nov 2026 for the Users page). Each entry is a match id and a journey number joined by a dot:
+ * the match's first 8 characters, or the full id when two matches of the map share them (as for
+ * excl), then `.j`. The chosen journeys may belong to many matches. It narrows the shared filter.
+ *
+ * A GET may carry at most PICK_GET_MAX entries (about 6 KB of URL); up to PICK_MAX go in a POST.
+ */
+export const PICK_GET_MAX = 500;
+export const PICK_MAX = 5000;
+const PICK_ENTRY = /^([0-9a-f]{8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.(\d{1,4})$/;
+
+/** Reads a pick list ("e325a53a.0,29be90a4.3"). Throws FilterError on bad input. Sorted and without repeats. */
+export function parsePick(text: string): { id: string; j: number }[] {
+  const list = [...new Set(text.toLowerCase().split(",").filter(Boolean))].sort();
+  return list.map((entry) => {
+    const m = PICK_ENTRY.exec(entry);
+    if (!m) throw new FilterError(`pick must be journeys written <match id or its first ${SHORT_ID_LENGTH} characters>.<j>, separated by commas`);
+    return { id: m[1], j: Number(m[2]) };
+  });
+}
+
+/** The canonical pick value for a list of journeys: `exclId(match) + "." + j` each, sorted, without repeats. */
+export function pickText(journeys: readonly { matchId: string; j: number }[], allIdsOnMap: readonly string[]): string {
+  return [...new Set(journeys.map((x) => `${exclId(x.matchId, allIdsOnMap)}.${x.j}`))].sort().join(",");
 }
 
 /** The id to put in excl for a match: its first 8 characters, or the full id if another match on the map shares them. */

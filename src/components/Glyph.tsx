@@ -28,8 +28,8 @@ export function glyphIcon(k: GlyphKey) {
   };
 }
 
-/** the three view icons of the first viewer: routes, heatmap, timeline */
-export function ViewIcon({ k, style, className }: { k: "routes" | "heat" | "time"; style?: CSSProperties; className?: string }) {
+/** the three view icons of the first viewer (routes, heatmap, timeline), and users in the same style */
+export function ViewIcon({ k, style, className }: { k: "routes" | "heat" | "time" | "users"; style?: CSSProperties; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" style={style} className={className} aria-hidden="true">
       {k === "routes" ? (
@@ -37,6 +37,11 @@ export function ViewIcon({ k, style, className }: { k: "routes" | "heat" | "time
           <path d="M6 18.5C6 10.5 18 13.5 18 7" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" />
           <circle cx="6" cy="19" r="3.4" />
           <path d="M18 .5l4.5 4.5-4.5 4.5-4.5-4.5z" />
+        </>
+      ) : k === "users" ? (
+        <>
+          <path d="M16.5 3.5a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 0 0 0-7.2z M23 19.5c0-4.400-2.900-7.500-6.500-7.500c-1.300 0-2.500.4-3.500 1.100c1.600 1.600 2.600 3.800 2.700 6.400z" opacity="0.5" />
+          <path d="M9 4a4.300 4.300 0 1 0 0 8.600A4.300 4.300 0 0 0 9 4z M.5 21.500c0-5 3.700-8.500 8.500-8.500s8.500 3.500 8.500 8.500z" />
         </>
       ) : k === "heat" ? (
         <>

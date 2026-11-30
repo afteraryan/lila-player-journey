@@ -18,7 +18,7 @@ parquet files  ->  ingest script  ->  Postgres  ->  API routes  ->  website
 1. **Ingest script** (`pipeline/`). Reads the raw files, fixes the quirks in the data, checks the result and loads it into the database. It runs once per delivery of data, not on every visit.
 2. **Database** (Postgres on Neon). Holds matches, player journeys, movement samples, events, heatmaps that are already counted (per day and per match), spawn areas and the inferred layer.
 3. **API** (`src/app/api/`). The browser never downloads the dataset. It asks small questions (one map, one date range, one match) and gets small answers.
-4. **Website** (`src/app/`, `src/components/`). Draws the minimap, paths, markers, heatmaps and playback. It asks for the slice a view needs: the Map page asks for each layer only while that layer is on, a heatmap is one grid of counts, a match page asks for its one match. When an answer for a whole map is complete, filters are applied in the browser with no further request; when an answer was cut short by a cap, the server is asked again with the filter (see `DECISIONS.md` and `docs/API.md`).
+4. **Website** (`src/app/`, `src/components/`). Draws the minimap, paths, markers, heatmaps and playback. It asks for the slice a view needs: the Map page asks for each layer only while that layer is on, a heatmap is one grid of counts, a match page asks for its one match, the Users page asks for the users table and every human journey once, then only the ticked users' journeys on the map shown. When an answer for a whole map is complete, filters are applied in the browser with no further request; when an answer was cut short by a cap, the server is asked again with the filter (see `DECISIONS.md` and `docs/API.md`).
 
 ## Tech stack
 
@@ -86,6 +86,25 @@ On Vercel both are set automatically by the Neon integration. `vercel env pull` 
 | `python -m pipeline.infer --source <zip> [--out <folder>]` | Works out the inferred layer and prints a summary; with `--out`, also writes `inferred_<Map>.json` files there. The database load (`pipeline.ingest`) runs it by itself. |
 | `python -m scripts.check_api <base url>` | Compares every API answer with what the pipeline produced. |
 | `npm run dev`, `npm run build`, `npm run lint` | The usual Next.js commands. |
+| `npm run typecheck` | Type check the website. It first runs `next typegen`, which writes the route types the code uses. |
+
+## Checks that run on every pull request
+
+GitHub Actions (`.github/workflows/ci.yml`) runs two jobs on every pull request and on every push to `main`. Neither needs a secret or a database.
+
+| Job | What it runs |
+|---|---|
+| Website | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` (when the script exists), `npm run build` |
+| Pipeline | `pip install -r pipeline/requirements.txt`, then `python -m pytest pipeline -ra` on the committed `data/raw/player_data.zip` |
+
+To run the same checks on your machine:
+
+```bash
+npm ci && npm run lint && npm run typecheck && npm test --if-present && npm run build
+.venv/Scripts/python -m pytest pipeline -ra      # .venv/bin/python on macOS and Linux
+```
+
+`python -m scripts.check_api <base url>` is not part of CI: it needs a running site and a loaded database.
 
 ## Match Data Score
 
@@ -122,6 +141,9 @@ The full contract (parameters and answer shapes) is in `docs/API.md`. In short: 
 | `/api/spawns?map=` | Spawn areas. |
 | `/api/inferences?map=&types=` | The inferred layer: rules, exit zones and items with evidence. |
 | `/api/counts?map=` | Per match, the count of every Map page layer, so the layer counts follow the filters with no request. |
+| `/api/users` | The users table: one row per human user over every map (matches, days, kills, loot, how their journeys ended, time in matches, matches per map). |
+| `/api/users/journeys` | Every human journey, oldest first: user, match, map, how it ended, seconds, kills, loot. |
+| `pick=` on paths, journeys, events | Only the chosen journeys (`e325a53a.0,...`), for drawing a user's journeys from many matches in the Map page's shapes. |
 
 ## The inferred layer is kept apart from LILA's data
 

@@ -325,6 +325,11 @@ Added 29 Nov 2026 (branch `heat-detail-on-zoom`, off `viewer-on-database`): heat
 - Learned: in this sample only one match has two or more humans (Ambrose Valley, 13 Feb), so `humans=2-` gives a one-match heatmap.
 - Pending: if level 1 and 2 tiles get slow at real scale (they read a quarter and a sixteenth of the map's rows), pre-count those two levels at load.
 
+Added 30 Nov 2026: the Users page (`/users`), on the users API of the same day. Decisions in DECISIONS.md, "The Users page".
+
+- Done: a table of human users with every field and a strip of their journeys, a query builder over every field (AND / OR, one level of groups), two groups A and B, and their journeys drawn on the map with All, First and Last and marker toggles. The Users, Map and Heatmaps side panels can each be hidden; the Users panel can also lay the whole table over the map.
+- Learned: the dev server's reload loop (above) came back after restarting `next dev`; deleting `.next/dev` again cleared it.
+
 ## Phase 5: go live and write up (started: live on Vercel, documents not written yet)
 
 Goal: everything LILA needs is in the public repo and the link works without help.
