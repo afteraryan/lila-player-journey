@@ -43,11 +43,11 @@ All 554 `Ambrose Valley` matches, by spawn point:
 ### Recommended actions
 
 - Metrics this would affect:
-  - Players who pick up an item in their first 60 seconds (current: 55.7%)
-  - New players who play a second match (current: 57.0%)
+  - Increase: players who pick up an item in their first 60 seconds (current: 55.7%)
+  - Increase: new players who play a second match (current: 57.0%)
 - Actions:
   - `Spawn 1`: place loot within 60 seconds' walk of it.
-  - `Spawn 6`: move it, or add cover between it and the loot.
+  - `Spawn 6`: review why players die before reaching the loot 9 units away.
 
 ### Why it matters for level design
 
@@ -79,9 +79,9 @@ All 554 `Ambrose Valley` matches, by spawn point:
 ### Recommended actions
 
 - Metrics this would affect:
-  - Items picked up per minute on `Lockdown` (current: 1.74)
-  - Players who play `Lockdown` a second time (current: 31.6%, against 51.6% on `Ambrose Valley`)
-  - `Lockdown` matches with no loot (current: 15.9%)
+  - Increase: items picked up per minute on `Lockdown` (current: 1.74)
+  - Increase: players who play `Lockdown` a second time (current: 31.6%, against 51.6% on `Ambrose Valley`)
+  - Reduce: `Lockdown` matches with no loot (current: 15.9%)
 - Actions:
   - Raise loot density on `Lockdown` towards the `Ambrose Valley` rate, starting where players walk and pick up nothing.
   - Keep `Lockdown` out of a new player's first matches until the loot is fixed.
@@ -139,13 +139,13 @@ Players dead within 3 minutes of starting, by spawn point.
 ### Recommended actions
 
 - Metrics this would affect:
-  - Players dead within 3 minutes at `Ambrose Valley` `Spawn 6` (current: 38.0%)
-  - Players dead within 3 minutes at `Lockdown` `Spawn 6` and `Spawn 8` (current: 53.3%)
-  - Visits to the `Lockdown` compound that end in a death (current: 32.4%)
+  - Reduce: players dead within 3 minutes at `Ambrose Valley` `Spawn 6` (current: 38.0%)
+  - Reduce: players dead within 3 minutes at `Lockdown` `Spawn 6` and `Spawn 8` (current: 53.3%)
+  - Reduce: visits to the `Lockdown` compound that end in a death (current: 32.4%)
 - Actions:
-  - `Ambrose Valley` `Spawn 6`: players die about 150 units out, on the way to the central compounds. Add cover along that route, or move the spawn.
-  - `Lockdown` `Spawn 6` and `Spawn 8`: players die about 30 units from where they start. Move these spawns, or keep bots away from them at the start.
-  - `Lockdown` compound: add a second way out and break the sight lines into it.
+  - Review the route out of `Ambrose Valley` `Spawn 6`: players die about 150 units out, on the way to the central compounds.
+  - Review `Lockdown` `Spawn 6` and `Spawn 8`: players die about 30 units from where they start.
+  - Review the `Lockdown` compound east of the centre (minimap pixel 640, 538): players die there about four times as often as the time they spend there predicts.
 
 ### Why it matters for level design
 
