@@ -2,78 +2,21 @@
 
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
-import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
+import { useCallback, useMemo, useState } from "react";
+import { ChevronLeftIcon, ChevronRightIcon } from "@heroicons/react/20/solid";
 import { CheckIcon, ClipboardDocumentIcon, MapIcon, ShareIcon } from "@heroicons/react/24/outline";
 import { openMatchInMap } from "@/lib/store";
-import { clockPHT, dayLabel, matchDataOf, matchOf, mmss, scorePct, shortId, type MapId, type MapInfo, type Match, type MatchData } from "@/lib/data";
+import { clockPHT, dayLabel, matchDataOf, matchOf, type MapId, type MapInfo, type Match } from "@/lib/data";
 import { getMatch, getMeta, matchUrl, prefetchMatch, versionOf } from "@/lib/api";
-import { COLOR, stamp, type GlyphKey } from "@/lib/markers";
-import type { MapView } from "@/lib/mapview";
-import { Glyph, glyphIcon } from "./Glyph";
 import LiveMap from "./LiveMap";
-import { Bar, LoadError, NumChip } from "./Loading";
-import { useMapView, ZoomButtons } from "./Stage";
+import { NumChip } from "./Loading";
+import { MapsTab } from "./match/MapsTab";
+import { MatchHeadline } from "./match/MatchHeadline";
+import { MatchTabs, TABS } from "./match/MatchTabs";
+import { MatchWaiting } from "./match/MatchWaiting";
+import { PlayerSearch } from "./match/PlayerSearch";
 import { useMeta } from "./ui";
 import { useQuery } from "./useApi";
-
-type Icon = ComponentType<{ style?: CSSProperties; className?: string }>;
-// the project's own icons
-const KillIcon = glyphIcon("kill"),
-  DeathIcon = glyphIcon("death"),
-  LootIcon = glyphIcon("loot"),
-  HumanIcon = glyphIcon("h"),
-  BotIcon = glyphIcon("b");
-const TABS = [
-  { slug: "live-map", name: "Live Map" },
-  { slug: "maps", name: "Maps" },
-];
-
-/**
- * Where the blue tab line stood when a tab was clicked. Each tab is its own page (Next keeps the old one
- * hidden), so the new page's tab row reads this to slide its line from the old spot.
- */
-let lineFrom: { match: string; x: number; w: number; at: number } | null = null;
-
-/** the row of tabs with one blue line under the open tab that slides when the tab changes */
-function TabNav({ match, tab, children }: { match: string; tab: string; children: ReactNode }) {
-  const nav = useRef<HTMLElement>(null);
-  const [line, setLine] = useState<{ x: number; w: number; move: boolean } | null>(null);
-  useLayoutEffect(() => {
-    const on = nav.current?.querySelector<HTMLElement>(".tab.on");
-    if (!on) return;
-    const to = { x: on.offsetLeft, w: on.offsetWidth };
-    const from = lineFrom && lineFrom.match === match && performance.now() - lineFrom.at < 2000 ? lineFrom : null;
-    if (!from || (from.x === to.x && from.w === to.w)) {
-      setLine({ ...to, move: false });
-      return;
-    }
-    // start where the line was, then slide to the open tab once that has been drawn
-    setLine({ x: from.x, w: from.w, move: false });
-    let r2 = 0;
-    const r1 = requestAnimationFrame(() => {
-      r2 = requestAnimationFrame(() => setLine({ ...to, move: true }));
-    });
-    return () => {
-      cancelAnimationFrame(r1);
-      cancelAnimationFrame(r2);
-    };
-  }, [match, tab]);
-  return (
-    <nav
-      ref={nav}
-      aria-label="Match views"
-      className={line ? "slide" : undefined}
-      onClickCapture={(e) => {
-        const cur = nav.current?.querySelector<HTMLElement>(".tab.on");
-        if (cur && (e.target as HTMLElement).closest(".tab")) lineFrom = { match, x: cur.offsetLeft, w: cur.offsetWidth, at: performance.now() };
-      }}
-    >
-      {children}
-      {line ? <span className={`tabline${line.move ? " move" : ""}`} style={{ transform: `translateX(${line.x}px)`, width: line.w }} aria-hidden="true" /> : null}
-    </nav>
-  );
-}
 
 export default function MatchPage() {
   const { id, tab: rawTab } = useParams<{ id: string; tab: string }>();
@@ -183,19 +126,7 @@ export default function MatchPage() {
     <main className="page">
       <div className="matchcol">
         <div className="matchhead">
-          <div className="who">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/maps/thumb_${match.map}.webp`} alt="" />
-            <div>
-              <h3 className="h3">
-                {info.name} <span className="mono t12">{shortId(match.id)}</span>
-              </h3>
-              <p className="t12">
-                {dayLabel(match.day)} · {clockPHT(match.start)} PHT · {mmss(match.dur)} · {match.humans} {match.humans === 1 ? "human" : "humans"} · {match.bots} {match.bots === 1 ? "bot" : "bots"} ·{" "}
-                <span className="headscore">Match Data Score <b>{scorePct(match.score)}</b></span>
-              </p>
-            </div>
-          </div>
+          <MatchHeadline match={match} info={info} />
           <div className="acts">
             <nav className="matchnav" aria-label="Switch match">
               {neighbour(prev, ChevronLeftIcon, "Previous")}
@@ -227,13 +158,7 @@ export default function MatchPage() {
           </div>
         </div>
         <div className="tabs tall">
-          <TabNav match={id} tab={tab}>
-            {TABS.map((t) => (
-              <Link key={t.slug} href={`/matches/${id}/${t.slug}${q()}`} className={`tab${t.slug === tab ? " on" : ""}`} aria-current={t.slug === tab ? "page" : undefined}>
-                <span>{t.name}</span>
-              </Link>
-            ))}
-          </TabNav>
+          <MatchTabs id={id} tab={tab} q={q()} />
           <div className="side">
             <PlayerSearch md={md} selected={selected} onSelect={select} />
           </div>
@@ -250,274 +175,5 @@ export default function MatchPage() {
         </div>
       </div>
     </main>
-  );
-}
-
-/**
- * The match page before its match has arrived: the header as far as it is known (the match tables
- * may already be in memory), the tabs, and the tab's own shape in grey. The Live Map shows the map
- * picture as soon as the map is known.
- */
-function MatchWaiting({ id, tab, match, info, error, onRetry, q }: { id: string; tab: string; match: Match | null; info: MapInfo | null; error: Error | null; onRetry: () => void; q: string }) {
-  return (
-    <main className="page">
-      <div className="matchcol" aria-busy={!error}>
-        <div className="matchhead">
-          {match && info ? (
-            <div className="who">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/maps/thumb_${match.map}.webp`} alt="" />
-              <div>
-                <h3 className="h3">
-                  {info.name} <span className="mono t12">{shortId(match.id)}</span>
-                </h3>
-                <p className="t12">
-                  {dayLabel(match.day)} · {clockPHT(match.start)} PHT · {mmss(match.dur)} · {match.humans} {match.humans === 1 ? "human" : "humans"} · {match.bots} {match.bots === 1 ? "bot" : "bots"} ·{" "}
-                  <span className="headscore">Match Data Score <b>{scorePct(match.score)}</b></span>
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="skelhead" aria-label="Loading the match">
-              <Bar w={85} h={48} />
-              <div>
-                <Bar w={180} h={14} />
-                <Bar w={320} h={10} />
-              </div>
-            </div>
-          )}
-        </div>
-        <div className="tabs tall">
-          <TabNav match={id} tab={tab}>
-            {TABS.map((t) => (
-              <Link key={t.slug} href={`/matches/${id}/${t.slug}${q}`} className={`tab${t.slug === tab ? " on" : ""}`} aria-current={t.slug === tab ? "page" : undefined}>
-                <span>{t.name}</span>
-              </Link>
-            ))}
-          </TabNav>
-        </div>
-        <div className="tabbody">
-          {error ? (
-            <div className="stage card">
-              <LoadError what="This match" error={error} onRetry={onRetry} boxed />
-            </div>
-          ) : tab === "live-map" ? (
-            <LiveMapWaiting map={(match?.map as MapId) ?? null} scale={info?.scale ?? 1000} />
-          ) : (
-            <div className="tablecard skelstack" aria-label="Loading the match">
-              {[220, 160, 260, 190].map((w, i) => (
-                <div className="skelline" key={i}>
-                  <Bar w={20} h={20} />
-                  <Bar w={w} />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </main>
-  );
-}
-
-/** the Live Map's frame while the match loads: the map picture, and the timeline and buttons in grey */
-function LiveMapWaiting({ map, scale }: { map: MapId | null; scale: number }) {
-  const [canvasRef, mv] = useMapView(map, scale, { arrowKeys: false, fit: 0.9 });
-  return (
-    <div className="livewrap">
-      <div className="stage card waiting">
-        <canvas ref={canvasRef} aria-label="Live map" />
-        <div className="chips">
-          <div className="chip">
-            <NumChip w={30} />
-          </div>
-          <div className="chip">
-            <NumChip w={34} />
-          </div>
-        </div>
-        <ZoomButtons mv={mv} />
-      </div>
-      <div className="playbar waiting" aria-label="Loading the match timeline">
-        <div className="tline">
-          <div className="tl-bar">
-            <Bar w={112} h={32} />
-            <Bar w={180} />
-          </div>
-          <div className="tl-rows">
-            <div className="tl-row axis">
-              <span className="tl-name" />
-              <Bar w="auto" h={6} style={{ flex: 1, flexShrink: 1 }} />
-            </div>
-            <div className="tl-row">
-              <span className="tl-name">
-                <Bar w={70} />
-              </span>
-              <Bar w="auto" h={8} style={{ flex: 1, flexShrink: 1 }} />
-            </div>
-          </div>
-        </div>
-        <div className="playrow">
-          <Bar w={36} h={36} />
-          <Bar w={44} h={36} />
-          <Bar w={36} h={36} />
-          <Bar w={44} h={36} />
-          <Bar w={70} />
-          <span className="grow" />
-          <Bar w={96} h={36} />
-          <Bar w={36} h={36} />
-          <Bar w={36} h={36} />
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function PlayerSearch({ md, selected, onSelect }: { md: MatchData; selected: number | null; onSelect: (j: number | null) => void }) {
-  const [q, setQ] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const cur = md.journeys.find((j) => j.j === selected);
-  const s = (q || "").trim().toLowerCase();
-  const hits = md.journeys.filter((j) => !s || j.name.toLowerCase().includes(s));
-  useEffect(() => {
-    if (q == null) return;
-    const away = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setQ(null);
-    };
-    window.addEventListener("pointerdown", away);
-    return () => window.removeEventListener("pointerdown", away);
-  }, [q]);
-  return (
-    <div className="select" ref={box} style={{ width: "100%" }}>
-      <label className="field">
-        <MagnifyingGlassIcon />
-        <input
-          value={q ?? cur?.name ?? ""}
-          placeholder="Search players…"
-          aria-label="Search players"
-          onFocus={(e) => {
-            setQ("");
-            e.target.select();
-          }}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && hits[0]) {
-              onSelect(hits[0].j);
-              setQ(null);
-              e.currentTarget.blur();
-            } else if (e.key === "Escape") {
-              setQ(null);
-              e.currentTarget.blur();
-            }
-          }}
-        />
-      </label>
-      {q != null ? (
-        <div className="menu down" style={{ left: 0 }}>
-          {hits.map((j) => (
-            <button
-              key={j.j}
-              className={j.j === selected ? "on" : ""}
-              onClick={() => {
-                onSelect(j.j);
-                setQ(null);
-              }}
-            >
-              <i>{j.bot ? <BotIcon style={{ width: 12, height: 12 }} /> : <HumanIcon style={{ width: 12, height: 12 }} />}</i>
-              {j.name}
-            </button>
-          ))}
-          {!hits.length ? <p className="empty-note">No player has that name.</p> : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/* ---------- Maps ---------- */
-
-type LegendItem = { glyph?: GlyphKey; line?: string; name: string };
-const ROUTE_LEGEND = (line: string): LegendItem[] => [
-  { line, name: "Route" },
-  { glyph: "first", name: "First position sample" },
-  { glyph: "death", name: "Killed" },
-  { glyph: "storm", name: "Died in the storm" },
-  { glyph: "last", name: "Last position sample, no death logged" },
-];
-const MAP_LAYERS: { slug: string; name: string; group: string; Icon: Icon; legend: LegendItem[] }[] = [
-  { slug: "human-routes", name: "Human Routes", group: "Routes", Icon: HumanIcon, legend: ROUTE_LEGEND(COLOR.human) },
-  { slug: "bot-routes", name: "Bot Routes", group: "Routes", Icon: BotIcon, legend: ROUTE_LEGEND(COLOR.bot) },
-  { slug: "kills", name: "Kills", group: "Combat", Icon: KillIcon, legend: [{ glyph: "kill", name: "Kill" }] },
-  { slug: "deaths", name: "Deaths", group: "Combat", Icon: DeathIcon, legend: [{ glyph: "death", name: "Killed" }, { glyph: "storm", name: "Died in the storm" }] },
-  { slug: "loot", name: "Loot Pickups", group: "Loot", Icon: LootIcon, legend: [{ glyph: "loot", name: "Loot pickup" }] },
-];
-
-function MapsTab({ match, info, md, type, hrefFor }: { match: Match; info: MapInfo; md: MatchData; type: string | null; hrefFor: (type: string) => string }) {
-  const layer = MAP_LAYERS.find((l) => l.slug === type) || MAP_LAYERS[0];
-  const [canvasRef, mv] = useMapView(match.map, info.scale, { fit: 0.9 });
-  useEffect(() => {
-    if (!mv) return;
-    const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
-      if (layer.group === "Routes") {
-        const bot = layer.slug === "bot-routes";
-        const js = md.journeys.filter((j) => j.bot === bot);
-        ctx.strokeStyle = bot ? COLOR.bot : COLOR.human;
-        ctx.lineWidth = bot ? 2 : 2.5;
-        ctx.lineJoin = "round";
-        ctx.lineCap = "round";
-        if (bot) ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        for (const j of js)
-          for (const s of j.segs) {
-            ctx.moveTo(m.X(s[0]), m.Y(s[1]));
-            for (let i = 2; i < s.length; i += 2) ctx.lineTo(m.X(s[i]), m.Y(s[i + 1]));
-          }
-        ctx.stroke();
-        ctx.setLineDash([]);
-        for (const j of js) {
-          const s = j.segs[0];
-          // the pins point at the spot with their tip, so they are lifted by half their height
-          if (s) stamp(ctx, "first", m.X(s[0]), m.Y(s[1]) - 9);
-          if (j.died) stamp(ctx, j.died === 2 ? "storm" : "death", m.X(j.endU), m.Y(j.endV));
-          else stamp(ctx, "last", m.X(j.endU), m.Y(j.endV) - 9);
-        }
-      } else {
-        for (const e of md.events) {
-          const hit = layer.slug === "kills" ? e.g === "kill" : layer.slug === "deaths" ? e.g === "death" || e.g === "storm" : e.g === "loot";
-          if (hit) stamp(ctx, e.g, m.X(e.u), m.Y(e.v));
-        }
-      }
-    };
-    mv.on({ draw });
-  }, [mv, md, layer]);
-  const groups = ["Routes", "Combat", "Loot"];
-  return (
-    <div className="twocol">
-      <nav className="pick tight" aria-label="Map layer">
-        {groups.map((g) => (
-          <div className="pick-group" key={g}>
-            <p className="group-label">{g}</p>
-            {MAP_LAYERS.filter((l) => l.group === g).map((l) => (
-              <Link key={l.slug} href={hrefFor(l.slug)} replace scroll={false} className={`pick-item${l.slug === layer.slug ? " on" : ""}`}>
-                <l.Icon />
-                <span>{l.name}</span>
-              </Link>
-            ))}
-          </div>
-        ))}
-      </nav>
-      <div className="mapside">
-        <div className="stage card">
-          <canvas ref={canvasRef} aria-label={layer.name} />
-          <ZoomButtons mv={mv} />
-        </div>
-        <div className="legend">
-          {layer.legend.map((l) => (
-            <span key={l.name}>
-              {l.glyph ? <Glyph k={l.glyph} size={16} /> : <i style={{ background: l.line, height: 3, borderRadius: 2 }} />}
-              {l.name}
-            </span>
-          ))}
-        </div>
-      </div>
-    </div>
   );
 }
