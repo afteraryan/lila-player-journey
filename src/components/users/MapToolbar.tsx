@@ -30,8 +30,9 @@ export function MapToolbar({
   card: { matchId: string; j: number; t: number } | null;
   setCard: (card: null) => void;
   openOn: (j: UserJourney | null | undefined) => void;
+  /** a user's journeys on the map shown, as the card steps through them */
   stepList: (user: string) => UserJourney[];
-  /** the ticked users in the table's order */
+  /** the selected and grouped users with a journey on the map shown, in the table's order */
   tickedOrder: User[];
 }) {
   return (
@@ -81,11 +82,12 @@ export function MapToolbar({
         </button>
       ))}
       <i />
+      {/* not a marker toggle: off is a plain button at full strength, open is the site's selected look */}
       <button
-        className={`umark${card ? " lit" : ""}`}
+        className={`ucard${card ? " on" : ""}`}
         aria-pressed={!!card}
-        aria-label="Journey card"
-        title="Journey card"
+        aria-label={card ? "Close the journey card" : "Open the journey card"}
+        title={card ? "Close the journey card" : "Open the journey card"}
         disabled={!tickedOrder.length && !card}
         onClick={() => (card ? setCard(null) : openOn(tickedOrder[0] ? stepList(tickedOrder[0].id)[0] : null))}
       >

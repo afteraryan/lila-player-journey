@@ -2,13 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { XMarkIcon } from "@heroicons/react/20/solid";
+import { CheckIcon, LinkIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { getMatch, getMeta, matchUrl, prefetchMatch, versionOf, type ApiMatch } from "@/lib/api";
 import { clockPHT, dayLabel, MAP_IDS, matchDataOf, mmss, shortId, type MapId } from "@/lib/data";
 import { endsOf, eventsOf, routesOf, type ApiEvents, type ApiJourneys, type ApiPaths } from "@/lib/mapdata";
 import { edgeSprite, markSize } from "@/lib/markers";
 import type { MapView } from "@/lib/mapview";
-import { setUsers, useView, type Grp } from "@/lib/store";
+import { loadSaved, setUsers, useView, type Grp } from "@/lib/store";
+import { decodeView, encodeView, VIEW_HASH } from "@/lib/userlink";
 import { passesQuery } from "@/lib/userquery";
 import { getAllUsers, getUserJourneys, pickedEvents, pickedJourneys, pickedPaths, pickFor, userJourneysKey, userJourneysOf, usersKey, usersOf, type User, type UserJourney } from "@/lib/users";
 import { Glyph, ViewIcon } from "./Glyph";
@@ -19,7 +20,7 @@ import { useMapView, ZoomButtons } from "./Stage";
 import { PanelEdge, useMetaQuery } from "./ui";
 import { useQuery } from "./useApi";
 
-import { END_NAME, endOf, GROUP_COLOR, INFERRED_NOTE, OWN_COLORS, OWN_MAX } from "./users/colors";
+import { END_NAME, endOf, GROUP_COLOR, INFERRED_NOTE, NEUTRAL } from "./users/colors";
 import { fields, jkey, OLD_ORDER, STRIP, USER, W_TICK, type Col } from "./users/columns";
 import { boxOf, CARD_W, DIMMED, FADE, once, pathOf, RANK, ROUTE_REACH, routeDist2, WHAT, type Drawn, type Hot } from "./users/drawing";
 import { MapToolbar } from "./users/MapToolbar";
@@ -54,37 +55,16 @@ export default function UsersPage() {
 
   /* ---------- groups and colours ---------- */
 
-  const ticked = useMemo(() => Object.keys(uv.groups), [uv.groups]);
+  // a selection is neutral: a selected user takes a group's colour only when put in group A or B by hand
+  const pickedSet = useMemo(() => new Set(uv.picked), [uv.picked]);
   const count = { A: 0, B: 0 };
-  for (const id of ticked) count[uv.groups[id]]++;
-  const own = (count.A === 0) !== (count.B === 0) && ticked.length <= OWN_MAX;
-  // own colours follow each user's kept slot (src/lib/store.ts), so unticking one never recolours another;
-  // a slot past the list (after many ticks and unticks) takes the first colour no one else holds
-  const colorOf = useMemo(() => {
-    const own_: Record<string, string> = {};
-    if (own) {
-      const taken = new Set<number>();
-      const later: string[] = [];
-      for (const id of ticked) {
-        const k = uv.slots[id];
-        if (k != null && k < OWN_MAX && !taken.has(k)) {
-          own_[id] = OWN_COLORS[k];
-          taken.add(k);
-        } else later.push(id);
-      }
-      let k = 0;
-      for (const id of later) {
-        while (taken.has(k)) k++;
-        own_[id] = OWN_COLORS[k];
-        taken.add(k);
-      }
-    }
-    return (id: string): string | null => {
-      const g = uv.groups[id];
-      if (!g) return null;
-      return own ? own_[id] : GROUP_COLOR[g];
-    };
-  }, [ticked, uv.groups, uv.slots, own]);
+  for (const g of Object.values(uv.groups)) count[g]++;
+  /** the users on the map: those in a group, then those selected */
+  const mapped = useMemo(() => [...new Set([...Object.keys(uv.groups), ...uv.picked])], [uv.groups, uv.picked]);
+  const colorOf = useCallback((id: string): string | null => {
+    const g = uv.groups[id];
+    return g ? GROUP_COLOR[g] : pickedSet.has(id) ? NEUTRAL : null;
+  }, [uv.groups, pickedSet]);
 
   /* ---------- the columns: order and widths, as the person left them ---------- */
 
@@ -106,7 +86,7 @@ export default function UsersPage() {
 
   const firstStart = useCallback((u: User) => byUser.get(u.id)?.[0]?.start ?? 0, [byUser]);
   const { query, only, groups, sort } = uv;
-  /** the table's order, also the order the card steps through the ticked users in */
+  /** the table's order, also the order the card steps through the selected and grouped users in */
   const compare = useMemo(() => {
     const key = (sort.k === "user" ? USER : (allFields.find((c) => c.k === sort.k) ?? allFields[0])).sort!;
     return (x: User, y: User) => {
@@ -118,9 +98,9 @@ export default function UsersPage() {
   }, [sort, allFields, firstStart]);
   const rows = useMemo(() => {
     if (!users) return [];
-    const list = only ? users.filter((u) => groups[u.id]) : users.filter((u) => passesQuery(query, u));
+    const list = only ? users.filter((u) => groups[u.id] || pickedSet.has(u.id)) : users.filter((u) => passesQuery(query, u));
     return list.sort(compare);
-  }, [users, query, only, groups, compare]);
+  }, [users, query, only, groups, pickedSet, compare]);
   /** the condition just added: its value box takes the focus */
   const [fresh, setFresh] = useState<number | null>(null);
 
@@ -158,7 +138,7 @@ export default function UsersPage() {
     };
   }, [measure, users]);
   const MARGIN = 12;
-  // a new query, "Only ticked" or sort starts at the top; the first row is also kept within the rows,
+  // a new query, "Only selected and grouped" or sort starts at the top; the first row is also kept within the rows,
   // so a scroll position from a longer list never shows an empty table
   useEffect(() => {
     const el = scroller.current;
@@ -168,36 +148,46 @@ export default function UsersPage() {
   const first = Math.min(Math.max(0, Math.floor(view.top / view.rowH) - MARGIN), Math.max(0, rows.length - Math.ceil(view.h / view.rowH) - MARGIN));
   const last = Math.min(rows.length, Math.ceil((view.top + view.h) / view.rowH) + MARGIN);
 
-  /** a tick puts the user in the active group; ticking them again takes them out */
-  const tick = useCallback(
-    (id: string) =>
-      setUsers((s) => {
-        const groups = { ...s.groups };
-        if (groups[id] === s.active) delete groups[id];
-        else groups[id] = s.active;
-        return { groups };
-      }),
-    [],
-  );
-  const inActive = rows.filter((u) => uv.groups[u.id] === uv.active).length;
-  const free = rows.filter((u) => !uv.groups[u.id]).length;
-  /** the header box: ticks every free row into the active group, or, when none is free, unticks the active group's rows */
-  const tickAll = () =>
+  /** a click on a row selects the user; a second click takes them out of the selection (their group stays) */
+  const toggle = useCallback((id: string) => setUsers((s) => ({ picked: s.picked.includes(id) ? s.picked.filter((x) => x !== id) : [...s.picked, id] })), []);
+  const pickedRows = rows.filter((u) => pickedSet.has(u.id)).length;
+  const allPicked = rows.length > 0 && pickedRows === rows.length;
+  /** the header box: selects every row in the list, or, when all are selected, takes them out of the selection */
+  const pickAll = () =>
+    setUsers((s) => {
+      if (allPicked) {
+        const ids = new Set(rows.map((u) => u.id));
+        return { picked: s.picked.filter((id) => !ids.has(id)) };
+      }
+      const have = new Set(s.picked);
+      return { picked: [...s.picked, ...rows.map((u) => u.id).filter((id) => !have.has(id))] };
+    });
+  /** a group chip: the selected users go into that group (out of the other one) and the selection empties */
+  const putIn = (g: Grp) =>
+    setUsers((s) => {
+      if (!s.picked.length) return {};
+      const groups = { ...s.groups };
+      for (const id of s.picked) groups[id] = g;
+      return { groups, picked: [] };
+    });
+  /** "No group": the selected users leave their group and stay selected */
+  const unGroup = () =>
     setUsers((s) => {
       const groups = { ...s.groups };
-      if (free) for (const u of rows) groups[u.id] ??= s.active;
-      else for (const u of rows) if (groups[u.id] === s.active) delete groups[u.id];
+      for (const id of s.picked) delete groups[id];
       return { groups };
     });
+  const pickedGrouped = uv.picked.some((id) => uv.groups[id]);
+  const nPicked = uv.picked.length;
   const clearGroup = (g: Grp) => setUsers((s) => ({ groups: Object.fromEntries(Object.entries(s.groups).filter(([, x]) => x !== g)) }));
 
-  /* ---------- the card: a journey, and stepping through users and their journeys ---------- */
+  /* ---------- the card's journey ---------- */
 
   /** the journey whose card is open: a user's journey, or (from the card's own links) another player of that match */
   const [card, setCard] = useState<{ matchId: string; j: number; t: number } | null>(null);
   const cardKey = card ? `${card.matchId}.${card.j}` : null;
   const cardJ = cardKey ? (byKey.get(cardKey) ?? null) : null;
-  /** a user's journeys the card steps through: every one, or only the first or last, as the map draws */
+  /** a user's journeys as the map draws them: every one, or only the first or last */
   const stepList = useCallback(
     (user: string) => {
       const l = byUser.get(user) ?? [];
@@ -205,21 +195,53 @@ export default function UsersPage() {
     },
     [byUser, uv.mode],
   );
-  /** the ticked users in the table's order */
-  const tickedOrder = useMemo(() => (users ? users.filter((u) => groups[u.id]).sort(compare) : []), [users, groups, compare]);
-  const openOn = useCallback((j: UserJourney | null | undefined) => setCard(j ? { matchId: j.matchId, j: j.j, t: 0 } : null), []);
   const cardUser = cardJ?.user ?? null;
-  const userIdx = cardUser ? tickedOrder.findIndex((u) => u.id === cardUser) : -1;
-  const jList = useMemo(() => (cardUser ? stepList(cardUser) : []), [cardUser, stepList]);
+  const cardGroup = cardUser ? uv.groups[cardUser] : undefined;
+
+  /* ---------- what goes on the map ---------- */
+
+  /** each selected and grouped user's journeys, all of them or only the first or the last */
+  const chosen = useMemo(() => {
+    const out: UserJourney[] = [];
+    for (const id of mapped) out.push(...stepList(id));
+    return out;
+  }, [mapped, stepList]);
+  const perMap = useMemo(() => {
+    const n = Object.fromEntries(MAP_IDS.map((id) => [id, 0])) as Record<MapId, number>;
+    for (const j of chosen) n[j.map]++;
+    return n;
+  }, [chosen]);
+  const most = MAP_IDS.reduce((a, b) => (perMap[b] > perMap[a] ? b : a), MAP_IDS[0]);
+  const cardMatch = card && meta ? meta.byId.get(card.matchId) : undefined;
+  // the card is always on the map shown: stepping stays on this map, and a click in the table that opens
+  // a journey of another map makes that map the chosen one (openOn)
+  const map: MapId = cardMatch ? cardMatch.map : uv.map && perMap[uv.map] ? uv.map : chosen.length ? most : (uv.map ?? MAP_IDS[0]);
+
+  /* ---------- stepping the card through users and their journeys, on the map shown ---------- */
+
+  /** a user's journeys the card steps through: those of stepList on the map shown */
+  const mapList = useCallback((user: string) => stepList(user).filter((j) => j.map === map), [stepList, map]);
+  /** the selected and grouped users with a journey on the map shown, in the table's order */
+  const usersOnMap = useMemo(() => (users ? users.filter((u) => (groups[u.id] || pickedSet.has(u.id)) && mapList(u.id).length).sort(compare) : []), [users, groups, pickedSet, mapList, compare]);
+  /** opens the card on a journey; one on another map (only from a click in the table) makes that map the chosen one */
+  const openOn = useCallback(
+    (j: UserJourney | null | undefined) => {
+      setCard(j ? { matchId: j.matchId, j: j.j, t: 0 } : null);
+      if (j && j.map !== map) setUsers({ map: j.map });
+    },
+    [map],
+  );
+  const userIdx = cardUser ? usersOnMap.findIndex((u) => u.id === cardUser) : -1;
+  const jList = useMemo(() => (cardUser ? mapList(cardUser) : []), [cardUser, mapList]);
   const jIdx = cardKey ? jList.findIndex((j) => jkey(j) === cardKey) : -1;
   const stepUser = useCallback(
     (d: 1 | -1) => {
-      const n = tickedOrder.length;
+      const n = usersOnMap.length;
       if (!n) return;
       const i = userIdx < 0 ? (d > 0 ? 0 : n - 1) : (userIdx + d + n) % n;
-      openOn(stepList(tickedOrder[i].id)[0]);
+      openOn(mapList(usersOnMap[i].id)[0]);
     },
-    [tickedOrder, userIdx, stepList, openOn],
+    [usersOnMap, userIdx, mapList, openOn],
   );
   const stepJourney = useCallback(
     (d: 1 | -1) => {
@@ -229,27 +251,9 @@ export default function UsersPage() {
     },
     [jList, jIdx, openOn],
   );
-  const steps: Step[] = cardJ ? [{ what: "user", index: userIdx, total: tickedOrder.length, go: stepUser, icon: <Glyph k="h" size={14} mono /> }] : [];
+  const steps: Step[] = cardJ ? [{ what: "user", index: userIdx, total: usersOnMap.length, go: stepUser, icon: <Glyph k="h" size={14} mono /> }] : [];
   const journeyStep: Step | undefined = cardJ ? { what: "journey", index: jIdx, total: jList.length, go: stepJourney, icon: <ViewIcon k="routes" className="jc-sicon" /> } : undefined;
-  const cardGroup = cardUser ? uv.groups[cardUser] : undefined;
 
-  /* ---------- what goes on the map ---------- */
-
-  /** each ticked user's journeys, all of them or only the first or the last */
-  const chosen = useMemo(() => {
-    const out: UserJourney[] = [];
-    for (const id of ticked) out.push(...stepList(id));
-    return out;
-  }, [ticked, stepList]);
-  const perMap = useMemo(() => {
-    const n = Object.fromEntries(MAP_IDS.map((id) => [id, 0])) as Record<MapId, number>;
-    for (const j of chosen) n[j.map]++;
-    return n;
-  }, [chosen]);
-  const most = MAP_IDS.reduce((a, b) => (perMap[b] > perMap[a] ? b : a), MAP_IDS[0]);
-  const cardMatch = card && meta ? meta.byId.get(card.matchId) : undefined;
-  // the card's journey decides the map: stepping to a journey on another map switches it
-  const map: MapId = cardMatch ? cardMatch.map : uv.map && perMap[uv.map] ? uv.map : chosen.length ? most : (uv.map ?? MAP_IDS[0]);
   const onMap = useMemo(() => chosen.filter((j) => j.map === map), [chosen, map]);
   const wanted = useMemo(() => new Set(onMap.map(jkey)), [onMap]);
   const pick = meta && onMap.length ? pickFor(meta, map, onMap) : "";
@@ -275,7 +279,7 @@ export default function UsersPage() {
       if (!d) {
         const uj = byKey.get(key);
         if (!uj) return null;
-        out.set(key, (d = { key, uj, m, color: colorOf(uj.user) ?? GROUP_COLOR[uv.active], route: null, path: null, box: null, end: null, ev: [] }));
+        out.set(key, (d = { key, uj, m, color: colorOf(uj.user) ?? NEUTRAL, route: null, path: null, box: null, end: null, ev: [] }));
       }
       return d;
     };
@@ -298,7 +302,7 @@ export default function UsersPage() {
       d.box = boxOf(d.route?.segs ?? [], d.end ? [[d.end.fu, d.end.fv], [d.end.endU, d.end.endV]] : []);
     }
     return [...out.values()];
-  }, [meta, map, wanted, byKey, colorOf, uv.active, pathsQ.data, endsQ.data, evQ.data, marks]);
+  }, [meta, map, wanted, byKey, colorOf, pathsQ.data, endsQ.data, evQ.data, marks]);
 
   /* ---------- the card's match ---------- */
 
@@ -560,12 +564,14 @@ export default function UsersPage() {
       if (j) openOn(cardKey === jkey(j) ? null : j);
       return;
     }
-    // the user id opens the card on that user's first journey (of All, First or Last)
+    // the user id opens the card on that user's first journey (of All, First or Last) on the map shown,
+    // or, with none there, on their first journey on another map
     if (t.closest("[data-open]")) {
-      openOn(stepList(row.dataset.u!)[0]);
+      const id = row.dataset.u!;
+      openOn(mapList(id)[0] ?? stepList(id)[0]);
       return;
     }
-    tick(row.dataset.u!);
+    toggle(row.dataset.u!);
   };
   const onTableOver = (e: ReactMouseEvent) => {
     const t = e.target as HTMLElement;
@@ -730,6 +736,45 @@ export default function UsersPage() {
   /** where the moved column would land: a line at that edge */
   const dropX = drag ? drag.line : null;
 
+  /* ---------- a link to this view: written on a click, read from the address ---------- */
+
+  const allIds = useMemo(() => (users ? users.map((u) => u.id) : []), [users]);
+  const [copied, setCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyLink = async () => {
+    if (!users) return;
+    const url = `${location.origin}/users${VIEW_HASH}${encodeView({ query, groups, picked: uv.picked, only, sort, map, mode: uv.mode, marks }, allIds)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // the clipboard refused: the link goes in the address bar, to copy from there
+      history.replaceState(null, "", url);
+    }
+  };
+  useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+  }, []);
+  // a link's view is read once the users are here (a link names users by the start of their id), and
+  // again when the address changes to another link; the saved choices are read first, so they cannot
+  // come in later over the link's view, and the address goes back to the plain page, so it never
+  // disagrees with what is changed after
+  useEffect(() => {
+    if (!allIds.length) return;
+    const read = () => {
+      if (!location.hash.startsWith(VIEW_HASH)) return;
+      loadSaved();
+      const view = decodeView(location.hash.slice(VIEW_HASH.length), allIds);
+      if (view) setUsers(view);
+      history.replaceState(null, "", location.pathname + location.search);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [allIds]);
+
   return (
     <main className="split">
       <div className={`panel upanel ${panel}`}>
@@ -745,29 +790,62 @@ export default function UsersPage() {
           <span className="t12">
             <b>{users ? shownN : "–"}</b> of {users ? users.length : "–"}
           </span>
+          <button
+            className="btn primary ushare"
+            onClick={copyLink}
+            disabled={!users}
+            aria-live="polite"
+            title="Copy a link that opens the Users page with these filters, groups, selection, sort and map"
+          >
+            {copied ? <CheckIcon /> : <LinkIcon />}
+            {copied ? "Link copied" : "Share view"}
+          </button>
         </div>
         <div className="ubody">
           <QueryBuilder q={uv.query} set={(query) => setUsers({ query })} meta={meta} days={apiMeta.data?.localDays ?? []} fresh={fresh} onAdd={setFresh} />
           <div className="ubar">
+            {nPicked ? (
+              <span className="usel">
+                {nPicked} selected
+                <button className="cx" onClick={() => setUsers({ picked: [] })} aria-label="Clear the selection" title="Clear the selection">
+                  <XMarkIcon />
+                </button>
+              </span>
+            ) : (
+              <span className="usel none">Select users, then put them in A or B</span>
+            )}
             <div className="seg" role="group" aria-label="Groups">
-              {(["A", "B"] as const).map((g) => (
-                <span key={g} className={`gchip${uv.active === g ? " on" : ""}`}>
-                  <button aria-pressed={uv.active === g} onClick={() => setUsers({ active: g })} title={`Ticks go to group ${g}`}>
-                    <i style={{ background: GROUP_COLOR[g] }} />
-                    {g}
-                    <small>{count[g]}</small>
-                  </button>
-                  {count[g] ? (
-                    <button className="cx" onClick={() => clearGroup(g)} aria-label={`Untick group ${g}`} title={`Untick group ${g}`}>
-                      <XMarkIcon />
+              {(["A", "B"] as const).map((g) => {
+                const tip = nPicked ? `Put the ${nPicked === 1 ? "selected user" : `${nPicked} selected users`} in group ${g}` : `Group ${g}: select users first, then click here to put them in it`;
+                return (
+                  <span key={g} className="gchip">
+                    <button aria-disabled={!nPicked} onClick={() => putIn(g)} title={tip}>
+                      <i style={{ background: GROUP_COLOR[g] }} />
+                      {g}
+                      <small>{count[g]}</small>
                     </button>
-                  ) : null}
-                </span>
-              ))}
+                    {count[g] ? (
+                      <button className="cx" onClick={() => clearGroup(g)} aria-label={`Empty group ${g}`} title={`Empty group ${g}`}>
+                        <XMarkIcon />
+                      </button>
+                    ) : null}
+                  </span>
+                );
+              })}
             </div>
+            {pickedGrouped ? (
+              <button className="minibtn" onClick={unGroup} title="Take the selected users out of their group">
+                No group
+              </button>
+            ) : null}
             <span style={{ flex: 1 }} />
-            <button className={`minibtn fill${uv.only ? " on" : ""}`} aria-pressed={uv.only} onClick={() => setUsers({ only: !uv.only })}>
-              Only ticked
+            <button
+              className={`minibtn fill${uv.only ? " on" : ""}`}
+              aria-pressed={uv.only}
+              onClick={() => setUsers({ only: !uv.only })}
+              title="Show only the selected and grouped users. The filters are not applied while this is on."
+            >
+              Only selected and grouped
             </button>
           </div>
           <div className={`utwrap${view.more ? " more" : ""}`}>
@@ -785,15 +863,15 @@ export default function UsersPage() {
                     <th className="ck s1">
                       <input
                         type="checkbox"
-                        aria-label={`Tick every user in the list into group ${uv.active}`}
-                        title={`Tick every user in the list into group ${uv.active}`}
-                        checked={!free && inActive > 0}
+                        aria-label={allPicked ? "Take every user in the list out of the selection" : "Select every user in the list"}
+                        title={allPicked ? "Take every user in the list out of the selection" : "Select every user in the list"}
+                        checked={allPicked}
                         ref={(el) => {
-                          if (el) el.indeterminate = inActive > 0 && free > 0;
+                          if (el) el.indeterminate = pickedRows > 0 && !allPicked;
                         }}
                         disabled={!rows.length}
-                        style={{ accentColor: GROUP_COLOR[uv.active] }}
-                        onChange={tickAll}
+                        style={{ accentColor: NEUTRAL }}
+                        onChange={pickAll}
                       />
                     </th>
                     {heading(USER, null)}
@@ -805,14 +883,14 @@ export default function UsersPage() {
                   {users && byUser.size
                     ? rows.slice(first, last).map((u) => {
                         const color = colorOf(u.id);
-                        return <UserRow key={u.id} u={u} js={byUser.get(u.id) ?? []} color={color} drawn={color ? drawnKeys : null} cur={cardUser === u.id ? cardKey : null} meta={meta} cols={cols} sticky={stickyLeft} />;
+                        return <UserRow key={u.id} u={u} js={byUser.get(u.id) ?? []} picked={pickedSet.has(u.id)} grp={uv.groups[u.id] ?? null} color={color} drawn={color ? drawnKeys : null} cur={cardUser === u.id ? cardKey : null} meta={meta} cols={cols} sticky={stickyLeft} />;
                       })
                     : null}
                   {users && byUser.size && last < rows.length ? <tr className="gap" style={{ height: (rows.length - last) * view.rowH }} aria-hidden="true" /> : null}
                   {users && byUser.size && !rows.length ? (
                     <tr>
                       <td colSpan={2 + cols.length} className="empty">
-                        {uv.only ? "No user is ticked." : "No user fits these filters."}
+                        {uv.only ? "No user is selected or in a group." : "No user fits these filters."}
                       </td>
                     </tr>
                   ) : null}
@@ -834,7 +912,7 @@ export default function UsersPage() {
       <div className="stage ustage" aria-busy={firstLoad}>
         <canvas ref={canvasRef} aria-label="Map" />
         <RefreshBar on={refreshing} label="Loading the journeys" />
-        {!ticked.length && !card ? <div className="hint uhint">Tick users to see their journeys</div> : null}
+        {!mapped.length && !card ? <div className="hint uhint">Select users to see their journeys</div> : null}
         {fails.length ? <LoadError what={fails[0].what} error={fails[0].error} onRetry={() => fails.forEach((f) => f.retry())} boxed /> : null}
         {tip ? (
           <div className="maptip" style={{ left: tip.x, top: tip.y }}>
@@ -869,8 +947,8 @@ export default function UsersPage() {
           <PlayerCardWaiting onClose={() => setCard(null)} label="Loading the selected player" />
         ) : null}
         <ZoomButtons mv={mv} />
-        {ticked.length || card ? (
-          <MapToolbar meta={meta} map={map} perMap={perMap} uv={uv} marks={marks} card={card} setCard={setCard} openOn={openOn} stepList={stepList} tickedOrder={tickedOrder} />
+        {mapped.length || card ? (
+          <MapToolbar meta={meta} map={map} perMap={perMap} uv={uv} marks={marks} card={card} setCard={setCard} openOn={openOn} stepList={mapList} tickedOrder={usersOnMap} />
         ) : null}
         <div className="stagestatus">
           {firstLoad ? <LoadPill>Loading journeys</LoadPill> : null}

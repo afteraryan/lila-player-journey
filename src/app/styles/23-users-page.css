@@ -19,15 +19,36 @@
 .panel.upanel.full .uhead {
   padding-right: 44px;
 }
-/* the count keeps clear of the edge control */
+/* the count and the share button keep clear of the edge control */
 .uhead {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  gap: 10px;
   padding-right: 22px;
+}
+.uhead h3 {
+  margin-right: auto;
 }
 .uhead b {
   color: var(--txt);
+}
+/* "Share view": the site's primary button, small; the only filled button on the panel, so it reads as the one share action */
+.uhead .btn.ushare {
+  align-self: center;
+  height: 28px;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+}
+.uhead .btn.ushare svg {
+  width: 14px;
+  height: 14px;
+}
+.uhead .btn.ushare:focus-visible {
+  outline: 2px solid var(--sel-tx);
+  outline-offset: 2px;
 }
 .ubody {
   flex: 1;
@@ -190,18 +211,33 @@
   gap: 4px;
   padding: 0 8px 0 6px;
 }
-/* the groups, each with its count and an x that unticks it, and "Only ticked" */
+/* the selection, the groups (each with its count and an x that empties it), "No group" and "Only selected and grouped" */
 .ubar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px 8px;
   flex-shrink: 0;
 }
-/* the group chips: the active one is selected the way the site's lists show a selection */
+/* "3 selected" with an x that clears it, or the plain hint when nothing is selected */
+.usel {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--txt);
+  font-variant-numeric: tabular-nums;
+}
+.usel.none {
+  color: var(--txt3);
+  font-weight: 400;
+}
+/* the group chips: a click puts the selected users in that group */
 .seg {
   display: flex;
   gap: 4px;
-  margin-left: -8px;
 }
 .seg .gchip {
   display: inline-flex;
@@ -212,8 +248,12 @@
 .seg .gchip:hover {
   background: var(--w7);
 }
-.seg .gchip.on {
-  background: var(--sel-bg);
+/* nothing selected: the chip does nothing, but keeps its full look (its title says why) */
+.seg .gchip:has(> button[aria-disabled="true"]:first-child):hover {
+  background: none;
+}
+.seg .gchip > button[aria-disabled="true"]:first-child {
+  cursor: default;
 }
 .seg .gchip > button:first-child {
   height: 28px;
@@ -225,9 +265,6 @@
   line-height: 16px;
   font-weight: 600;
   color: var(--txt2);
-}
-.seg .gchip.on > button:first-child {
-  color: var(--sel-tx);
 }
 .seg .gchip:has(.cx) > button:first-child {
   padding-right: 2px;
@@ -243,11 +280,8 @@
   color: var(--txt3);
   font-variant-numeric: tabular-nums;
 }
-.seg .gchip.on small,
-.seg .gchip.on .cx {
-  color: var(--sel-tx);
-}
-.seg .cx {
+.seg .cx,
+.usel .cx {
   width: 22px;
   height: 28px;
   display: flex;
@@ -256,10 +290,12 @@
   border-radius: 6px;
   color: var(--txt3);
 }
-.seg .cx:hover {
+.seg .cx:hover,
+.usel .cx:hover {
   color: var(--txt);
 }
-.seg .cx svg {
+.seg .cx svg,
+.usel .cx svg {
   width: 12px;
   height: 12px;
 }
@@ -430,6 +466,10 @@
 .utable tbody tr.hot {
   --hov: var(--w7);
 }
+/* a row in group A or B: a bar in the group's colour at its start, so it reads even when not selected */
+.utable tbody tr.grp td.s1 {
+  box-shadow: inset 3px 0 0 var(--grp);
+}
 /* the row of the open card: a little stronger, with a bar at its start */
 .utable tbody tr.cur {
   --hov: var(--w10);
@@ -512,7 +552,7 @@
   outline: 1.5px solid #fff;
   outline-offset: 1px;
 }
-/* nothing ticked: one hint where the map bar will be */
+/* nothing selected or grouped: one hint where the map bar will be */
 .hint.uhint {
   bottom: 16px;
   color: var(--txt2);
@@ -569,8 +609,18 @@
 .toolbar.umaps button.umode {
   padding: 0 10px;
 }
-.toolbar.umaps button.umark {
+.toolbar.umaps button.umark,
+.toolbar.umaps button.ucard {
   width: 34px;
+}
+/* the journey card button: its icon at full strength when the card is closed, the selected look when open */
+.toolbar.umaps button.ucard svg {
+  width: 20px;
+  height: 20px;
+}
+.toolbar.umaps button.ucard.on {
+  background: var(--sel-bg);
+  color: var(--sel-tx);
 }
 .toolbar.umaps img {
   width: 24px;
