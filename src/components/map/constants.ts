@@ -64,7 +64,7 @@ export const BOX_ICONS = 0.34;
 export const BOX_PATHS = 0.22;
 /** how near the mouse must be to a route line to point at it, in pixels */
 export const ROUTE_REACH = 6;
-/** width of the selected player's card with its gap to the edge, in pixels (see .jcard in globals.css) */
+/** width of the selected player's card with its gap to the edge, in pixels (see .jcard in src/app/styles/18-map-player-card.css) */
 export const CARD_W = 384;
 /** how long the mouse rests on a player before their match starts loading, in ms */
 export const HOVER_PREFETCH_MS = 150;

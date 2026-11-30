@@ -244,7 +244,6 @@ export default function LiveMap({
   }, [toggle, seek, si, full, step]);
 
   const nameOf = useMemo(() => new Map(md.journeys.map((j) => [j.j, j])), [md]);
-  /** "Bot 3" when the other player could be paired from the data, else "a bot" or "a human" */
   /**
    * Players who were killed but have no file of their own are numbered in the order they were killed:
    * "Untracked bot 1", "Untracked bot 2". Each kill row is one victim, so the numbers do not repeat.
