@@ -2,13 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { QueueListIcon, XMarkIcon } from "@heroicons/react/20/solid";
+import { XMarkIcon } from "@heroicons/react/20/solid";
 import { getMatch, getMeta, matchUrl, prefetchMatch, versionOf, type ApiMatch } from "@/lib/api";
 import { clockPHT, dayLabel, MAP_IDS, matchDataOf, mmss, shortId, type MapId } from "@/lib/data";
 import { endsOf, eventsOf, routesOf, type ApiEvents, type ApiJourneys, type ApiPaths } from "@/lib/mapdata";
 import { edgeSprite, markSize } from "@/lib/markers";
 import type { MapView } from "@/lib/mapview";
-import { setUsers, useView, type Grp, type UMode } from "@/lib/store";
+import { setUsers, useView, type Grp } from "@/lib/store";
 import { passesQuery } from "@/lib/userquery";
 import { getAllUsers, getUserJourneys, pickedEvents, pickedJourneys, pickedPaths, pickFor, userJourneysKey, userJourneysOf, usersKey, usersOf, type User, type UserJourney } from "@/lib/users";
 import { Glyph, ViewIcon } from "./Glyph";
@@ -22,6 +22,7 @@ import { useQuery } from "./useApi";
 import { END_NAME, endOf, GROUP_COLOR, INFERRED_NOTE, OWN_COLORS, OWN_MAX } from "./users/colors";
 import { fields, jkey, OLD_ORDER, STRIP, USER, W_TICK, type Col } from "./users/columns";
 import { boxOf, CARD_W, DIMMED, FADE, once, pathOf, RANK, ROUTE_REACH, routeDist2, WHAT, type Drawn, type Hot } from "./users/drawing";
+import { MapToolbar } from "./users/MapToolbar";
 import { UserRow } from "./users/UserRow";
 
 export default function UsersPage() {
@@ -869,63 +870,7 @@ export default function UsersPage() {
         ) : null}
         <ZoomButtons mv={mv} />
         {ticked.length || card ? (
-          <div className="toolbar umaps" role="toolbar" aria-label="Map, journeys and markers">
-            {(meta?.maps ?? []).map((m) => (
-              <button
-                key={m.id}
-                className={`umap${map === m.id ? " on" : ""}`}
-                disabled={!perMap[m.id] && map !== m.id}
-                aria-pressed={map === m.id}
-                title={m.name}
-                onClick={() => {
-                  setCard(null);
-                  setUsers({ map: m.id });
-                }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/maps/thumb_${m.id}.webp`} alt="" />
-                {perMap[m.id]}
-              </button>
-            ))}
-            <i />
-            {(["all", "first", "last"] as UMode[]).map((md) => (
-              <button
-                key={md}
-                className={`umode${uv.mode === md ? " on" : ""}`}
-                aria-pressed={uv.mode === md}
-                title={md === "all" ? "Every match" : md === "first" ? "Each user's first match" : "Each user's last match"}
-                onClick={() => {
-                  setCard(null);
-                  setUsers({ mode: md });
-                }}
-              >
-                {md === "all" ? "All" : md === "first" ? "First" : "Last"}
-              </button>
-            ))}
-            <i />
-            {(
-              [
-                ["kill", "Kills"],
-                ["death", "Deaths"],
-                ["loot", "Loot"],
-              ] as const
-            ).map(([k, name]) => (
-              <button key={k} className={`umark${marks[k] ? " lit" : ""}`} aria-pressed={marks[k]} aria-label={name} title={name} onClick={() => setUsers({ marks: { ...marks, [k]: !marks[k] } })}>
-                <Glyph k={k} size={20} />
-              </button>
-            ))}
-            <i />
-            <button
-              className={`umark${card ? " lit" : ""}`}
-              aria-pressed={!!card}
-              aria-label="Journey card"
-              title="Journey card"
-              disabled={!tickedOrder.length && !card}
-              onClick={() => (card ? setCard(null) : openOn(tickedOrder[0] ? stepList(tickedOrder[0].id)[0] : null))}
-            >
-              <QueueListIcon />
-            </button>
-          </div>
+          <MapToolbar meta={meta} map={map} perMap={perMap} uv={uv} marks={marks} card={card} setCard={setCard} openOn={openOn} stepList={stepList} tickedOrder={tickedOrder} />
         ) : null}
         <div className="stagestatus">
           {firstLoad ? <LoadPill>Loading journeys</LoadPill> : null}
