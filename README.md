@@ -78,6 +78,8 @@ On Vercel both are set automatically by the Neon integration. `vercel env pull` 
 | `python -m scripts.check_api <base url>` | Compares every API answer with what the pipeline produced. |
 | `npm run dev`, `npm run build`, `npm run lint` | The usual Next.js commands. |
 | `npm run typecheck` | Type check the website. It first runs `next typegen`, which writes the route types the code uses. |
+| `npm test` | Run the website's tests once ([Vitest](https://vitest.dev), in Node, no database or browser). They check the plain TypeScript in `src/lib` (the shared filter and canonical query, the user query, the tab's memory of API answers, caching headers, heat sums, playback, the shaping of API answers, marker grouping) and sit in `__tests__` folders next to that code. React components are not tested. |
+| `npm run test:watch` | The same tests, run again on every change. |
 
 ## Checks that run on every pull request
 
@@ -85,13 +87,13 @@ GitHub Actions (`.github/workflows/ci.yml`) runs two jobs on every pull request 
 
 | Job | What it runs |
 |---|---|
-| Website | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` (when the script exists), `npm run build` |
+| Website | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` |
 | Pipeline | `pip install -r pipeline/requirements.txt`, then `python -m pytest pipeline -ra` on the committed `data/raw/player_data.zip` |
 
 To run the same checks on your machine:
 
 ```bash
-npm ci && npm run lint && npm run typecheck && npm test --if-present && npm run build
+npm ci && npm run lint && npm run typecheck && npm test && npm run build
 .venv/Scripts/python -m pytest pipeline -ra      # .venv/bin/python on macOS and Linux
 ```
 
