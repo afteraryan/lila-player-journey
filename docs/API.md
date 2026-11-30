@@ -204,7 +204,7 @@ The tile scheme works like map tiles. Level `L` splits the map into `2^L` by `2^
 
 Measured 29 Nov 2026 (`next dev` on a laptop in India, production Neon in Singapore, gzip): Human Traffic on Ambrose Valley, the heaviest page layer, while zooming from 1x to 16x in steps on its busiest spot: level 1 tiles 6.6 to 20.6 KB compressed (the largest answer seen, 70 KB unpacked, 0.6 s), level 2 2.6 to 13.5 KB, level 3 1.7 to 7.1 KB, level 4 0.6 to 3.9 KB, 0.13 to 0.4 s each. In the database (`explain analyze`): a level 4 traffic tile on the busiest spot with a match-level filter 22 ms (bitmap scan of `positions_map_uv`), a level 4 kills tile 9 ms (`events_map_uv`), a level 1 tile (a quarter of the map, read by a sequential scan, which is cheaper there) 26 ms.
 
-### GET /api/events?map=...[&groups=kill,death,storm,loot][&actor=all][&u0&v0&u1&v1][&cap=25000][&cell=157][&filter]
+### GET /api/events?map=...[&groups=kill,death,storm,loot][&actor=all][&u0&v0&u1&v1][&cap=25000][&cell=157][&pick=...][&filter]
 
 Event markers of a map.
 
@@ -215,6 +215,7 @@ Event markers of a map.
 | `u0`, `v0`, `u1`, `v1` | a rectangle, whole numbers 0 to 10000, edges inside; all four or none | the whole map | `u1 >= u0`, `v1 >= v0` |
 | `cap` | the most single events to return | 25000 | 1 to 100000 |
 | `cell` | cell size in map units for the grouped answer | 157 (about 10000 / 64) | 1 to 10000, and at most 128 by 128 cells in the rectangle (a 400 otherwise) |
+| `pick` | only the events of these journeys, see "Picked journeys" below; `counts` follow it too | every journey | |
 
 `cap` is above the sample's largest map (Ambrose Valley has 11,266 event rows) so the whole map comes as single events today. Lower it (for example `cap=1000`) to test the grouped answer. Legacy: `markers` = `groups`, `limit` = `cap`.
 
@@ -252,7 +253,7 @@ Examples: whole map 101 KB, 0.74 s warm (0.87 s cold); `cap=1000` grouped 13 KB,
 
 Counts of a rectangle only: `cap=1&cell=10000` with a rectangle gives `counts` for every group and actor inside it and at most one cell per group and actor (about 0.3 KB). The Map page's "Selected area" card uses this for layers whose markers were cut short.
 
-### GET /api/journeys?map=...[&actor=all][&cap=20000][&filter]
+### GET /api/journeys?map=...[&actor=all][&cap=20000][&pick=...][&filter]
 
 One summary row per journey (one player in one match) with at least one movement sample: enough for spawns, last-seen markers, death ends and counts without routes.
 
@@ -273,10 +274,11 @@ One summary row per journey (one player in one match) with at least one movement
 - `samples`: movement samples. Three journeys have a single sample (two on Ambrose Valley, one on Lockdown); the old files left them out. They have no route and do not appear in `/api/paths` or `/api/box`.
 - `counts.*.alive` is the "last seen" count (journeys with no death row).
 - Order: match start, match id, `j`.
+- `pick` keeps only the journeys it names (see "Picked journeys" below); `counts` follow it too.
 
 Example: whole map 36 KB, 0.21 s.
 
-### GET /api/paths?map=...[&actor=all][&limit=500][&offset=0][&cap=5000][&filter]
+### GET /api/paths?map=...[&actor=all][&limit=500][&offset=0][&cap=5000][&pick=...][&filter]
 
 Routes for drawing, in pages, in the old file format.
 
@@ -285,6 +287,7 @@ Routes for drawing, in pages, in the old file format.
 | `limit` (page size) | 500 | 1 to 2000 |
 | `offset` | 0 | |
 | `cap` (most journeys over all pages) | 5000 | 1 to 20000 |
+| `pick` | every journey | only the journeys it names, see "Picked journeys" below |
 
 ```json
 {
@@ -430,6 +433,79 @@ The inferred layer (`pipeline/infer.py`), kept apart from LILA's data.
 
 Examples: default types 17 KB, 0.48 s; `types=untracked_opponent` for the whole map 40 KB, 0.30 s.
 
+### GET /api/users[?limit=5000][&offset=0]
+
+The users table for the Users page (added 30 Nov 2026): one row per human user, over every map and every loaded day. A **user** is a human account (a UUID user id, `is_bot` false); a **journey** is one user in one match. Bots are left out. Like the match table this is metadata: the page downloads it once and sorts and filters it in the browser. It takes no match filter.
+
+| Parameter | Default | Limits |
+|---|---|---|
+| `limit` | 5000 | 1 to 20000 |
+| `offset` | 0 | |
+
+```json
+{
+  "total": 245, "offset": 0, "limit": 5000, "complete": true, "next": null,
+  "maps": ["AmbroseValley", "GrandRift", "Lockdown"],
+  "columns": ["user", "matches", "days", "firstDay", "lastDay", "kills", "loot", "byPlayer", "byBot", "byStorm", "alive", "seconds", "perMap"],
+  "rows": [["0019c582-574d-4a53-9f77-554519b75b4c", 3, 1, "2026-02-11", "2026-02-11", 0, 17, 0, 2, 1, 0, 1264, [2, 1, 0]]]
+}
+```
+
+- `matches` matches played (each is one journey: no user has two files in one match). `days` distinct local days (`matches.local_day`, UTC+8) of those matches; `firstDay` and `lastDay` the first and last of them.
+- `kills`, `loot`: summed over the user's journeys (the journey's own counts, as `/api/matches/<id>` gives them).
+- `byPlayer`, `byBot`, `byStorm`, `alive`: how the journeys ended, the `outcome` of `/api/matches/<id>` (`killed_by_player`, `killed_by_bot`, `killed_by_storm`, `alive_at_last_sample`). The four add up to `matches`.
+- `seconds`: seconds in the match summed over the journeys. A journey's seconds are its last row minus its first row, movement or event (`journeys.last_t - first_t`). `seconds / matches` is the average. This is not exactly `endT - firstT` of `/api/journeys`: for 9 human journeys a loot or kill row comes 1 to 6 seconds after the last movement sample, and those seconds count here (26 seconds over all 781 journeys).
+- `perMap`: matches on each map, in the order of `maps`.
+- Order: user id. `complete` and `next` page as in `/api/matches`; `getAllUsers` (`src/lib/users.ts`) follows the pages.
+
+Example: 245 users, 23.9 KB unpacked, 8.3 KB compressed, 3 ms in the database.
+
+### GET /api/users/journeys[?user=...][&limit=5000][&offset=0]
+
+Every human journey, oldest match first, for the Users page: each user's list of journeys, and the match id and `j` that pick journeys to draw (see "Picked journeys").
+
+| Parameter | Default | Limits |
+|---|---|---|
+| `user` | every user | human user ids, comma separated; at most 200 in a GET (about 7.4 KB of URL), up to 5000 in a POST |
+| `limit` | 5000 | 1 to 20000 |
+| `offset` | 0 | |
+
+```json
+{
+  "total": 781, "offset": 0, "limit": 5000, "complete": true, "next": null,
+  "maps": ["AmbroseValley", "GrandRift", "Lockdown"],
+  "outcomes": ["alive_at_last_sample", "killed_by_player", "killed_by_bot", "killed_by_storm"],
+  "columns": ["u", "m", "j", "map", "start", "day", "outcome", "died", "seconds", "kills", "loot", "samples"],
+  "rows": [[0, 0, 0, 0, 1770681535, "2026-02-10", 0, 0, 744, 5, 31, 125]],
+  "userIds": ["2c551757-8e8e-4278-b979-d90f4b995285"],
+  "matchIds": ["e325a53a-2e3c-46ba-9288-777fe508e8b7"]
+}
+```
+
+- `u` indexes `userIds`, `m` indexes `matchIds`, `map` indexes `maps`, `outcome` indexes the fixed `outcomes` list. `died` is coded as in `/api/journeys` (0 no death row, 1 killed, 2 storm).
+- `start` the match start (Unix seconds), `day` its local day. `seconds` as in `/api/users` (they add up to it). `samples` the movement samples: a journey with fewer than 2 has no route (3 today).
+- Order: match start, match id, `j`, as every map-wide answer.
+- The same journey (match id and `j`) on its map has the same `user` and `died` in `/api/journeys` (checked by `scripts/check_api.py`).
+
+Example: all 781 journeys, 81.8 KB unpacked, 33.8 KB compressed (most of it is the 781 match ids, which do not compress), 2 ms in the database. One user, 0.4 KB.
+
+### Picked journeys: `pick=` on /api/paths, /api/journeys and /api/events
+
+What the Users page draws for chosen journeys of one map (they may belong to many matches): the route, the spawn, the end and the kill, death and loot events. Instead of new routes, the three Map page routes take `pick`, so the answers have exactly the shapes the Map page draws from (`routesOf`, `endsOf`, `eventsOf` in `src/lib/mapdata.ts`).
+
+`pick=e325a53a.0,29be90a4.3`: each journey is its match id and `j` joined by a dot. The match id is written as in `excl`: its first 8 characters, or the full id when two matches of the map share them (`exclId`); a short id that stands for two matches gives a 400 asking for the full id. A journey not on the map picks nothing. `pick` narrows the shared filter (send `map` alone for the plain case). In the canonical query the list is sorted and without repeats: build it with `pickText` (`src/lib/filter.ts`) or `pickFor` (`src/lib/users.ts`).
+
+A GET may carry at most 500 picked journeys (about 6 KB of URL); up to 5000 go in a POST of the same parameters (`askRoute` does this by itself). A few hundred stay a GET, so the same choice is the same URL and is cached as every answer is.
+
+| What | From | Field |
+|---|---|---|
+| route | `/api/paths?map=..&limit=2000&pick=..` | `segs`, `times` (journeys with 2 or more samples) |
+| spawn | `/api/journeys?map=..&pick=..` | `firstU`, `firstV` (the first movement sample) |
+| end | the same answer | `endU`, `endV`, `endT`, `died` |
+| kills, deaths, loot | `/api/events?map=..&groups=kill,death,loot&pick=..` | the event rows (add `storm` for storm deaths) |
+
+Example, the first 300 human journeys of Ambrose Valley (3.3 KB of `pick`): routes 290 KB unpacked, 106 KB compressed, 0.07 s; spawns and ends 40 KB, 16 KB, 0.02 s; kills, deaths and loot 190 KB, 54 KB, 0.05 s (local Postgres 16 behind the Neon HTTP protocol, so without the round trips to Singapore). In the database the pick costs a sort or hash of the picked ids against the map's matches (about 1 ms for 554 picks), then index lookups per journey: 7 ms for the events of 554 journeys, 21 ms for their routes.
+
 ## Caps and why these numbers
 
 | Route | Cap | The sample's largest map | Why |
@@ -440,6 +516,9 @@ Examples: default types 17 KB, 0.48 s; `types=untracked_opponent` for the whole 
 | box | 5,000 players, up to 40,000 (about 90 bytes a row unpacked, 3.6 MB) | 385 in the compared boxes | The card steps through players one by one. |
 | inferences | 10,000 items, up to 15,000 | 2,179 with every type | About 220 bytes an item unpacked (the sentence and its evidence), so 15,000 is 3.3 MB. |
 | matches | page of 1,000, up to 5,000 | 566 | The default page must hold a whole map of the sample. |
+| users | page of 5,000, up to 20,000 | 245 | The users table is metadata, downloaded whole like the match table; about 100 bytes a user unpacked, so 20,000 is 2 MB. |
+| users/journeys | page of 5,000, up to 20,000 | 781 | About 105 bytes a journey unpacked with its match id, so 20,000 is 2.1 MB. A month (about 6 times the sample) is about 4,700 journeys, one page of about 200 KB compressed. |
+| pick | 500 journeys in a GET, 5,000 in a POST | | 500 entries are about 6 KB of URL, like the 1,000 short ids of `excl`. The answers keep their own caps. |
 
 Vercel refuses any function answer over 4.5 MB (the body before compression); every maximum above stays under it for this data's row sizes, measured unpacked on 29 Nov 2026 (journeys 110 bytes a row, events 32, routes 840, box 90, inferences 220, matches 100). The maxima of journeys, box and inferences were lowered that day (from 100,000, 50,000 and 50,000), because at those sizes the answer would have been 10 MB, 4.3 MB and 10 MB.
 
@@ -459,7 +538,7 @@ The Map page first asks for the whole map's answer with no filter, one layer at 
 |---|---|---|
 | `maps` | map id, name, scale, origin, picture, heat grid, `max_step` (longest line between two joined samples) | meta, box |
 | `matches` | one row per match, plus `local_day`, `files`, `fights`, `both_logged` | everything (the filter) |
-| `journeys` | one row per player in a match | journeys, paths, box, matches/id |
+| `journeys` | one row per player in a match | journeys, paths, box, matches/id, users, users/journeys |
 | `positions` | movement samples, with `map_id` | journeys, paths, box, matches/id |
 | `events` | kills, deaths, storm deaths, loot | events, box, journeys (death ends), matches/id |
 | `heat_cells` | heat per map and UTC day, the first six layers (unchanged, for the first API) | not used by the new routes |

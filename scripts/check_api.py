@@ -107,6 +107,121 @@ def check_heat_tiles(map_id: str) -> None:
     check(f"{map_id}: largest heat tile", True, f"{worst['cells']} cells, {worst['kb']} KB uncompressed, all tile checks {time.time() - started:.1f} s")
 
 
+def check_users(matches, journeys, cfg) -> None:
+    """The Users page's answers (added 30 Nov 2026): /api/users, /api/users/journeys and pick= on
+    /api/paths, /api/journeys and /api/events, against the clean tables and the map-wide answers."""
+    h = journeys[~journeys["is_bot"]].merge(matches[["match_id", "started_at", "local_day"]], on="match_id")
+    h = h.assign(seconds=h["last_t"] - h["first_t"], day=h["local_day"].astype(str))
+    maps = sorted(cfg.maps)
+
+    # the users table
+    _, d, note, _ = get("/api/users")
+    rows = [dict(zip(d["columns"], r)) for r in d["rows"]]
+    check("users: one row per human user, on one page", d["complete"] and d["total"] == len(rows) == h["user_id"].nunique() and d["maps"] == maps, f"{d['total']} users, {note}")
+    check("users: matches played add up to the human journeys", sum(r["matches"] for r in rows) == len(h), f"{sum(r['matches'] for r in rows)} of {len(h)}")
+    check("users: the four outcomes add up to matches played, for every user", all(r["byPlayer"] + r["byBot"] + r["byStorm"] + r["alive"] == r["matches"] == sum(r["perMap"]) for r in rows))
+    want = {}
+    for uid, g in h.groupby("user_id"):
+        out = g["outcome"].value_counts()
+        want[uid] = {
+            "matches": g["match_id"].nunique(), "days": g["day"].nunique(), "firstDay": g["day"].min(), "lastDay": g["day"].max(),
+            "kills": int(g["kills"].sum()), "loot": int(g["loot"].sum()),
+            "byPlayer": int(out.get("killed_by_player", 0)), "byBot": int(out.get("killed_by_bot", 0)),
+            "byStorm": int(out.get("killed_by_storm", 0)), "alive": int(out.get("alive_at_last_sample", 0)),
+            "seconds": int(g["seconds"].sum()), "perMap": [int((g["map_id"] == m).sum()) for m in maps],
+        }
+    bad = [r["user"] for r in rows if {k: r[k] for k in want.get(r["user"], {})} != want.get(r["user"])]
+    check("users: every value equals the clean tables", not bad and [r["user"] for r in rows] == sorted(want), f"{len(bad)} users differ, e.g. {bad[:2]}")
+    _, d2, note, headers = get("/api/users?limit=100&offset=200")
+    check("users: pages", d2["rows"] == d["rows"][200:300] and d2["complete"] == (d["total"] <= 300) and headers.get("x-canonical-query") == "limit=100&offset=200", note)
+
+    # every human journey
+    _, d, note, _ = get("/api/users/journeys")
+    c = {n: i for i, n in enumerate(d["columns"])}
+    got = [
+        (d["userIds"][r[c["u"]]], d["matchIds"][r[c["m"]]], r[c["j"]], d["maps"][r[c["map"]]], r[c["start"]], r[c["day"]], d["outcomes"][r[c["outcome"]]],
+         r[c["died"]], r[c["seconds"]], r[c["kills"]], r[c["loot"]], r[c["samples"]])
+        for r in d["rows"]
+    ]
+    hs = h.sort_values(["started_at", "match_id", "j"])
+    died = {"alive_at_last_sample": 0, "killed_by_storm": 2}
+    expect = [
+        (x.user_id, x.match_id, int(x.j), x.map_id, int(x.started_at.timestamp()), x.day, x.outcome, died.get(x.outcome, 1), int(x.seconds), int(x.kills), int(x.loot), int(x.n_positions))
+        for x in hs.itertuples()
+    ]
+    check("user journeys: every human journey, oldest match first, equal to the clean tables", d["complete"] and d["total"] == len(h) and got == expect, f"{d['total']} journeys, {note}")
+    by_user: dict[str, int] = {}
+    for g in got:
+        by_user[g[0]] = by_user.get(g[0], 0) + 1
+    _, users, _, _ = get("/api/users")
+    check("user journeys: each user's count equals their matches in /api/users", all(by_user.get(r[0]) == r[1] for r in users["rows"]))
+    _, p1, _, _ = get("/api/users/journeys?limit=300")
+    _, p2, _, _ = get("/api/users/journeys?limit=300&offset=300")
+    joined = [(p["userIds"][r[0]], p["matchIds"][r[1]], r[2]) for p in (p1, p2) for r in p["rows"]]
+    check("user journeys: pages", joined == [g[:3] for g in got[:600]] and p1["next"] == 300 and not p1["complete"])
+    some = sorted(by_user, key=lambda u: -by_user[u])[:3]
+    _, d1, note, headers = get("/api/users/journeys?user=" + ",".join(reversed(some)))
+    check("user journeys: user= keeps those users' journeys", d1["total"] == sum(by_user[u] for u in some) and set(d1["userIds"]) == set(some), f"{d1['total']} journeys of {len(some)} users, {note}")
+    check("user journeys: user= is canonical (sorted)", headers.get("x-canonical-query") == "user=" + ",".join(sorted(some)), headers.get("x-canonical-query", ""))
+    code, d1, note, headers = get("/api/users/journeys", {"user": some})
+    check("user journeys: POST takes the same parameters and is not cached", code == 200 and d1["total"] == sum(by_user[u] for u in some) and headers.get("cache-control") == "no-store", note)
+
+    # per map, the journeys agree with /api/journeys
+    for map_id in maps:
+        _, a, _, _ = get(f"/api/journeys?map={map_id}&actor=human")
+        ac = {n: i for i, n in enumerate(a["columns"])}
+        mine = {(g[1], g[2]): (g[0], g[7]) for g in got if g[3] == map_id and g[11] > 0}
+        theirs = {(a["matchIds"][r[ac["m"]]], r[ac["j"]]): (r[ac["user"]], r[ac["died"]]) for r in a["rows"]}
+        check(f"{map_id}: user journeys agree with /api/journeys (user, died)", mine == theirs, f"{len(mine)} journeys")
+
+    # pick=: what to draw for chosen journeys, the same rows as the map-wide answers
+    for map_id in maps:
+        ids = sorted(set(matches[matches["map_id"] == map_id]["match_id"]))
+        short = {}
+        for i in ids:
+            short.setdefault(i[:8], []).append(i)
+        name = lambda mid: mid[:8] if len(short[mid[:8]]) == 1 else mid  # noqa: E731
+        hm = hs[hs["map_id"] == map_id]
+        chosen = list(hm.itertuples())[::3][:300]
+        # and every journey of the matches with two or more humans, so picked journeys share a match
+        shared = hm.groupby("match_id")["j"].transform("size") > 1
+        chosen += [x for x in hm[shared].itertuples() if x not in chosen]
+        keys = {(x.match_id, int(x.j)) for x in chosen}
+        pick = ",".join(f"{name(x.match_id)}.{int(x.j)}" for x in chosen)
+
+        started = time.time()
+        _, full, _, _ = get(f"/api/paths?map={map_id}&actor=human&limit=2000")
+        _, sel, note, headers = get(f"/api/paths?map={map_id}&limit=2000&pick={pick}")
+        route = lambda a: {(a["matchIds"][r[0]], r[1]): (r[3], r[4]) for r in a["rows"]}  # noqa: E731
+        want_r = {k: v for k, v in route(full).items() if k in keys}
+        check(f"{map_id}: routes by pick equal the same journeys' routes from /api/paths", route(sel) == want_r and sel["total"] == len(want_r) and sel["complete"], f"{len(want_r)} routes of {len(keys)} picked, {note}")
+        check(f"{map_id}: pick is canonical (sorted)", headers.get("x-canonical-query") == f"map={map_id}&limit=2000&pick={','.join(sorted(pick.split(',')))}")
+
+        _, full, _, _ = get(f"/api/journeys?map={map_id}")
+        _, sel, note, _ = get(f"/api/journeys?map={map_id}&pick={pick}")
+        jr = lambda a: {(a["matchIds"][r[0]], r[1]): r[2:] for r in a["rows"]}  # noqa: E731
+        want_j = {k: v for k, v in jr(full).items() if k in keys}
+        check(f"{map_id}: spawns and ends by pick equal /api/journeys", jr(sel) == want_j and len(want_j) == len(keys) and sel["counts"]["human"]["journeys"] == len(keys), f"{len(keys)} journeys, {note}")
+
+        _, full, _, _ = get(f"/api/events?map={map_id}")
+        _, sel, note, _ = get(f"/api/events?map={map_id}&pick={pick}")
+        ev = lambda a: sorted((a["matchIds"][r[0]], *r[1:]) for r in a["rows"])  # noqa: E731
+        want_e = [e for e in ev(full) if (e[0], e[7]) in keys]
+        check(f"{map_id}: events by pick equal /api/events", ev(sel) == want_e and sel["total"] == len(want_e), f"{len(want_e)} events, {note}")
+        print(f"      {map_id}: pick checks {time.time() - started:.1f} s")
+
+    # more than PICK_GET_MAX (500) journeys: POST, which equals the map's human answer
+    hm = hs[hs["map_id"] == "AmbroseValley"]
+    ids = sorted(set(matches[matches["map_id"] == "AmbroseValley"]["match_id"]))
+    starts = [i[:8] for i in ids]
+    every = [f"{x.match_id[:8] if starts.count(x.match_id[:8]) == 1 else x.match_id}.{int(x.j)}" for x in hm.itertuples()]
+    code, _, _, _ = get("/api/journeys?map=AmbroseValley&pick=" + ",".join(every))
+    check(f"a GET with more than 500 picked journeys is refused ({len(every)})", code == 400, str(code))
+    code, sel, note, headers = get("/api/journeys", {"map": "AmbroseValley", "pick": every})
+    _, full, _, _ = get("/api/journeys?map=AmbroseValley&actor=human")
+    check("POST pick takes the same parameters and is not cached", code == 200 and sel["rows"] == full["rows"] and headers.get("cache-control") == "no-store", f"{sel.get('total')} journeys, {note}")
+
+
 def main() -> int:
     cfg = C.load_config()
     clean = transform(read_source(C.REPO_DIR / "data" / "raw" / "player_data.zip"), cfg)
@@ -184,6 +299,8 @@ def main() -> int:
         _, d, note, _ = get(f"/api/box?map={map_id}&u0=0&v0=0&u1=10000&v1=10000&layers=spawnH,spawnB")
         check(f"{map_id}: a box over the whole map with spawns on holds every journey with a route", d["total"] == int((j["n_positions"] > 1).sum()), f"{d['total']} players, {note}")
 
+    check_users(matches, journeys, cfg)
+
     # one whole match, the one with the most recorded players
     match_id = journeys.groupby("match_id").size().idxmax()
     code, d, note, _ = get(f"/api/matches/{match_id}")
@@ -214,6 +331,9 @@ def main() -> int:
     check("an answer under the current v= is kept a day by the browser", browser_cache(headers).get("max-age") == "86400", headers.get("cache-control", ""))
     _, _, _, headers = get(f"/api/matches/{match_id}?v={v}")
     check("one match under the current v= is kept a day by the browser", browser_cache(headers).get("max-age") == "86400", headers.get("cache-control", ""))
+    for path in [f"/api/users?v={v}", f"/api/users/journeys?v={v}", f"/api/paths?map=Lockdown&pick=00000000.0&v={v}"]:
+        _, _, _, headers = get(path)
+        check(f"a Users page answer under the current v= is kept a day by the browser: {path}", browser_cache(headers).get("max-age") == "86400", headers.get("cache-control", ""))
     for path in ["/api/heatmap?map=Lockdown&layers=kills", f"/api/heatmap?map=Lockdown&layers=kills&v={v}9"]:
         _, _, _, headers = get(path)
         check(f"an answer without the current v= is kept only a minute: {path}", browser_cache(headers).get("max-age") == "60", headers.get("cache-control", ""))
@@ -265,9 +385,19 @@ def main() -> int:
         ("/api/heatmap/tile?map=Lockdown&layer=kills:alien&level=2&x=1&y=1", 400),
         ("/api/heatmap/tile?map=Lockdown&level=2&x=1&y=1", 400),
         ("/api/heatmap/tile?map=Nowhere&layer=kills&level=2&x=1&y=1", 404),
+        # the Users page's answers and pick=
+        ("/api/users?limit=0", 400),
+        ("/api/users?limit=20001", 400),
+        ("/api/users/journeys?user=12345", 400),
+        ("/api/users/journeys?limit=20001", 400),
+        ("/api/users/journeys?user=" + ",".join(f"00000000-0000-0000-0000-{i:012d}" for i in range(201)), 400),
+        ("/api/paths?map=Lockdown&pick=e325a53a", 400),
+        ("/api/journeys?map=Lockdown&pick=e325a5.0", 400),
+        ("/api/events?map=Lockdown&pick=e325a53a.x", 400),
+        ("/api/events?map=Nowhere&pick=e325a53a.0", 404),
     ]:
         code, d, _, _ = get(path)
-        check(f"bad input is refused: {path}", code == want, f"{code} {d.get('error', '')}")
+        check(f"bad input is refused: {path if len(path) < 160 else path[:120] + '...'}", code == want, f"{code} {d.get('error', '')}")
 
     print(f"\n{'ALL CHECKS PASSED' if not failures else f'{failures} CHECKS FAILED'} against {BASE}")
     return 1 if failures else 0

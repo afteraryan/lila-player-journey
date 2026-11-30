@@ -1,9 +1,9 @@
 import { sql } from "@/lib/server/db";
-import { canonicalOf, checkFilter, chosen, diedOf, MatchIndex, readFilter, uvInt } from "@/lib/server/filter";
+import { canonicalOf, checkFilter, chosen, diedOf, MatchIndex, pickedOnly, pickParam, readFilter, uvInt } from "@/lib/server/filter";
 import { capParam, json, oneOf, requestParams, route, type Row } from "@/lib/server/http";
 
 /**
- * GET /api/journeys?map=AmbroseValley[&actor=human][&cap=20000][&filter...]
+ * GET /api/journeys?map=AmbroseValley[&actor=human][&cap=20000][&pick=e325a53a.0,...][&filter...]
  * One summary row per journey (one player in one match): enough to draw
  * spawns, last-seen markers and death ends without downloading routes.
  *
@@ -15,6 +15,9 @@ import { capParam, json, oneOf, requestParams, route, type Row } from "@/lib/ser
  *
  * Oldest match first, then by journey number. Up to `cap` journeys;
  * `complete` says whether that was all of them.
+ *
+ * pick (optional) keeps only the journeys it names (src/lib/filter.ts,
+ * parsePick): the Users page draws chosen journeys of many matches with it.
  */
 const CAP = 20_000;
 const CAP_MAX = 35_000; // about 110 bytes a row unpacked: 3.8 MB, under the 4.5 MB a Vercel function may answer
@@ -26,14 +29,15 @@ async function handler(request: Request) {
   const actor = oneOf(q, "actor", ["human", "bot", "all"] as const, "all");
   const cap = capParam(q, "cap", CAP, CAP_MAX);
   const bot = actor === "all" ? null : actor === "bot";
+  const pick = pickParam(q, post);
 
   const [, rows, counts] = (await Promise.all([
-    checkFilter(f),
+    checkFilter(f, pick),
     sql`with chosen as (${chosen(f)}),
         picked as (
           select j.match_id, j.j, j.user_id, j.is_bot, j.outcome, j.n_positions, c.started_at
           from journeys j join chosen c using (match_id)
-          where j.n_positions > 0 and (${bot}::boolean is null or j.is_bot = ${bot}::boolean)
+          where j.n_positions > 0 and (${bot}::boolean is null or j.is_bot = ${bot}::boolean) ${pickedOnly("j", f.map, pick)}
           order by c.started_at, j.match_id, j.j
           limit ${cap})
         select p.match_id, p.j, p.user_id, p.is_bot, p.outcome, p.n_positions,
@@ -52,7 +56,7 @@ async function handler(request: Request) {
     sql`with chosen as (${chosen(f)})
         select j.is_bot, count(*)::int as journeys, count(*) filter (where j.outcome = 'alive_at_last_sample')::int as alive
         from journeys j join chosen c using (match_id)
-        where j.n_positions > 0
+        where j.n_positions > 0 ${pickedOnly("j", f.map, pick)}
         group by j.is_bot`,
   ])) as [void, Row[], Row[]];
 
@@ -85,7 +89,7 @@ async function handler(request: Request) {
 
   return json(
     { map: f.map, total, cap, complete: out.length >= total, counts: summary, columns: COLUMNS, rows: out, matchIds: idx.ids },
-    { post, canonical: canonicalOf(f, q, { actor: actor === "all" ? null : actor, cap: cap === CAP ? null : cap }) },
+    { post, canonical: canonicalOf(f, q, { actor: actor === "all" ? null : actor, cap: cap === CAP ? null : cap, pick: pick?.text }) },
   );
 }
 

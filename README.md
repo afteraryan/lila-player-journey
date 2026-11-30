@@ -113,6 +113,9 @@ The full contract (parameters and answer shapes) is in `docs/API.md`. In short: 
 | `/api/spawns?map=` | Spawn areas. |
 | `/api/inferences?map=&types=` | The inferred layer: rules, exit zones and items with evidence. |
 | `/api/counts?map=` | Per match, the count of every Map page layer, so the layer counts follow the filters with no request. |
+| `/api/users` | The users table: one row per human user over every map (matches, days, kills, loot, how their journeys ended, time in matches, matches per map). |
+| `/api/users/journeys` | Every human journey, oldest first: user, match, map, how it ended, seconds, kills, loot. |
+| `pick=` on paths, journeys, events | Only the chosen journeys (`e325a53a.0,...`), for drawing a user's journeys from many matches in the Map page's shapes. |
 
 ## The inferred layer is kept apart from LILA's data
 
