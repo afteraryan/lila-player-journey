@@ -1,0 +1,52 @@
+/* ---------- side panels: the edge control that hides, shows or widens them ---------- */
+.panel {
+  position: relative;
+}
+main.split {
+  position: relative;
+}
+.pedge {
+  position: absolute;
+  top: 12px;
+  right: -13px;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--g1);
+  border: 0.8px solid var(--line2);
+  box-shadow: var(--float);
+}
+.pedge button {
+  width: 20px;
+  height: 22px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--txt2);
+  transition: background 0.15s ease-out;
+}
+.pedge button:hover {
+  background: var(--w7);
+  color: var(--txt);
+}
+.pedge svg {
+  width: 16px;
+  height: 16px;
+}
+/* hidden: the panel keeps only its edge control, on the left edge of the map */
+.panel.hidden {
+  width: 0;
+  padding: 0;
+  border-right: 0;
+}
+.panel.hidden > :not(.pedge) {
+  display: none;
+}
+.panel.hidden .pedge {
+  right: -26px;
+}
+

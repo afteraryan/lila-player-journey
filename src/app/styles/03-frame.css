@@ -1,0 +1,96 @@
+/* ---------- frame ---------- */
+.frame {
+  display: flex;
+  height: calc(100vh - var(--header-h));
+}
+.rail {
+  width: 280px;
+  flex-shrink: 0;
+  padding: 8px;
+  background: var(--g1);
+  border-right: 0.8px solid var(--line);
+  overflow-x: hidden;
+  overflow-y: auto;
+  transition:
+    width 0.24s cubic-bezier(0.2, 0, 0, 1),
+    padding 0.24s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.24s ease,
+    visibility 0s linear 0s;
+}
+/* slide shut: width goes to 0, links keep their size so nothing reflows; hidden at the end so links leave the tab order */
+.rail.closed {
+  width: 0;
+  padding-left: 0;
+  padding-right: 0;
+  border-right-color: transparent;
+  border-right-width: 0;
+  visibility: hidden;
+  transition:
+    width 0.24s cubic-bezier(0.2, 0, 0, 1),
+    padding 0.24s cubic-bezier(0.2, 0, 0, 1),
+    border-color 0.24s ease,
+    visibility 0s linear 0.24s;
+}
+.rail nav {
+  width: 264px;
+  transition: opacity 0.18s ease;
+}
+.rail.closed nav {
+  opacity: 0;
+}
+.rail nav {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rail-label,
+.group-label {
+  padding: 0 12px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.03px;
+  color: var(--txt2);
+}
+.rail-link {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--txt2);
+  transition: background 0.15s ease-out;
+}
+.rail-link svg {
+  width: 24px;
+  height: 24px;
+}
+.rail-link:hover {
+  background: var(--w7);
+}
+.rail-link.on {
+  background: var(--w7);
+  color: var(--txt);
+}
+main.page {
+  flex: 1;
+  min-width: 0;
+  background: var(--g2);
+  overflow-y: auto;
+  padding: 16px 48px;
+}
+main.split {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  background: var(--g2);
+}
+

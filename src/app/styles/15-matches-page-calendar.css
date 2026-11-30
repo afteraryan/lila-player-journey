@@ -1,0 +1,21 @@
+/* the date calendar on the Matches page opens downwards, under its button */
+.pagehead .cal {
+  bottom: auto;
+  top: calc(100% + 6px);
+  right: auto;
+  left: 0;
+}
+.pagehead .datebtn {
+  min-width: 150px;
+}
+.pagehead h1 {
+  flex-shrink: 0;
+}
+.pagehead .tools {
+  min-width: 0;
+}
+.pagehead .tools .field {
+  flex: 0 1 224px;
+  min-width: 120px;
+}
+
