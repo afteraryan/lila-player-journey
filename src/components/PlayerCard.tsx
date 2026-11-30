@@ -186,6 +186,8 @@ export default function PlayerCard({
   onClose,
   step,
   steps,
+  mark,
+  below,
   waiting,
   tallest,
   noteFor,
@@ -209,6 +211,10 @@ export default function PlayerCard({
   step?: Step;
   /** several steppers side by side (the Users page: its users, then the user's journeys) */
   steps?: Step[];
+  /** a small marker beside the id (the Users page: which group the user is in) */
+  mark?: ReactNode;
+  /** a stepper on its own row under the tabs, above the day and time (the Users page: the user's journeys) */
+  below?: Step;
   /** the next player's match is loading: this card stays, dimmed, until it arrives */
   waiting?: boolean;
   /**
@@ -259,6 +265,7 @@ export default function PlayerCard({
           <button className="jc-live" onClick={onLive} aria-label="Open this match in Live Map" title="Open in Live Map">
             <ViewIcon k="time" />
           </button>
+          {mark}
         </div>
         <div className="jc-tab r">
           <Stepper step={step} />
@@ -269,6 +276,11 @@ export default function PlayerCard({
         </div>
       </div>
       <div className={`jc-body${waiting ? " dimmed" : ""}`}>
+        {below ? (
+          <div className="jc-jrow">
+            <Stepper step={below} />
+          </div>
+        ) : null}
         <div className="jc-head">
           <span className="jc-cal" title={dayLabel(match.day)}>
             <b>{month.toUpperCase()}</b>

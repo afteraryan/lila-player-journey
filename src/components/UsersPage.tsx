@@ -94,6 +94,8 @@ const pair = (a: ReactNode, b: ReactNode) => (
 );
 /** the strip; it can move like any field column */
 const STRIP: Col = { k: "strip", head: "Journeys", tip: "One block per match, oldest first", w: 140, min: 80, align: "l" };
+/** the default order of the columns before Fell moved up beside the storm; a saved order equal to it was never a choice */
+const OLD_ORDER = ["strip", "matches", "days", "kills", "time", "avgLoot", "loot", "first", "last", "byBot", "byPlayer", "byStorm", "extracted", "droppedOff", "fell", ...MAP_IDS.map((id) => `map:${id}`)].join();
 /** User always comes first after the tick box */
 const USER: Col = { k: "user", head: "User", tip: "User ID", w: 78, min: 64, align: "l", sort: (u) => u.id, up: true };
 function fields(meta: Meta | null): Col[] {
@@ -103,9 +105,9 @@ function fields(meta: Meta | null): Col[] {
       ["byBot", pair(<Glyph k="death" size={14} />, <Glyph k="b" size={14} />), 60],
       ["byPlayer", pair(<Glyph k="death" size={14} />, <Glyph k="h" size={14} />), 60],
       ["byStorm", pair(<Glyph k="death" size={14} />, <Glyph k="storm" size={14} />), 60],
+      ["fell", pair(<Glyph k="death" size={14} />, <InfIcon id="likely_fall_death" size={16} color={END_COLOR.fell} />), 62],
       ["extracted", <InfIcon key="x" id="extracted" size={18} color={END_COLOR.extracted} />, 48],
       ["droppedOff", <InfIcon key="d" id="disappeared" size={18} color={END_COLOR.droppedOff} />, 48],
-      ["fell", pair(<Glyph k="death" size={14} />, <InfIcon id="likely_fall_death" size={16} color={END_COLOR.fell} />), 62],
     ] as [End5, ReactNode, number][]
   ).map(([k, head, w]) => num(k, head, endText(k), w, 40));
   return [
@@ -367,7 +369,9 @@ export default function UsersPage() {
   const cols = useMemo(() => {
     const byK = new Map(movable.map((c) => [c.k, c]));
     // the saved order first (only keys that exist), then any column it does not name, in its place
-    const out = uv.order.filter((k, i, a) => byK.has(k) && a.indexOf(k) === i).map((k) => byK.get(k)!);
+    // an order saved from before Fell moved up is the old default, not a choice: it gets the new default
+    const saved = uv.order.join() === OLD_ORDER ? [] : uv.order;
+    const out = saved.filter((k, i, a) => byK.has(k) && a.indexOf(k) === i).map((k) => byK.get(k)!);
     for (const c of movable) if (!out.includes(c)) out.splice(Math.min(out.length, movable.indexOf(c)), 0, c);
     return out;
   }, [movable, uv.order]);
@@ -501,12 +505,9 @@ export default function UsersPage() {
     },
     [jList, jIdx, openOn],
   );
-  const steps: Step[] = cardJ
-    ? [
-        { what: "user", index: userIdx, total: tickedOrder.length, go: stepUser, icon: <Glyph k="h" size={14} mono /> },
-        { what: "journey", index: jIdx, total: jList.length, go: stepJourney, icon: <ViewIcon k="routes" className="jc-sicon" /> },
-      ]
-    : [];
+  const steps: Step[] = cardJ ? [{ what: "user", index: userIdx, total: tickedOrder.length, go: stepUser, icon: <Glyph k="h" size={14} mono /> }] : [];
+  const journeyStep: Step | undefined = cardJ ? { what: "journey", index: jIdx, total: jList.length, go: stepJourney, icon: <ViewIcon k="routes" className="jc-sicon" /> } : undefined;
+  const cardGroup = cardUser ? uv.groups[cardUser] : undefined;
 
   /* ---------- what goes on the map ---------- */
 
@@ -1126,6 +1127,15 @@ export default function UsersPage() {
             onPick={(j, t) => setCard({ matchId: shownCard.match.id, j, t })}
             onShowRoute={() => fitTo(boxOf(shownCard.j.segs, [[shownCard.j.fu, shownCard.j.fv], [shownCard.j.endU, shownCard.j.endV]]))}
             steps={steps}
+            below={journeyStep}
+            mark={
+              cardGroup ? (
+                <span className="jc-grp" title={`Group ${cardGroup}`}>
+                  <i style={{ background: GROUP_COLOR[cardGroup] }} />
+                  {cardGroup}
+                </span>
+              ) : null
+            }
             waiting={shownCard !== sel}
             endNote={cardJ && cardJ.inferred !== "none" ? `${END_NAME[endOf(cardJ)]} (${INFERRED_NOTE[endOf(cardJ)]})` : null}
             onLive={() => router.push(`/matches/${shownCard.match.id}/live-map?t=${Math.max(0, shownCard.t - 3)}&p=${shownCard.j.j}&track=1`)}

@@ -4918,11 +4918,31 @@ main.split {
   left: calc((100% - 56px) / 2);
   gap: 2px;
 }
-/* the card stops above the map bar; it is wider here for its two steppers (users, then journeys) */
+/* the card stops above the map bar */
 .ustage .jcard {
   top: calc(50% - 30px);
   max-height: calc(100% - 120px);
-  width: 440px;
+}
+/* the journeys' stepper, on its own row under the tabs; the group beside the id */
+.jc-jrow {
+  padding: 8px 12px 0;
+}
+.jc-jrow .jc-dv {
+  display: none;
+}
+.jc-grp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--txt2);
+}
+.jc-grp i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
 }
 .jc-step > svg:first-child {
   width: 14px;
