@@ -832,6 +832,8 @@ main.split {
 .maptip {
   position: absolute;
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
   transform: translate(-50%, calc(-100% - 14px));
   padding: 6px 10px;
   border-radius: 8px;
@@ -3689,6 +3691,14 @@ button.cal-day.in.lo.hi:hover:not(:disabled) {
 }
 .jc-who:hover {
   background: var(--w17);
+}
+/* the same pill as a plain label (an untracked player has no route to show): no hover change, no click look */
+.jc-who.plain {
+  padding-left: 8px;
+  cursor: default;
+}
+.jc-who.plain:hover {
+  background: var(--w10);
 }
 /* the zoom buttons stay where they are when a player card opens; the card (z-index 6) covers them (DECISIONS.md, 30 Nov 2026) */
 /* ---------- the player card on the Live Map: the Map page's card with its own body ---------- */
