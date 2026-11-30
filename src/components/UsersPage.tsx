@@ -5,8 +5,8 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type
 import { QueueListIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { getMatch, getMeta, matchUrl, prefetchMatch, versionOf, type ApiMatch } from "@/lib/api";
 import { clockPHT, dayLabel, isoDay, MAP_IDS, matchDataOf, mmss, shortId, type Ev, type MapId, type Meta } from "@/lib/data";
-import { CONFIDENCE_WORDS } from "@/lib/inferred";
-import { endsOf, eventsOf, routesOf, type ApiEvents, type ApiJourneys, type ApiPaths, type End, type Route } from "@/lib/mapdata";
+import { CONFIDENCE_WORDS, untrackedNote } from "@/lib/inferred";
+import { endsOf, eventsOf, matchInferredOf, routesOf, type ApiEvents, type ApiJourneys, type ApiPaths, type End, type Route } from "@/lib/mapdata";
 import { COLOR, edgeSprite, markSize } from "@/lib/markers";
 import type { MapView } from "@/lib/mapview";
 import { setUsers, useView, type Grp, type UMode } from "@/lib/store";
@@ -586,7 +586,9 @@ export default function UsersPage() {
     const j = md.journeys.find((x) => x.j === card.j);
     if (!j) return null;
     const events = md.events.filter((e) => e.j === card.j).sort((a, b) => RANK[a.g] - RANK[b.g]);
-    return { j, events, peers: md.journeys, match: cardMatch, t: card.t, path: pathOf(j.segs), key: `${card.matchId}.${card.j}` };
+    // the match's inferred items, for the card's note on a fight whose other side has no file (as on the Map page)
+    const inf = once(cardQ.data.inferred, () => matchInferredOf(cardMatch.map, card.matchId, cardMatch.k, cardQ.data!.inferred, null));
+    return { j, events, peers: md.journeys, match: cardMatch, t: card.t, path: pathOf(j.segs), key: `${card.matchId}.${card.j}`, inf };
   }, [card, cardOn, cardMatch, cardQ.data]);
   // the next journey's match loads while the last card stays, dimmed
   const [held, setHeld] = useState(sel);
@@ -1137,6 +1139,7 @@ export default function UsersPage() {
               ) : null
             }
             waiting={shownCard !== sel}
+            noteFor={(e) => untrackedNote(shownCard.inf, e)}
             endNote={cardJ && cardJ.inferred !== "none" ? `${END_NAME[endOf(cardJ)]} (${INFERRED_NOTE[endOf(cardJ)]})` : null}
             onLive={() => router.push(`/matches/${shownCard.match.id}/live-map?t=${Math.max(0, shownCard.t - 3)}&p=${shownCard.j.j}&track=1`)}
             onClose={() => setCard(null)}
