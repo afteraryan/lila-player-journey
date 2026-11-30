@@ -47,11 +47,11 @@ All 554 `Ambrose Valley` matches, by spawn point:
   - Increase: new players who play a second match (current: 57.0%)
 - Actions:
   - `Spawn 1`: place loot within 60 seconds' walk of it.
-  - `Spawn 6`: review why players die before reaching the loot 9 units away.
+  - `Spawn 6`: review why players die before reaching the loot 9 units away. For example, move the spawn, or add cover between it and the loot.
 
 ### Why it matters for level design
 
-43.3% of players never play a second match. Putting loot nearer `Spawn 1`, and making the start at `Spawn 6` safer, could bring that number down.
+43.3% of players never play a second match. Where players spawn and where loot sits are both set by the level team, so putting loot nearer `Spawn 1`, and making the start at `Spawn 6` safer, could bring that number down.
 
 ## Insight 2: `Lockdown` gives players less loot than `Ambrose Valley`
 
@@ -90,7 +90,7 @@ All 554 `Ambrose Valley` matches, by spawn point:
 
 ### Why it matters for level design
 
-Only 31.6% of players who try `Lockdown` play it again, against 51.6% on `Ambrose Valley`. Giving it more loot could close that gap.
+Only 31.6% of players who try `Lockdown` play it again, against 51.6% on `Ambrose Valley`. How much loot a map holds and where it sits is a level design choice, so giving `Lockdown` more loot could close that gap.
 
 ## Insight 3: Three spawn points and one compound do the unfair killing
 
@@ -143,9 +143,9 @@ Players dead within 3 minutes of starting, by spawn point.
   - Reduce: players dead within 3 minutes at `Lockdown` `Spawn 6` and `Spawn 8` (current: 53.3%)
   - Reduce: visits to the `Lockdown` compound that end in a death (current: 32.4%)
 - Actions:
-  - Review the route out of `Ambrose Valley` `Spawn 6`: players die about 150 units out, on the way to the central compounds.
-  - Review `Lockdown` `Spawn 6` and `Spawn 8`: players die about 30 units from where they start.
-  - Review the `Lockdown` compound east of the centre (minimap pixel 640, 538): players die there about four times as often as the time they spend there predicts.
+  - Review the route out of `Ambrose Valley` `Spawn 6`: players die about 150 units out, on the way to the central compounds. For example, add cover along that route, or move the spawn.
+  - Review `Lockdown` `Spawn 6` and `Spawn 8`: players die about 30 units from where they start. For example, move these spawns, or keep bots away from them at the start.
+  - Review the `Lockdown` compound east of the centre (minimap pixel 640, 538): players die there about four times as often as the time they spend there predicts. For example, add another way out, or break the sight lines into it.
 
 ### Why it matters for level design
 
