@@ -1428,7 +1428,7 @@ export default function MapPage() {
           <InferredPanel
             st={ist}
             lead={group("Inferred").map((l) => (
-              <CheckRow key={l.id} checked={onStore[l.id]} onChange={(val) => setLayer(l.id, val)} icon={l.id} name={l.name} count={counts?.[l.id] ?? null} busy={busy(l.id)} onWarm={() => warmLayer(l.id)} />
+              <CheckRow key={l.id} checked={onStore[l.id]} onChange={(val) => setLayer(l.id, val)} icon={l.id} name={l.name} count={counts?.[l.id] ?? null} busy={busy(l.id)} onWarm={() => warmLayer(l.id)} wrap />
             ))}
             counts={counts}
             busy={infOn && infL.loading}
