@@ -716,7 +716,7 @@ export default function MapPage() {
     };
     const infHit = (it: Item): Hit => ({ u: it.u, v: it.v, title: inf?.rules[it.type]?.name ?? it.type, m: it.m, t: it.t, j: it.j, inf: itemTip(it) });
     const selInf = sel ? itemsOfJourney(sel.inf, ist, sel.j) : [];
-    const endHit = (e: End, last: boolean): Hit =>
+    const endHit = (e: Pick<End, "m" | "j" | "bot" | "fu" | "fv" | "endU" | "endV" | "firstT" | "lastT">, last: boolean): Hit =>
       last ? { u: e.endU, v: e.endV, title: WHAT[e.bot ? "lastB" : "lastH"], m: e.m, t: e.lastT, j: e.j } : { u: e.fu, v: e.fv, title: WHAT[e.bot ? "spawnB" : "spawnH"], m: e.m, t: e.firstT, j: e.j };
     const near = (u: number, v: number): Hit | null => {
       let best: Hit | null = null,
@@ -734,8 +734,8 @@ export default function MapPage() {
       if (sel) {
         const j = sel.j;
         for (const e of sel.events) tryAt(e.u, e.v, () => evHit(layerOf(e), e));
-        tryAt(j.fu, j.fv, () => endHit(j as unknown as End, false));
-        if (!j.died) tryAt(j.endU, j.endV, () => endHit(j as unknown as End, true));
+        tryAt(j.fu, j.fv, () => endHit(j, false));
+        if (!j.died) tryAt(j.endU, j.endV, () => endHit(j, true));
         for (const it of selInf) tryAt(it.u, it.v, () => infHit(it));
         if (best) return best;
       }
