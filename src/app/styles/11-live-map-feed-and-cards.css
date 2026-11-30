@@ -1,0 +1,47 @@
+/* ---------- live map: kill feed and the two player cards ---------- */
+.feed {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 3;
+}
+.feed li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: oklch(17.76% 0 0 / 0.9);
+  border: 0.8px solid var(--w10);
+  border-left: 3px solid #fdff3b;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.feed li.b {
+  border-left-color: #a9a5f3;
+}
+.feed li b {
+  font-weight: 600;
+}
+.feed li span {
+  color: var(--txt2);
+}
+.pscore {
+  width: 38px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--gray11);
+  font-variant-numeric: tabular-nums;
+}
+

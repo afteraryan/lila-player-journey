@@ -1,0 +1,69 @@
+/* Match Data Score: number with a short bar, and its hover box */
+.score {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.score .meter {
+  width: 56px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--w10);
+  overflow: hidden;
+}
+.score .meter i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--sel-tx);
+}
+.score .num {
+  min-width: 32px;
+  text-align: right;
+  color: var(--txt);
+  font-weight: 500;
+}
+.tipwrap {
+  display: inline-flex;
+}
+.tipbox {
+  position: fixed;
+  z-index: 50;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--g2);
+  box-shadow: var(--pop);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--txt2);
+  text-align: left;
+  white-space: normal;
+  pointer-events: none;
+}
+.tipbox .tiptitle {
+  color: var(--txt);
+  font-weight: 600;
+}
+.tipbox .formula {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--w7);
+  color: var(--txt);
+  font-weight: 500;
+}
+.thsort svg {
+  width: 16px;
+  height: 16px;
+  color: var(--txt2);
+}
+.headscore b {
+  color: var(--txt);
+  font-weight: 600;
+  margin-left: 4px;
+}

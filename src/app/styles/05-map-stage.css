@@ -1,0 +1,292 @@
+/* ---------- map stage ---------- */
+.stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: rgb(13, 13, 13);
+  overflow: hidden;
+}
+.stage > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+.stage.card {
+  border-radius: 14px;
+}
+.zoomer {
+  position: absolute;
+  right: 10px;
+  bottom: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--g1);
+  border: 0.8px solid var(--line2);
+  box-shadow: var(--float);
+}
+.stage.card .zoomer {
+  bottom: 10px;
+}
+.zoomer button {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--txt);
+  transition: background 0.15s ease-out;
+}
+.zoomer button:hover {
+  background: var(--w7);
+}
+.zoomer svg {
+  width: 14px;
+  height: 14px;
+}
+.zoomer .zlevel {
+  width: 28px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  line-height: 10px;
+  font-weight: 600;
+  color: var(--txt2);
+  font-variant-numeric: tabular-nums;
+}
+.datanote {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 4px 6px;
+  border-radius: 8px 0 0 0;
+  background: var(--g1);
+  border-top: 0.8px solid var(--line2);
+  border-left: 0.8px solid var(--line2);
+  font-size: 10px;
+  line-height: 10px;
+  color: var(--gray11);
+}
+.datanote b {
+  font-weight: 500;
+  color: var(--txt);
+}
+.toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--g2);
+  box-shadow:
+    0 0 0 1px var(--w13),
+    var(--float);
+}
+.toolbar button {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--txt2);
+  transition: background 0.15s ease-out;
+}
+.toolbar button:hover {
+  background: var(--w7);
+}
+.toolbar button.on {
+  background: var(--blue9);
+  color: #fff;
+}
+.toolbar svg {
+  width: 20px;
+  height: 20px;
+}
+.toolbar i {
+  width: 1px;
+  height: 20px;
+  margin: 0 3px;
+  background: var(--w10);
+}
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: rgb(29 29 29 / 0.85);
+  box-shadow: 0 0 0 1px var(--w13);
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.hint span {
+  color: var(--txt2);
+  font-weight: 400;
+}
+.hint em {
+  font-style: normal;
+  color: var(--txt3);
+}
+.maptip {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transform: translate(-50%, calc(-100% - 14px));
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgb(29 29 29 / 0.92);
+  box-shadow: 0 0 0 1px var(--w17), var(--float);
+  white-space: nowrap;
+  z-index: 5;
+}
+.stage-msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  color: var(--txt2);
+  pointer-events: none;
+}
+
+/* selected area card */
+.selcard {
+  position: absolute;
+  width: 320px;
+  border-radius: 14px;
+  background: var(--g2);
+  border: 0.8px solid var(--w13);
+  box-shadow: var(--float);
+  z-index: 6;
+}
+.selcard header {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 10px 4px 12px;
+}
+.selcard header div {
+  flex: 1;
+}
+.selcard header:active {
+  cursor: grabbing;
+}
+.selcard header button {
+  cursor: pointer;
+}
+.xbtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--w7);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--txt2);
+  flex-shrink: 0;
+  transition: background 0.15s ease-out;
+}
+.xbtn:hover {
+  background: var(--w10);
+}
+.xbtn svg {
+  width: 16px;
+  height: 16px;
+}
+.xbtn.big svg {
+  width: 20px;
+  height: 20px;
+}
+.selhead,
+.selcard li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.selhead {
+  padding: 6px 12px 4px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--gray9);
+}
+.selcard ul {
+  padding: 0 12px 8px;
+}
+.selcard li {
+  padding: 4px 0;
+  height: 36px;
+  font-size: 13px;
+  line-height: 19.5px;
+}
+.selcard li.zero {
+  opacity: 0.5;
+}
+.selcard li svg {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+}
+.selcard .c1 {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.selcard .c2 {
+  width: 64px;
+  text-align: right;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.selhead .c2 {
+  font-weight: 400;
+}
+.selcard .c3 {
+  width: 48px;
+  display: flex;
+  justify-content: flex-end;
+}
+.selhead .c3 {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+.ratio {
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 11px;
+  line-height: 11px;
+  background: var(--sel-bg);
+  color: var(--sel-tx);
+}
+.ratio.none {
+  background: none;
+  color: var(--gray9);
+}
+
