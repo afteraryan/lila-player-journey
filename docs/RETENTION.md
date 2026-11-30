@@ -48,7 +48,7 @@ There are two different leaks, and they need different fixes:
 
 ### Fast loot in the first match
 
-Players who pick up their first item within a minute of their first match are much more likely to play a second match. The numbers below cover the 237 new players of Day 1 to Day 4, including the 23 who looted nothing in their first match.
+Players who pick up their first item within a minute of their first match are much more likely to play a second match. The numbers below cover the 237 new players of Day 1 to Day 4.
 
 Looted or not:
 
