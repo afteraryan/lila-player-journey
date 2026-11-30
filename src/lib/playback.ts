@@ -2,6 +2,7 @@
  * Where a player is at a moment of the match, from the position samples (about one every 5 s).
  * Between two samples the player moves in a straight line. Samples more than 60 s apart are not
  * joined (they are separate segments), so during such a gap the player is held at the last known spot.
+ * A player with a single sample has no segment and is held at that one spot.
  */
 import type { Journey } from "./data";
 
@@ -16,7 +17,11 @@ export function posAt(j: Journey, t: number): At | null {
   if (j.died && t >= j.endT) return { u: j.endU, v: j.endV, state: "dead" };
   const segs = j.segs,
     times = j.times;
-  if (!segs.length) return null;
+  // a single position sample has no route: the player stands at that spot from when it was logged
+  if (!segs.length) {
+    if (t < j.firstT) return null;
+    return { u: j.fu, v: j.fv, state: j.died || t <= j.lastT ? "gap" : "left" };
+  }
   if (t < times[0][0]) return null;
   for (let s = 0; s < segs.length; s++) {
     const ts = times[s],

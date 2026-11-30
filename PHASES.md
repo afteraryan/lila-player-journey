@@ -301,6 +301,7 @@ To do:
 
 - [ ] Play, pause, speed and a scrubber.
 - [ ] Players move between samples; events appear at their moment.
+- Done 1 Dec 2026: a player with a single position sample is now on the match page, held at that spot until they die (Live Map), with a start pin on the Maps tab. Before, 3 matches (85f53074, 9b982ee6, a7a60c42) showed an empty map, because their only player had one sample and no route.
 
 What was learned: (filled in when the phase is done)
 

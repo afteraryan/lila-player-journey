@@ -34,7 +34,7 @@ export default function MatchPage() {
   const raw = matchQ.refreshing ? undefined : matchQ.data;
   const known = meta?.byId.get(id);
   const match = known ?? (raw ? matchOf(raw.match.map as MapId, -1, { ...raw.match, dur: raw.match.durationS }) : undefined);
-  const md = useMemo(() => (raw ? matchDataOf(raw, known?.k ?? -1) : null), [raw, known?.k]);
+  const md = useMemo(() => (raw ? matchDataOf(raw, known?.k ?? -1, true) : null), [raw, known?.k]);
   const mapId = (match?.map ?? null) as MapId | null;
   const fromApi = apiMeta?.maps.find((m) => m.id === mapId);
   const info: MapInfo | null = mapId ? (meta?.mapById[mapId] ?? (fromApi ? { id: mapId, name: fromApi.name, scale: fromApi.scale, matches: [] } : null)) : null;
