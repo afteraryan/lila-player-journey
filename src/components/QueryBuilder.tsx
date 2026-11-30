@@ -27,9 +27,12 @@ function nextId(q: Query): number {
 }
 const newCond = (id: number, field: FieldId = "matches"): Cond => ({ id, field, op: OPS[kindOf(field)][0].op, a: "", b: "" });
 
-/** where a row's AND / OR goes: "Where" on the first row, the choice on the second, the word after */
-function JoinCell({ i, join, set }: { i: number; join: Join; set: (j: Join) => void }) {
-  return <span className="qjoin">{i === 0 ? "Where" : i === 1 ? <Select value={join} options={JOINS} onChange={set} /> : join}</span>;
+/**
+ * Where a row's AND / OR goes: "Where" on the list's first row (inside a group the first row needs no
+ * word, the group already stands after one), the choice on the second, the word after.
+ */
+function JoinCell({ i, join, set, inGroup }: { i: number; join: Join; set: (j: Join) => void; inGroup?: boolean }) {
+  return <span className="qjoin">{i === 0 ? (inGroup ? null : "Where") : i === 1 ? <Select value={join} options={JOINS} onChange={set} /> : join}</span>;
 }
 
 function CondRow({ c, set, remove, meta, fresh }: { c: Cond; set: (c: Cond) => void; remove: () => void; meta: Meta | null; fresh: boolean }) {
@@ -111,7 +114,7 @@ export default function QueryBuilder({ q, set, meta, fresh, onAdd }: { q: Query;
             <div className="qgroup">
               {x.items.map((c, k) => (
                 <div className="qrow" key={c.id}>
-                  <JoinCell i={k} join={x.join} set={(join) => put(i, { ...x, join })} />
+                  <JoinCell i={k} join={x.join} set={(join) => put(i, { ...x, join })} inGroup />
                   <CondRow
                     c={c}
                     meta={meta}
@@ -130,7 +133,7 @@ export default function QueryBuilder({ q, set, meta, fresh, onAdd }: { q: Query;
                 }}
               >
                 <PlusIcon />
-                Condition
+                Filter
               </button>
             </div>
           ) : (
@@ -141,12 +144,14 @@ export default function QueryBuilder({ q, set, meta, fresh, onAdd }: { q: Query;
       <div className="qfoot">
         <button className="minibtn qadd" onClick={() => add(false)}>
           <PlusIcon />
-          Condition
+          Filter
         </button>
-        <button className="minibtn qadd" onClick={() => add(true)}>
-          <PlusIcon />
-          Group
-        </button>
+        {q.items.length ? (
+          <button className="minibtn qadd" onClick={() => add(true)}>
+            <PlusIcon />
+            Group
+          </button>
+        ) : null}
         <span style={{ flex: 1 }} />
         {q.items.length ? (
           <button className="minibtn fill" onClick={() => set({ join: "and", items: [] })}>

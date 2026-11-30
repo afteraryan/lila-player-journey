@@ -4408,12 +4408,14 @@ main.split {
   right: 12px;
 }
 .panel.upanel.full .uhead {
-  padding-right: 40px;
+  padding-right: 44px;
 }
+/* the count keeps clear of the edge control */
 .uhead {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  padding-right: 22px;
 }
 .uhead b {
   color: var(--txt);
@@ -4435,6 +4437,8 @@ main.split {
   flex-direction: column;
   gap: 6px;
   flex-shrink: 0;
+  /* over the map the builder keeps the width it has beside it, so the controls keep their size */
+  max-width: 460px;
 }
 .qrow {
   display: flex;
@@ -4566,6 +4570,11 @@ main.split {
   align-items: center;
   gap: 4px;
 }
+/* the add buttons' ink lines up with the title and "Where"; their hover background reaches past it */
+.qfoot > .qadd:first-child,
+.qgroup > .qadd {
+  margin-left: -6px;
+}
 .minibtn.qadd {
   display: inline-flex;
   align-items: center;
@@ -4579,28 +4588,26 @@ main.split {
   gap: 8px;
   flex-shrink: 0;
 }
+/* the group chips: the active one is selected the way the site's lists show a selection */
 .seg {
   display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--w7);
+  gap: 4px;
+  margin-left: -8px;
 }
-.seg .chip {
+.seg .gchip {
   display: inline-flex;
   align-items: center;
-  border-radius: 6px;
+  border-radius: 8px;
   transition: background 0.15s ease-out;
 }
-.seg .chip:hover {
+.seg .gchip:hover {
   background: var(--w7);
 }
-.seg .chip.on {
-  background: var(--g2);
-  box-shadow: var(--ring);
+.seg .gchip.on {
+  background: var(--sel-bg);
 }
-.seg .chip > button:first-child {
-  height: 24px;
+.seg .gchip > button:first-child {
+  height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -4610,29 +4617,30 @@ main.split {
   font-weight: 600;
   color: var(--txt2);
 }
-.seg .chip.on > button:first-child {
-  color: var(--txt);
+.seg .gchip.on > button:first-child {
+  color: var(--sel-tx);
 }
-.seg .chip:has(.cx) > button:first-child {
+.seg .gchip:has(.cx) > button:first-child {
   padding-right: 2px;
 }
-.seg .chip i {
+.seg .gchip i {
   width: 8px;
   height: 8px;
   border-radius: 999px;
 }
-.seg .chip small {
+.seg .gchip small {
   font-size: 12px;
   font-weight: 500;
   color: var(--txt3);
   font-variant-numeric: tabular-nums;
 }
-.seg .chip.on small {
-  color: var(--txt2);
+.seg .gchip.on small,
+.seg .gchip.on .cx {
+  color: var(--sel-tx);
 }
 .seg .cx {
-  width: 20px;
-  height: 24px;
+  width: 22px;
+  height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4653,13 +4661,37 @@ main.split {
   color: var(--sel-tx);
 }
 /* the users table: the site's table; tick, user and strip stay, the rest scrolls sideways */
-.utable {
+.utwrap {
+  position: relative;
   flex: 1 0 240px;
   min-height: 0;
-  overflow: auto;
+  display: flex;
   border-radius: 12px;
   border: 0.8px solid var(--w13);
   background: var(--g2);
+  overflow: hidden;
+}
+/* more columns to the right: the edge fades, so it is plain the table scrolls sideways */
+.utwrap::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 14px;
+  background: linear-gradient(to right, rgb(0 0 0 / 0), rgb(0 0 0 / 0.5));
+  opacity: 0;
+  pointer-events: none;
+  z-index: 4;
+  transition: opacity 0.15s ease-out;
+}
+.utwrap.more::after {
+  opacity: 1;
+}
+.utable {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--w13) transparent;
 }
@@ -4762,14 +4794,7 @@ main.split {
   color: var(--txt3);
 }
 .utable .okey {
-  display: inline-block;
-  width: 6px;
-  height: 14px;
-  border-radius: 1.5px;
-  vertical-align: middle;
-}
-.utable .okey.alive {
-  box-shadow: inset 0 0 0 1.2px var(--gray11);
+  display: block;
 }
 .utable .mthumb {
   width: 20px;
@@ -4821,18 +4846,31 @@ main.split {
   font-weight: 400;
 }
 /* the map bar: maps, All / First / Last, markers */
+/* centred in the room left of the zoom buttons, so the two never meet */
+.toolbar.umaps {
+  left: calc((100% - 56px) / 2);
+  gap: 2px;
+}
+/* the card stops above the map bar */
+.ustage .jcard {
+  top: calc(50% - 30px);
+  max-height: calc(100% - 120px);
+}
 .toolbar.umaps button.umap,
 .toolbar.umaps button.umode {
   width: auto;
   gap: 6px;
-  padding: 0 10px 0 6px;
+  padding: 0 8px 0 5px;
   font-size: 13px;
   line-height: 16px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .toolbar.umaps button.umode {
-  padding: 0 12px;
+  padding: 0 10px;
+}
+.toolbar.umaps button.umark {
+  width: 34px;
 }
 .toolbar.umaps img {
   width: 24px;

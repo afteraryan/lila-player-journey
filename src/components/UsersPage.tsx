@@ -55,7 +55,9 @@ const OUT_FIELD: [Outcome, "byBot" | "byPlayer" | "byStorm" | "alive"][] = [
   ["killed_by_storm", "byStorm"],
   ["alive_at_last_sample", "alive"],
 ];
-const outKey = (o: Outcome) => <i className={`okey${OUT_COLOR[o] ? "" : " alive"}`} style={OUT_COLOR[o] ? { background: OUT_COLOR[o]! } : undefined} />;
+/** an outcome column's heading: the site's glyph for who ended the journey, in the strip's colour for it */
+const OUT_GLYPH: Record<Outcome, "b" | "h" | "storm" | "last"> = { killed_by_bot: "b", killed_by_player: "h", killed_by_storm: "storm", alive_at_last_sample: "last" };
+const outKey = (o: Outcome) => <Glyph k={OUT_GLYPH[o]} size={16} className="okey" />;
 
 /** a column that scrolls sideways: how it is headed, sorted and shown */
 interface Col {
@@ -72,10 +74,10 @@ interface Col {
 function columns(meta: Meta | null): Col[] {
   const n = (v: number) => (v ? v : <span className="zero">0</span>);
   return [
-    { k: "matches", head: "Matches", tip: "Matches played", w: 82, sort: (u) => u.matches, cell: (u) => u.matches },
-    { k: "days", head: "Days", tip: "Days with a match", w: 60, sort: (u) => u.days, cell: (u) => u.days },
-    { k: "kills", head: "Kills", tip: "Kills over every match", w: 58, sort: (u) => u.kills, cell: (u) => u.kills },
-    { k: "time", head: "Avg time", tip: "Average time in a match", w: 84, sort: avg, cell: (u) => mmss(avg(u)) },
+    { k: "matches", head: "Matches", tip: "Matches played", w: 78, sort: (u) => u.matches, cell: (u) => u.matches },
+    { k: "days", head: "Days", tip: "Days with a match", w: 56, sort: (u) => u.days, cell: (u) => u.days },
+    { k: "kills", head: "Kills", tip: "Kills over every match", w: 56, sort: (u) => u.kills, cell: (u) => u.kills },
+    { k: "time", head: "Avg time", tip: "Average time in a match", w: 80, sort: avg, cell: (u) => mmss(avg(u)) },
     { k: "loot", head: "Loot", tip: "Loot over every match", w: 60, sort: (u) => u.loot, cell: (u) => u.loot },
     { k: "first", head: "First seen", tip: "Day of the first match", w: 86, sort: (u) => u.firstDay, cell: (u) => dayShort(dayIx(u.firstDay)), up: true },
     { k: "last", head: "Last seen", tip: "Day of the last match", w: 84, sort: (u) => u.lastDay, cell: (u) => dayShort(dayIx(u.lastDay)) },
@@ -96,8 +98,11 @@ function columns(meta: Meta | null): Col[] {
 /** the columns that stay on the left: tick box, user, strip */
 const W_TICK = 34;
 const W_USER = 78;
-/** the strip's width in the split view; over the map it takes what the other columns leave (at least this) */
-const W_STRIP = 140;
+/**
+ * The strip takes what is left beside the columns that show whole in the split view, at least this
+ * wide; over the map it takes what all the columns leave.
+ */
+const W_STRIP = 110;
 /** above this many blocks a strip packs them tighter */
 const DENSE = 18;
 
@@ -286,13 +291,17 @@ export default function UsersPage() {
   // Only the rows in view (and a margin) are in the page: at a month's 1,500 users every row has 17
   // cells, and putting them all in the page made clearing a filter take a second. Rows have one height.
   const scroller = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState({ top: 0, h: 900, rowH: 33 });
+  const [view, setView] = useState({ top: 0, h: 900, rowH: 33, w: 0, more: false });
   const measure = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
     const tr = el.querySelector<HTMLElement>("tbody tr[data-u]");
     const rowH = tr ? tr.getBoundingClientRect().height || 33 : 33;
-    setView((o) => (o.top === el.scrollTop && o.h === el.clientHeight && o.rowH === rowH ? o : { top: el.scrollTop, h: el.clientHeight, rowH }));
+    // more columns hidden to the right: the edge fades
+    const more = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setView((o) =>
+      o.top === el.scrollTop && o.h === el.clientHeight && o.rowH === rowH && o.w === el.clientWidth && o.more === more ? o : { top: el.scrollTop, h: el.clientHeight, rowH, w: el.clientWidth, more },
+    );
   }, []);
   useEffect(() => {
     const el = scroller.current;
@@ -692,7 +701,16 @@ export default function UsersPage() {
   const shownN = rows.length;
 
   const panel = uv.panel;
-  const tableW = W_TICK + W_USER + W_STRIP + cols.reduce((n, c) => n + c.w, 0);
+  // the split view shows whole columns: the strip widens to end the visible part on a column's edge
+  const avail = view.w - W_TICK - W_USER;
+  let shown = 0;
+  for (const c of cols) {
+    if (avail - shown - c.w < W_STRIP) break;
+    shown += c.w;
+  }
+  const stripW = view.w ? Math.max(W_STRIP, avail - shown) : W_STRIP + 60;
+  const tableW = W_TICK + W_USER + stripW + cols.reduce((n, c) => n + c.w, 0);
+  useEffect(measure, [measure, tableW, panel, rows.length]);
   const skeleton: SkelCell[] = useMemo(() => [{ bars: [[14, 14]] }, { bars: [60] }, { bars: [[90, 12]] }, ...cols.map((): SkelCell => ({ right: true, bars: [16] }))], [cols]);
   const sortBy = (k: string, up?: boolean) => setUsers({ sort: { k, dir: uv.sort.k === k ? -uv.sort.dir : up ? 1 : -1 } });
   const head = (k: string, label: ReactNode, tip: string, cls: string, up?: boolean) => (
@@ -725,7 +743,7 @@ export default function UsersPage() {
           <div className="ubar">
             <div className="seg" role="group" aria-label="Groups">
               {(["A", "B"] as const).map((g) => (
-                <span key={g} className={`chip${uv.active === g ? " on" : ""}`}>
+                <span key={g} className={`gchip${uv.active === g ? " on" : ""}`}>
                   <button aria-pressed={uv.active === g} onClick={() => setUsers({ active: g })} title={`Ticks go to group ${g}`}>
                     <i style={{ background: GROUP_COLOR[g] }} />
                     {g}
@@ -744,12 +762,13 @@ export default function UsersPage() {
               Only ticked
             </button>
           </div>
+          <div className={`utwrap${view.more ? " more" : ""}`}>
           <div className="utable" ref={scroller}>
             <table style={panel === "full" ? { width: "100%", minWidth: tableW } : { width: tableW }}>
               <colgroup>
                 <col style={{ width: W_TICK }} />
                 <col style={{ width: W_USER }} />
-                <col style={panel === "full" ? undefined : { width: W_STRIP }} />
+                <col style={panel === "full" ? undefined : { width: stripW }} />
                 {cols.map((c) => (
                   <col key={c.k} style={{ width: c.w }} />
                 ))}
@@ -802,9 +821,10 @@ export default function UsersPage() {
               </tbody>
             </table>
           </div>
+          </div>
         </div>
       </div>
-      <div className="stage" aria-busy={firstLoad}>
+      <div className="stage ustage" aria-busy={firstLoad}>
         <canvas ref={canvasRef} aria-label="Map" />
         <RefreshBar on={refreshing} label="Loading the journeys" />
         {!ticked.length && !focus ? <div className="hint uhint">Tick users to see their journeys</div> : null}
