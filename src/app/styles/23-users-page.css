@@ -211,155 +211,248 @@
   gap: 4px;
   padding: 0 8px 0 6px;
 }
-/* the selection's actions (only while users are selected), the groups' legend (each with its count and an x
-   that empties it) and "Only selected and grouped" */
+/* the row above the table: Compare (folded or unfolded) on the left, the eye menu on the right */
 .ubar {
   container-type: inline-size;
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
-  /* the selection bar's height, so the row does not grow when it appears */
+  /* one line of one height in every state, so the table below never moves; nothing shrinks, so the page
+     can tell when the row does not fit and compact it (data-fit, below) */
   height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
 }
-/* the row is one line of one height in every state, so the table below never moves */
-.uslot {
+.ucmp {
   display: flex;
   align-items: center;
-  min-width: 0;
+  gap: 6px;
+  flex: none;
 }
-.uslot:empty {
-  display: none;
-}
-/* a narrow panel: while users are selected the bar takes the whole line, in place of the legend and "Only
-   selected and grouped" (the Add buttons carry the counts meanwhile); a wide table keeps them beside it */
-@container (max-width: 759.98px) {
-  .ubar.picking > .seg,
-  .ubar.picking > .uonly,
-  .ubar.picking > .uspace {
-    display: none;
-  }
-}
-/* "3 selected", Add to A, Add to B, No group and an x that clears the selection: one unit on the selected surface */
-.usbar {
-  height: 32px;
+.ucmpbtn,
+.ueye {
+  height: 28px;
   display: inline-flex;
   align-items: center;
-  gap: 0;
-  padding: 0 2px 0 8px;
-  border-radius: 10px;
-  background: var(--sel-bg);
-  min-width: 0;
-  max-width: 100%;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 0 6px 0 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--txt);
+  background: var(--w7);
+  transition: background 0.15s ease-out;
 }
-.usbar > button {
+.ucmpbtn:hover,
+.ueye:hover {
+  background: var(--w10);
+}
+.ucmpbtn svg,
+.ueye svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--txt2);
+}
+.ucmpbtn .ucmpchev,
+.ueye .ueyechev {
+  width: 12px;
+  height: 12px;
+  color: var(--txt3);
+}
+/* unfolded: the chevron points back, to fold it */
+.ucmpchev {
+  transition: transform 0.18s var(--ease-out);
+}
+.ucmp.open .ucmpchev {
+  transform: rotate(180deg);
+}
+/* folded: the two groups' counts, a coloured dot and a number each; not buttons */
+.ucounts {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--txt2);
+  font-variant-numeric: tabular-nums;
+  cursor: default;
+}
+.ucounts > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ucounts i,
+.uchip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
   flex-shrink: 0;
 }
-/* the count of selected users; in the rare case the bar is wider than a narrow panel (three-digit counts in
-   both groups), this text gives way with an ellipsis before anything wraps or overflows */
-.usn {
+/* unfolded: the number selected, a chip per group, None and the x, sliding out from the button */
+.ucmpbody {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  margin-right: 4px;
+}
+.usn {
+  margin: 0 4px 0 2px;
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
   color: var(--sel-tx);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
-.usbar .uact {
+/* the count as a number pill, in a narrow row (see below) */
+.usnp {
+  display: none;
+}
+.uchip {
   height: 28px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
   padding: 0 7px;
   border-radius: 8px;
   font-size: 12px;
   line-height: 16px;
   font-weight: 600;
   color: var(--txt);
-  white-space: nowrap;
   transition: background 0.15s ease-out;
 }
-.usbar .uact:has(> i) {
-  padding-left: 6px;
-}
-/* the group's count, muted, so it stays in sight while the legend is hidden */
-.usbar .uact small {
-  margin-left: -1px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--txt2);
-  font-variant-numeric: tabular-nums;
-}
-.usbar .uact:hover {
+/* with users selected a chip is a button that puts them in its group */
+button.uchip:not([aria-disabled="true"]):hover {
   background: var(--w10);
 }
-.usbar .uact i,
-.seg .gchip i {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
-}
-/* the groups' legend: what is in A and B; only the x is a button */
-.seg {
-  display: flex;
-  gap: 4px;
-}
-.seg .gchip {
-  display: inline-flex;
-  align-items: center;
-}
-.seg .glab {
-  height: 28px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px 0 8px;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 600;
+.uchip .uplus {
+  width: 12px;
+  height: 12px;
+  margin-right: -1px;
   color: var(--txt2);
-  cursor: default;
 }
-.seg .gchip:has(.cx) > .glab {
-  padding-right: 2px;
-}
-.seg .gchip small {
+.uchip small {
   font-size: 12px;
   font-weight: 500;
-  color: var(--txt3);
+  color: var(--txt2);
   font-variant-numeric: tabular-nums;
 }
-.seg .cx,
-.usbar .cx {
+/* with nothing selected a chip is only the group's count, with an x that empties the group */
+.uchip.still {
+  padding: 0;
+  cursor: default;
+}
+.uchipl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  color: var(--txt2);
+}
+.uchip.still:has(.cx) .uchipl {
+  padding-right: 0;
+}
+/* None does nothing while no selected user is in a group: the site's muted text, no other change */
+.uchip.unone {
+  font-weight: 500;
+  color: var(--txt2);
+}
+.uchip.unone[aria-disabled="true"] {
+  color: var(--txt3);
+  cursor: default;
+}
+.ucmpbody .cx {
   width: 22px;
   height: 28px;
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   border-radius: 6px;
   color: var(--txt3);
-}
-.usbar .cx {
-  width: 26px;
-  border-radius: 8px;
-  color: var(--sel-tx);
   transition: background 0.15s ease-out;
 }
-.seg .cx:hover {
-  color: var(--txt);
-}
-.usbar .cx:hover {
+.ucmpbody .cx:hover {
   background: var(--w10);
   color: var(--txt);
 }
-.seg .cx svg,
-.usbar .cx svg {
+.ucmpbody .cx svg {
   width: 12px;
   height: 12px;
+}
+/* the eye menu's button: at the right end; the selected look while it shows less than All */
+.ueye {
+  margin-left: auto;
+}
+.ueye.on {
+  background: var(--sel-bg);
+  color: var(--sel-tx);
+}
+.ueye.on svg {
+  color: var(--sel-tx);
+}
+.ueye.on:hover {
+  background: oklch(55.41% 0.2428 262.16 / 0.34);
+}
+.menu.ueyemenu {
+  position: fixed;
+  right: auto;
+  min-width: 0;
+  width: 220px;
+  max-height: none;
+}
+/* A row that does not fit on its line (the split panel, a big selection) compacts, one step at a time and
+   only as far as it must (UsersPage sets data-fit): 1 the number selected becomes a number pill, 2 the
+   paddings shrink, 3 the eye's words give way, 4 the word "Compare" gives way. Icons, titles and the eye's
+   selected look stay. */
+.ubar[data-fit] .usnw {
+  display: none;
+}
+.ubar[data-fit] .usnp {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--sel-bg);
+}
+.ubar[data-fit] .usn {
+  margin: 0 2px 0 0;
+}
+.ubar[data-fit="2"],
+.ubar[data-fit="3"],
+.ubar[data-fit="4"] {
+  gap: 4px;
+}
+:is(.ubar[data-fit="2"], .ubar[data-fit="3"], .ubar[data-fit="4"]) .ucmp {
+  gap: 4px;
+}
+:is(.ubar[data-fit="2"], .ubar[data-fit="3"], .ubar[data-fit="4"]) .uchip {
+  padding: 0 5px;
+  gap: 4px;
+}
+:is(.ubar[data-fit="2"], .ubar[data-fit="3"], .ubar[data-fit="4"]) .uchip.still {
+  padding: 0;
+}
+:is(.ubar[data-fit="2"], .ubar[data-fit="3"], .ubar[data-fit="4"]) .uchipl {
+  padding: 0 5px;
+}
+:is(.ubar[data-fit="2"], .ubar[data-fit="3"], .ubar[data-fit="4"]) :is(.ucmpbtn, .ueye) {
+  padding: 0 5px 0 6px;
+  gap: 4px;
+}
+:is(.ubar[data-fit="2"], .ubar[data-fit="3"], .ubar[data-fit="4"]) .ucmpbody .cx {
+  width: 20px;
+}
+:is(.ubar[data-fit="3"], .ubar[data-fit="4"]) .ueyew,
+.ubar[data-fit="4"] .ucmpw {
+  display: none;
 }
 .minibtn.on,
 .minibtn.fill.on,
@@ -626,10 +719,17 @@
   left: calc((100% - 56px) / 2);
   gap: 2px;
 }
-/* the card stops above the map bar */
+/* The card's top is held at one place, as on the Live Map (and the Map page while it steps through a box):
+   each card is as tall as its own list and grows downwards, so the tabs and the steppers never move while
+   the person steps through journeys and users, or while the next match loads. It stops above the map bar. */
 .ustage .jcard {
-  top: calc(50% - 30px);
+  top: 30px;
+  transform: none;
   max-height: calc(100% - 120px);
+}
+/* the steppers' numbers keep one width up to "999/999", so the chevrons do not move as the numbers change */
+.ustage .jc-step > span {
+  min-width: 7ch;
 }
 /* the journeys' stepper, on its own row under the tabs; the group beside the id */
 .jc-jrow {

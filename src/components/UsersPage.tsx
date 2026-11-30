@@ -1,16 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { CheckIcon, LinkIcon, XMarkIcon } from "@heroicons/react/20/solid";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { CheckIcon, LinkIcon } from "@heroicons/react/20/solid";
 import { getMatch, getMeta, matchUrl, prefetchMatch, versionOf, type ApiMatch } from "@/lib/api";
 import { clockPHT, dayLabel, MAP_IDS, matchDataOf, mmss, shortId, type MapId } from "@/lib/data";
 import { endsOf, eventsOf, routesOf, type ApiEvents, type ApiJourneys, type ApiPaths } from "@/lib/mapdata";
 import { edgeSprite, markSize } from "@/lib/markers";
 import type { MapView } from "@/lib/mapview";
 import { loadSaved, setUsers, useView, type Grp } from "@/lib/store";
-import { decodeView, encodeView, VIEW_HASH } from "@/lib/userlink";
+import { decodeView, encodeView, isDefaultView, linkSelects, VIEW_HASH, type LinkView } from "@/lib/userlink";
 import { passesQuery } from "@/lib/userquery";
+import { inShow, showsAll } from "@/lib/usershow";
 import { getAllUsers, getUserJourneys, pickedEvents, pickedJourneys, pickedPaths, pickFor, userJourneysKey, userJourneysOf, usersKey, usersOf, type User, type UserJourney } from "@/lib/users";
 import { Glyph, ViewIcon } from "./Glyph";
 import { LoadError, LoadPill, RefreshBar, SkeletonRows, type SkelCell } from "./Loading";
@@ -24,6 +25,7 @@ import { END_NAME, endOf, GROUP_COLOR, INFERRED_NOTE, NEUTRAL } from "./users/co
 import { fields, jkey, OLD_ORDER, STRIP, USER, W_TICK, type Col } from "./users/columns";
 import { boxOf, CARD_W, DIMMED, FADE, once, pathOf, RANK, ROUTE_REACH, routeDist2, WHAT, type Drawn, type Hot } from "./users/drawing";
 import { MapToolbar } from "./users/MapToolbar";
+import { CompareBar, ShowMenu } from "./users/RowBar";
 import { SummaryFoot } from "./users/SummaryBar";
 import { UserRow } from "./users/UserRow";
 
@@ -86,7 +88,7 @@ export default function UsersPage() {
   /* ---------- the table's rows ---------- */
 
   const firstStart = useCallback((u: User) => byUser.get(u.id)?.[0]?.start ?? 0, [byUser]);
-  const { query, only, groups, sort } = uv;
+  const { query, show, groups, sort } = uv;
   /** the table's order, also the order the card steps through the selected and grouped users in */
   const compare = useMemo(() => {
     const key = (sort.k === "user" ? USER : (allFields.find((c) => c.k === sort.k) ?? allFields[0])).sort!;
@@ -97,11 +99,19 @@ export default function UsersPage() {
       return d * sort.dir || firstStart(x) - firstStart(y) || x.id.localeCompare(y.id);
     };
   }, [sort, allFields, firstStart]);
-  const rows = useMemo(() => {
-    if (!users) return [];
-    const list = only ? users.filter((u) => groups[u.id] || pickedSet.has(u.id)) : users.filter((u) => passesQuery(query, u));
-    return list.sort(compare);
-  }, [users, query, only, groups, pickedSet, compare]);
+  /** the users that pass the filters; the table shows those of them in what the eye menu ticks */
+  const passing = useMemo(() => (users ? users.filter((u) => passesQuery(query, u)) : []), [users, query]);
+  const rows = useMemo(() => passing.filter((u) => inShow(show, pickedSet.has(u.id), groups[u.id])).sort(compare), [passing, show, groups, pickedSet, compare]);
+  /** the eye menu's counts: the users that pass the filters, and of them the selected ones and each group's */
+  const showCounts = useMemo(() => {
+    const n = { all: passing.length, picked: 0, A: 0, B: 0 };
+    for (const u of passing) {
+      if (pickedSet.has(u.id)) n.picked++;
+      const g = groups[u.id];
+      if (g) n[g]++;
+    }
+    return n;
+  }, [passing, pickedSet, groups]);
   /** the condition just added: its value box takes the focus */
   const [fresh, setFresh] = useState<number | null>(null);
 
@@ -139,13 +149,13 @@ export default function UsersPage() {
     };
   }, [measure, users]);
   const MARGIN = 12;
-  // a new query, "Only selected and grouped" or sort starts at the top; the first row is also kept within the rows,
+  // a new query, a new choice in the eye menu or sort starts at the top; the first row is also kept within the rows,
   // so a scroll position from a longer list never shows an empty table
   useEffect(() => {
     const el = scroller.current;
     if (el) el.scrollTop = 0;
     measure();
-  }, [query, only, sort, measure]);
+  }, [query, show, sort, measure]);
   const first = Math.min(Math.max(0, Math.floor(view.top / view.rowH) - MARGIN), Math.max(0, rows.length - Math.ceil(view.h / view.rowH) - MARGIN));
   const last = Math.min(rows.length, Math.ceil((view.top + view.h) / view.rowH) + MARGIN);
   // the summary bar (SummaryFoot) sits at the foot of the box even when the rows are fewer than fill it:
@@ -167,13 +177,13 @@ export default function UsersPage() {
       const have = new Set(s.picked);
       return { picked: [...s.picked, ...rows.map((u) => u.id).filter((id) => !have.has(id))] };
     });
-  /** "Add to A" or "Add to B": the selected users go into that group (out of the other one) and the selection empties */
+  /** "Add to A" or "Add to B": the selected users go into that group (out of the other one) and stay selected */
   const putIn = (g: Grp) =>
     setUsers((s) => {
       if (!s.picked.length) return {};
       const groups = { ...s.groups };
       for (const id of s.picked) groups[id] = g;
-      return { groups, picked: [] };
+      return { groups };
     });
   /** "No group": the selected users leave their group and stay selected */
   const unGroup = () =>
@@ -186,10 +196,33 @@ export default function UsersPage() {
   const nPicked = uv.picked.length;
   const clearGroup = (g: Grp) => setUsers((s) => ({ groups: Object.fromEntries(Object.entries(s.groups).filter(([, x]) => x !== g)) }));
 
+  // The row above the table stays on one line: when its parts do not fit, it compacts one step at a time
+  // (styles/23-users-page.css, data-fit). Set on the element directly, as a measure of the drawn row, after
+  // each change of what it holds and of its width.
+  const barRef = useRef<HTMLDivElement>(null);
+  const fitText = `${uv.compare}|${nPicked}|${count.A}|${count.B}|${pickedGrouped}|${showsAll(show) ? "" : JSON.stringify(show)}`;
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const fit = () => {
+      el.removeAttribute("data-fit");
+      for (let n = 1; n <= 4 && el.scrollWidth > el.clientWidth; n++) el.dataset.fit = String(n);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [fitText]);
+
   /* ---------- the card's journey ---------- */
 
   /** the journey whose card is open: a user's journey, or (from the card's own links) another player of that match */
   const [card, setCard] = useState<{ matchId: string; j: number; t: number } | null>(null);
+  /**
+   * A link just opened: the card it asks for, and the selection and groups it put in the store, so the
+   * card opens once the page shows that view and the journeys are here (see below)
+   */
+  const [want, setWant] = useState<{ card: LinkView["card"]; picked: string[]; groups: Record<string, Grp> } | null>(null);
   const cardKey = card ? `${card.matchId}.${card.j}` : null;
   const cardJ = cardKey ? (byKey.get(cardKey) ?? null) : null;
   /** a user's journeys as the map draws them: every one, or only the first or last */
@@ -236,6 +269,17 @@ export default function UsersPage() {
     },
     [map],
   );
+  // The card a link asks for opens on its journey, or, for a link from before the card was in links or
+  // one whose journey is gone, on the first selected or grouped user's first journey on the map shown
+  // (what the card button in the map bar does). A selection or groups changed since the link was read
+  // (they are other arrays then) mean the person has moved on: nothing opens.
+  if (want && (uv.picked !== want.picked || uv.groups !== want.groups)) setWant(null);
+  else if (want && users && byUser.size && meta) {
+    const asked = want.card && want.card !== "first" ? byKey.get(`${want.card.matchId}.${want.card.j}`) : undefined;
+    const j = want.card === null ? null : (asked ?? (usersOnMap[0] ? mapList(usersOnMap[0].id)[0] : null));
+    setWant(null);
+    setCard(j ? { matchId: j.matchId, j: j.j, t: 0 } : null);
+  }
   const userIdx = cardUser ? usersOnMap.findIndex((u) => u.id === cardUser) : -1;
   const jList = useMemo(() => (cardUser ? mapList(cardUser) : []), [cardUser, mapList]);
   const jIdx = cardKey ? jList.findIndex((j) => jkey(j) === cardKey) : -1;
@@ -741,44 +785,77 @@ export default function UsersPage() {
   /** where the moved column would land: a line at that edge */
   const dropX = drag ? drag.line : null;
 
-  /* ---------- a link to this view: written on a click, read from the address ---------- */
+  /* ---------- a link to this view: the address always carries it, and is read when it changes ---------- */
 
   const allIds = useMemo(() => (users ? users.map((u) => u.id) : []), [users]);
+  const cardAt = card?.matchId;
+  const cardNo = card?.j;
+  /** the view as a link carries it, after "#view="; empty for a new visitor's view, whose address is the plain page */
+  const linkText = useMemo(() => {
+    if (!users) return null;
+    const v = { query, groups, picked: uv.picked, show, sort, map: uv.map, mode: uv.mode, marks, summary: uv.summary, card: cardAt != null && cardNo != null ? { matchId: cardAt, j: cardNo } : null };
+    return isDefaultView(v, allIds) ? "" : encodeView(v, allIds);
+  }, [users, allIds, query, groups, uv.picked, show, sort, uv.map, uv.mode, marks, uv.summary, cardAt, cardNo]);
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyLink = async () => {
-    if (!users) return;
-    const url = `${location.origin}/users${VIEW_HASH}${encodeView({ query, groups, picked: uv.picked, only, sort, map, mode: uv.mode, marks, summary: uv.summary }, allIds)}`;
+    if (linkText == null) return;
+    const url = `${location.origin}/users${linkText ? VIEW_HASH + linkText : ""}`;
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
       if (copiedTimer.current) clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), 2000);
     } catch {
-      // the clipboard refused: the link goes in the address bar, to copy from there
+      // the clipboard refused: the address carries the view, to copy from there
       history.replaceState(null, "", url);
     }
   };
   useEffect(() => () => {
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
   }, []);
-  // a link's view is read once the users are here (a link names users by the start of their id), and
-  // again when the address changes to another link; the saved choices are read first, so they cannot
-  // come in later over the link's view, and the address goes back to the plain page, so it never
-  // disagrees with what is changed after
+  /** the "#view=..." the page last wrote into the address, so it does not read its own address as a new link */
+  const ownHash = useRef<string | null>(null);
+  /** the address has been read once the users are here; until then it is not written over */
+  const linkRead = useRef(false);
+  // A link's view is read once the users are here (a link names users by the start of their id), and
+  // again when the address changes to another link (pasted into the address bar). The saved choices are
+  // read first, so they cannot come in later over the link's view. A link with a working filter and no
+  // selection or groups selects the users the filter leaves, so their journeys draw; then the card opens
+  // (above). The plain page keeps the saved choices.
   useEffect(() => {
-    if (!allIds.length) return;
+    if (!users) return;
     const read = () => {
-      if (!location.hash.startsWith(VIEW_HASH)) return;
+      linkRead.current = true;
+      const hash = location.hash;
+      if (!hash.startsWith(VIEW_HASH) || hash === ownHash.current) return;
       loadSaved();
-      const view = decodeView(location.hash.slice(VIEW_HASH.length), allIds);
-      if (view) setUsers(view);
-      history.replaceState(null, "", location.pathname + location.search);
+      const view = decodeView(hash.slice(VIEW_HASH.length), allIds);
+      if (!view) return;
+      const { card: asked, ...shared } = view;
+      if (linkSelects(shared)) shared.picked = users.filter((u) => passesQuery(shared.query, u)).map((u) => u.id);
+      setUsers(shared);
+      setCard(null);
+      setWant({ card: asked, picked: shared.picked, groups: shared.groups });
     };
     read();
     window.addEventListener("hashchange", read);
     return () => window.removeEventListener("hashchange", read);
-  }, [allIds]);
+  }, [users, allIds]);
+  // The address follows the view: a moment after the view stops changing, "#view=..." is replaced in place
+  // (no new history entry, and replaceState fires no hashchange), or taken off for a new visitor's view.
+  // Not before the address is read, and not while a link's card is still to open.
+  useEffect(() => {
+    if (linkText == null || want || !linkRead.current) return;
+    const t = setTimeout(() => {
+      if (location.pathname !== "/users") return;
+      const hash = linkText ? VIEW_HASH + linkText : "";
+      if (location.hash === hash) return;
+      ownHash.current = hash;
+      history.replaceState(null, "", location.pathname + location.search + hash);
+    }, 300);
+    return () => clearTimeout(t);
+  }, [linkText, want]);
 
   return (
     <main className="split">
@@ -800,7 +877,7 @@ export default function UsersPage() {
             onClick={copyLink}
             disabled={!users}
             aria-live="polite"
-            title="Copy a link that opens the Users page with these filters, groups, selection, sort, map and summaries"
+            title="Copy a link that opens the Users page with these filters, groups, selection, sort, map, summaries and journey card"
           >
             {copied ? <CheckIcon /> : <LinkIcon />}
             {copied ? "Link copied" : "Share view"}
@@ -808,61 +885,20 @@ export default function UsersPage() {
         </div>
         <div className="ubody">
           <QueryBuilder q={uv.query} set={(query) => setUsers({ query })} meta={meta} days={apiMeta.data?.localDays ?? []} fresh={fresh} onAdd={setFresh} />
-          <div className={`ubar${nPicked ? " picking" : ""}`}>
-            {/* the selection's actions, only while users are selected; in a narrow panel they take the row's one
-                line in place of the legend and "Only selected and grouped" */}
-            <div className="uslot">
-              {nPicked ? (
-                <div className="usbar" role="group" aria-label="Selected users">
-                  <span className="usn">{nPicked} selected</span>
-                  {(["A", "B"] as const).map((g) => (
-                    <button
-                      key={g}
-                      className="uact"
-                      onClick={() => putIn(g)}
-                      title={`Put the ${nPicked === 1 ? "selected user" : `${nPicked} selected users`} in group ${g}`}
-                    >
-                      <i style={{ background: GROUP_COLOR[g] }} />
-                      Add to {g}
-                      <small>{count[g]}</small>
-                    </button>
-                  ))}
-                  {pickedGrouped ? (
-                    <button className="uact" onClick={unGroup} title="Take the selected users out of their group">
-                      No group
-                    </button>
-                  ) : null}
-                  <button className="cx" onClick={() => setUsers({ picked: [] })} aria-label="Clear the selection" title="Clear the selection">
-                    <XMarkIcon />
-                  </button>
-                </div>
-              ) : null}
-            </div>
-            <div className="seg" role="group" aria-label="Groups">
-              {(["A", "B"] as const).map((g) => (
-                <span key={g} className="gchip">
-                  <span className="glab" title={`Group ${g}: ${count[g]} ${count[g] === 1 ? "user" : "users"}`}>
-                    <i style={{ background: GROUP_COLOR[g] }} />
-                    {g}
-                    <small>{count[g]}</small>
-                  </span>
-                  {count[g] ? (
-                    <button className="cx" onClick={() => clearGroup(g)} aria-label={`Empty group ${g}`} title={`Empty group ${g}`}>
-                      <XMarkIcon />
-                    </button>
-                  ) : null}
-                </span>
-              ))}
-            </div>
-            <span className="uspace" style={{ flex: 1 }} />
-            <button
-              className={`minibtn fill uonly${uv.only ? " on" : ""}`}
-              aria-pressed={uv.only}
-              onClick={() => setUsers({ only: !uv.only })}
-              title="Show only the selected and grouped users. The filters are not applied while this is on."
-            >
-              Only selected and grouped
-            </button>
+          {/* one line of one height in every state, so the table below never moves */}
+          <div className="ubar" ref={barRef}>
+            <CompareBar
+              open={uv.compare}
+              onToggle={() => setUsers((s) => ({ compare: !s.compare }))}
+              nPicked={nPicked}
+              count={count}
+              pickedGrouped={pickedGrouped}
+              putIn={putIn}
+              unGroup={unGroup}
+              clearPicked={() => setUsers({ picked: [] })}
+              clearGroup={clearGroup}
+            />
+            <ShowMenu show={uv.show} set={(show) => setUsers({ show })} counts={showCounts} />
           </div>
           <div className={`utwrap${view.more ? " more" : ""}`}>
             <div className="utable" ref={scroller}>
@@ -906,7 +942,7 @@ export default function UsersPage() {
                   {users && byUser.size && !rows.length ? (
                     <tr>
                       <td colSpan={2 + cols.length} className="empty">
-                        {uv.only ? "No user is selected or in a group." : "No user fits these filters."}
+                        {showsAll(show) ? "No user fits these filters." : "No user fits these filters among the users shown."}
                       </td>
                     </tr>
                   ) : null}

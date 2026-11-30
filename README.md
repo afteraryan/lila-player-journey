@@ -75,10 +75,10 @@ The header shows the map, the match ID, the date, start time, duration, humans, 
 
 - A table of every human player over every map: **Journeys** (one block per match, oldest first, coloured by how it ended), Matches, Days, kills, Avg time, Avg loot, loot, First seen, Last seen, how journeys ended (killed by a bot, killed by a player, died in the storm, and, inferred: fell, extracted, dropped off) and matches per map. Click a heading to sort, drag it to move the column, drag its edge to resize.
 - **Query builder** above the table: **+ Filter** adds a condition such as "Matches ≥ 2" or "Map played Lockdown"; join conditions with **and** or **or**, and **+ Group** adds a group with its own and / or. **Clear filters** removes them.
-- **Select users** with the tick boxes (or a click on the row). Their journeys are drawn on the map on the right, in light grey. Put the selected users in group **A** (turquoise) or **B** (pink) to compare two sets of players on the same map. **Only selected and grouped** hides everyone else.
+- **Select users** with the tick boxes (or a click on the row). Their journeys are drawn on the map on the right, in light grey. Open **Compare** and click the **A** (turquoise) or **B** (pink) chip to put the selected users in that group, to compare two sets of players on the same map. The **eye** menu shows all users, or only the selected ones, group A or group B, always within the filters.
 - The bar over the map: which map, **All**, **First** or **Last** match of each user, the Kills, Deaths and Loot markers, and the journey card. Click a user's ID or a block in the strip to open that journey's card.
 - The **summary bar** at the bottom of the table gives one figure per column over the users in the list; click a cell to choose it (Sum, Average, Median, Min, Max, Range, Standard deviation, or Earliest and Latest for dates).
-- **Share view** copies a link that opens the Users page with the same filters, groups, selection, sort, map and summaries.
+- The address always holds the view, and **Share view** copies it: a link that opens the Users page with the same filters, groups, selection, sort, map, summaries and journey card. A link with a filter and no selection selects the users the filter leaves and opens the card on the first one.
 
 ### Match Data Score: how complete each match is in the data
 

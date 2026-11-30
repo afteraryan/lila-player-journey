@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { DAY_COUNT, dayShort, MAP_IDS, shortId, type Ev, type MapId, type MapInfo, type Match } from "./data";
 import { emptyQuery, sanitizeQuery, type Query } from "./userquery";
+import { SHOW_ALL, type UShow } from "./usershow";
 import { cleanSummary, type Fig } from "./usersummary";
 
 /** the top of the humans and bots sliders: 20 means "20 or more" */
@@ -101,6 +102,7 @@ export type Grp = "A" | "B";
 export type UMode = "all" | "first" | "last";
 /** a column of the users table: "user", a field ("matches", "first", "byBot") or "map:<map id>" */
 export type USort = string;
+
 export interface UsersView {
   /** the users put in group A or B; a user is in one group at most */
   groups: Record<string, Grp>;
@@ -108,8 +110,8 @@ export interface UsersView {
   picked: string[];
   /** the conditions that pick the rows of the table (src/lib/userquery.ts) */
   query: Query;
-  /** show only the selected and grouped users in the table */
-  only: boolean;
+  /** which users the table shows, besides passing the filters (the eye menu) */
+  show: UShow;
   sort: { k: USort; dir: number };
   /** the map shown; null follows the map with the most journeys */
   map: MapId | null;
@@ -124,12 +126,14 @@ export interface UsersView {
   order: string[];
   /** the summary bar's figure per column, only for the columns the person changed ("none" is a choice; src/lib/usersummary.ts) */
   summary: Record<string, Fig>;
+  /** the Compare part of the row above the table is unfolded (the selection's count, the group chips, None) */
+  compare: boolean;
 }
 const DEFAULT_USERS: UsersView = {
   groups: {},
   picked: [],
   query: emptyQuery(),
-  only: false,
+  show: SHOW_ALL,
   sort: { k: "matches", dir: -1 },
   map: null,
   mode: "all",
@@ -138,6 +142,7 @@ const DEFAULT_USERS: UsersView = {
   widths: {},
   order: [],
   summary: {},
+  compare: false,
 };
 /** the pages whose side panel can be hidden on its own (the Users page keeps its own, with three states) */
 export type PanelPage = "map" | "heat";
@@ -221,7 +226,7 @@ export function setUsers(patch: Partial<UsersView> | ((u: UsersView) => Partial<
   emit();
 }
 /** the Users page's saved choices, made safe: anything missing or of the wrong shape takes its default */
-function usersFrom(x: unknown): UsersView {
+export function usersFrom(x: unknown): UsersView {
   const u = (x && typeof x === "object" ? x : {}) as Partial<UsersView>;
   const d = DEFAULT_USERS;
   const groups: Record<string, Grp> = {};
@@ -229,11 +234,14 @@ function usersFrom(x: unknown): UsersView {
   const sort = u.sort && typeof u.sort === "object" && typeof u.sort.k === "string" && (u.sort.dir === 1 || u.sort.dir === -1) ? { k: u.sort.k, dir: u.sort.dir } : d.sort;
   const bool = (v: unknown, def: boolean) => (typeof v === "boolean" ? v : def);
   const m = (u.marks && typeof u.marks === "object" ? u.marks : {}) as Partial<UsersView["marks"]>;
+  const w = (u.show && typeof u.show === "object" ? u.show : null) as Partial<UShow> | null;
+  // saved before the eye menu: "Only selected and grouped" on is the selected users and both groups
+  const old = (u as { only?: unknown }).only === true;
   return {
     groups,
     picked: Array.isArray(u.picked) ? [...new Set(u.picked.filter((id): id is string => typeof id === "string" && id.length < 80))] : [],
     query: sanitizeQuery(u.query),
-    only: bool(u.only, d.only),
+    show: w ? { picked: w.picked === true, A: w.A === true, B: w.B === true } : old ? { picked: true, A: true, B: true } : d.show,
     sort,
     map: typeof u.map === "string" && (MAP_IDS as readonly string[]).includes(u.map) ? (u.map as MapId) : null,
     mode: u.mode === "first" || u.mode === "last" ? u.mode : "all",
@@ -245,6 +253,7 @@ function usersFrom(x: unknown): UsersView {
     ),
     order: Array.isArray(u.order) ? u.order.filter((k): k is string => typeof k === "string" && k.length < 40).slice(0, 60) : [],
     summary: cleanSummary(u.summary),
+    compare: bool(u.compare, d.compare),
   };
 }
 /** show or hide the Map or Heatmaps side panel */

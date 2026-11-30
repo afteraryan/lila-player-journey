@@ -114,9 +114,21 @@
   animation: rise-out 0.12s ease-in forwards;
 }
 
-/* the Users page's selection bar drops into its place on the first tick */
-.usbar {
-  animation: drop-in 0.14s var(--ease-out);
+/* the Users page's Compare unfolds sideways from its button */
+@keyframes unfold-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 100% 0 0);
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0 0);
+    transform: none;
+  }
+}
+.ucmpbody {
+  animation: unfold-in 0.18s var(--ease-out);
 }
 
 /* hover tips wait a moment, so passing the mouse over a heading does not flash one */
