@@ -5,7 +5,7 @@ A web tool for level designers to see how players move, fight, loot and die on t
 Status: the data pipeline, database and API are done and live, and every page of the website reads from the API (since 29 Nov 2026). No data file is shipped with the website.
 
 - Live URL: https://afterlilablack.afteraryan.com
-- How it was designed and why: `DECISIONS.md` (each decision with its reasons and the options that lost; the one-page `ARCHITECTURE.md` is not written yet)
+- How it was designed and why: `ARCHITECTURE.md` (one page), with every decision and the options that lost in `DECISIONS.md`
 - What the data showed about the game: `INSIGHTS.md` (three insights, not written yet) and `RAW_INSIGHTS.md` (the working notes behind them)
 
 ## How it works
@@ -221,6 +221,7 @@ docs/API.md       the API contract
 data/raw/         the zip LILA provided, untouched
 .github/workflows/ci.yml   the checks that run on every pull request
 PHASES.md         the build log: what was done in each phase and what was learned
+ARCHITECTURE.md   one page: stack, data flow, coordinate mapping, assumptions, trade-offs
 DECISIONS.md      what was decided, by whom, and why the other options lost
 INSIGHTS.md       three insights about the game (not written yet)
 RAW_INSIGHTS.md   working notes on what the data shows about the game
