@@ -80,14 +80,13 @@ All 554 Ambrose Valley matches, by spawn point:
 ### Recommended actions
 
 - Metrics this would affect:
-  - Lockdown matches with no loot (current: 15.9%)
   - Items picked up per minute on Lockdown (current: 1.74)
-  - Lockdown matches ended by the storm (current: 10.0%)
   - Players who play Lockdown a second time (current: 31.6%, against 51.6% on Ambrose Valley)
+  - Lockdown matches with no loot (current: 15.9%)
 - Actions:
   - Raise loot density on Lockdown towards the Ambrose Valley rate, starting where players walk and pick up nothing.
-  - Shorten the routes out of the areas where the 17 storm deaths sit.
   - Keep Lockdown out of a new player's first matches until the loot is fixed. 43 of its 79 players had their first match there.
+  - No action on the storm. The data does not show whether more storm deaths on Lockdown are good or bad for players coming back.
 
 ### Why it matters for level design
 
