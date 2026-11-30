@@ -2,13 +2,13 @@
 
 Everything the website shows comes from these routes. The data is cleaned once by the ingest script (`pipeline/`) and lives in Postgres; the browser asks for slices. This page is the contract: a frontend can be built from it without reading the route code.
 
-Written 29 Nov 2026 for the branch `viewer-on-database`. Data version at the time of writing: 3. Since stage B2 (29 Nov 2026) the website reads only these routes: the ready-made files that were in `public/data` are deleted.
+The website reads only these routes and ships no data files. Examples and numbers on this page were taken at data version 3.
 
 ## Conventions for every route
 
 | Thing | Rule |
 |---|---|
-| Positions | Whole numbers 0 to 10000 on the minimap: `u` from the left edge, `v` from the top edge (the encoding the old viewer files used). |
+| Positions | Whole numbers 0 to 10000 on the minimap: `u` from the left edge, `v` from the top edge. |
 | Times | `t` is seconds since the match's first row. Match starts (`start`) are Unix seconds (UTC). |
 | Dates | `day` is the local date (UTC+8, Philippine time) the match started. This is the website's date and what the `days` filter uses. `utcDay` is the UTC date the match ended (how LILA files its folders). They differ for 179 of 796 matches. |
 | Rows | Lists come as `columns` (names) plus `rows` (arrays in that order) to keep answers small. |
@@ -21,7 +21,7 @@ Written 29 Nov 2026 for the branch `viewer-on-database`. Data version at the tim
 
 ## The shared filter
 
-Every data route (matches, heatmap, events, journeys, paths, box, inferences) takes the same filter. It mirrors `Scope` in `src/lib/store.ts`.
+Every data route (matches, heatmap, heatmap/tile, events, journeys, paths, box, inferences, counts) takes the same filter. It mirrors `Scope` in `src/lib/store.ts`.
 
 | Parameter | Format | Meaning | Default |
 |---|---|---|---|
@@ -84,7 +84,7 @@ Example values in the JSON below are real answers (shortened with `...`). Exampl
 
 ### GET /api/meta
 
-The maps, their dates and the data version. No parameters. `version` is the id of the last ingest run; `v` is what to put in data URLs as `v=` (the version and the deployment, see "Caching"). Kept by the browser for a minute only.
+The maps, their dates and the data version. No parameters. `version` is the id of the last ingest run; `v` is what to put in data URLs as `v=` (the version and the deployment, see "Caching"). Kept by the browser for a minute, then used for up to 4 more minutes while a fresh one is fetched in the background (see "Caching").
 
 ```json
 {
@@ -124,7 +124,7 @@ The matches of a map that pass the filter (with no filter: all of them), oldest 
 ```
 
 - `start` Unix seconds; `dur` seconds; `humans`, `bots` files of each kind.
-- `files`, `fights`, `both`: the Match Data Score parts (`scoreOf(files, both, fights)` in `src/lib/data.ts`), counted in the pipeline with the rule of the old `scripts/build_match_score.py`; they were equal to the old `public/data/match_score.json` for every match when it was last compared (29 Nov 2026).
+- `files`, `fights`, `both`: the Match Data Score parts (`scoreOf(files, both, fights)` in `src/lib/data.ts`), counted in the pipeline (`match_score_parts` in `pipeline/transform.py`).
 - `kills`, `deaths`, `storm`, `loot`: totals of the match's human rows (deaths include the storm).
 - `complete` true and `next` null when there is no further page; otherwise `next` is the offset of the next page.
 
@@ -232,7 +232,7 @@ Answer with `total <= cap` (single events):
 }
 ```
 
-- Row fields are the old file's `e` rows in the same order: `g` is the index into `groups` (0 kill, 1 death, 2 storm, 3 loot; always this fixed list, whatever was asked), `otherHuman` 1 when the other side was a human (Kill or Killed), `bot` 1 when a bot logged the row, `j` the journey number in the match, `n` identical rows in the same second merged into one. Order: match start, match id, `t`, `j`.
+- Row fields: `g` is the index into `groups` (0 kill, 1 death, 2 storm, 3 loot; always this fixed list, whatever was asked), `otherHuman` 1 when the other side was a human (Kill or Killed), `bot` 1 when a bot logged the row, `j` the journey number in the match, `n` identical rows in the same second merged into one. Order: match start, match id, `t`, `j`.
 - `counts` is always every group and actor inside the filter and rectangle, whatever `groups` and `actor` say: `rows` events and `n` their weight. The Map page's layer counts are the `n` values (killH = `counts.kill.human.n`, storm = both actors of `counts.storm`).
 - `total` counts rows of the asked groups and actor.
 
@@ -280,7 +280,7 @@ Example: whole map 36 KB, 0.21 s.
 
 ### GET /api/paths?map=...[&actor=all][&limit=500][&offset=0][&cap=5000][&pick=...][&filter]
 
-Routes for drawing, in pages, in the old file format.
+Routes for drawing, in pages.
 
 | Parameter | Default | Limits |
 |---|---|---|
@@ -299,7 +299,7 @@ Routes for drawing, in pages, in the old file format.
 ```
 
 - Only journeys with two or more samples. Order: match start, match id, `j` (the same order on every page).
-- `segs`: segments, each a flat `[u, v, u, v, ...]` list; a new segment starts after a gap of more than 60 s; a segment of one sample is dropped. `times`: per segment, the time of each sample. Exactly what the old `scripts/build_viewer_data.py` produced for the viewer files.
+- `segs`: segments, each a flat `[u, v, u, v, ...]` list; a new segment starts after a gap of more than 60 s; a segment of one sample is dropped. `times`: per segment, the time of each sample.
 - `total` journeys that pass the filter; `complete` true when `total <= cap`; `next` the offset of the next page, null after the last page within the cap. "Loading routes, 500 of 836" is `offset + rows.length` of `min(total, cap)`.
 
 Examples: first page (500) 152 KB, 0.26 s; all 836 with `limit=2000` 223 KB, 0.23 s.
