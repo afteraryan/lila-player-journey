@@ -24,7 +24,7 @@ export function useMeta(): Meta | null {
 
 /* ---------- motion ---------- */
 
-/** how long a popup takes to close; matches the "out" animations in globals.css */
+/** how long a popup takes to close; matches the "out" animations in styles/20-animations.css */
 export const LEAVE_MS = 120;
 
 /**

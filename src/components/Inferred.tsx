@@ -33,8 +33,8 @@ import type { MapView } from "@/lib/mapview";
 import { LoadError, NumChip } from "./Loading";
 import { Tip } from "./Score";
 
-// Inline styles: this project's Turbopack rule turns every .css file into plain global CSS, so CSS
-// modules do not work here, and globals.css is shared with other open work.
+// Inline styles: this project's Turbopack rule (next.config.ts) sends every .css file through the
+// Tailwind loader as plain global CSS, so CSS modules do not work here.
 const S = {
   group: { position: "relative", margin: "0 4px", padding: "4px 0 6px", borderRadius: 12, border: "1px dashed rgb(255 169 77 / 0.45)" },
   rows: { border: 0, margin: 0, padding: 0, minWidth: 0 },

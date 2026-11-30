@@ -112,7 +112,7 @@ export function pickedOnly(alias: "j" | "e", map: string, pick: Pick | null) {
   return alias === "j" ? sql`and (j.match_id, j.j) in (${picked})` : sql`and (e.match_id, e.j) in (${picked})`;
 }
 
-/** The group a raw event name belongs to, as numbered in the API (and the old viewer files). */
+/** The group a raw event name belongs to, as numbered in the API. */
 export const GROUPS = ["kill", "death", "storm", "loot"] as const;
 export const GROUP_KINDS: Record<(typeof GROUPS)[number], string[]> = {
   kill: ["Kill", "BotKill"],

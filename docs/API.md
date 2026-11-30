@@ -335,7 +335,7 @@ Example: the match with the most files (fbbc5d02, 16 files), 7 KB, 0.25 s. (The 
 
 ### GET /api/box?map=...&u0&v0&u1&v1&layers=...[&cap=5000][&filter]
 
-The players a box drawn on the Map page selects, with the rule of `playersIn` in `src/components/MapPage.tsx`: everyone with something of a switched-on layer inside the rectangle. The page needs this only when its own data for the map was cut short (`complete: false` somewhere); otherwise it should work it out in the browser.
+The players a box drawn on the Map page selects, with the rule of `useBoxed` in `src/components/map/parts.ts`: everyone with something of a switched-on layer inside the rectangle. The page needs this only when its own data for the map was cut short (`complete: false` somewhere); otherwise it should work it out in the browser.
 
 | Parameter | Meaning |
 |---|---|

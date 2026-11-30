@@ -43,7 +43,7 @@ LOCAL_UTC_OFFSET_HOURS = 8
 
 # Match Data Score: a human's kill or death counts as logged by both sides when
 # a bot file in the same match has the opposite row at most this many seconds
-# away (same rule as the old scripts/build_match_score.py, removed on 29 Nov 2026).
+# away.
 SCORE_PAIR_SECONDS = 2
 
 # Heatmap layers. The first six are counted per UTC day in heat_cells (their

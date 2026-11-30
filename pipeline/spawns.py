@@ -1,9 +1,7 @@
 """Spawn areas: places where many journeys began.
 
-This reproduces the old public/data/spawn_points.json (deleted 29 Nov 2026,
-its numbers are kept in tests/test_spawns.py), which was made by a one-off
-script in an analysis chat on 28 Nov 2026 and was never added to the repo. The
-rule, as that script ran it:
+This gives exactly the reference spawn areas whose numbers are kept in
+tests/test_spawns.py (OLD_FILE there). The rule:
 
 - A journey's spawn is its first movement sample (Position or BotPosition),
   earliest time first.
@@ -19,9 +17,9 @@ rule, as that script ran it:
   position. Ids are H1, H2... and B1, B2..., most starts first.
 
 The walking order decides which points group together, so it is copied
-exactly, ties included: the old script sorted with numpy's default (not
-stable) quicksort over files listed in file name order, and this does the
-same. The test in tests/test_spawns.py checks the result against the file's numbers.
+exactly, ties included: the points are sorted with numpy's default (not
+stable) quicksort over files listed in file name order, as the reference
+areas were. tests/test_spawns.py checks the result against their numbers.
 
 For human areas we also count how the journeys ended: died (a death row),
 died in the first 3 minutes of their file, and, when the inferred layer is
@@ -39,8 +37,8 @@ from .transform import Clean
 SPAWN_RADIUS = 25.0     # world units
 SPAWN_MIN_STARTS = 3    # journeys
 EARLY_DEATH_SECONDS = 180
-# The old file stored centres on a 1024 pixel grid; we keep that column for
-# comparison and serve the exact centre as u, v.
+# The reference areas store centres on a 1024 pixel grid; we keep that column
+# for comparison and serve the exact centre as u, v.
 OLD_GRID = 1024
 
 
@@ -81,7 +79,7 @@ def build_spawn_areas(clean: Clean, cfg: C.Config, outcomes: dict[tuple, str] | 
     j["human_like"] = j["is_bot"].to_numpy() & human_style
 
     # Humans of every map were sorted together by the time of their file's first
-    # row (numpy's default quicksort, as the old script), then split by map.
+    # row (numpy's default quicksort, as the reference areas), then split by map.
     humans = j[~j["is_bot"]].reset_index(drop=True)
     humans = humans.iloc[np.argsort(humans["t0_abs"].to_numpy())]
 
@@ -98,7 +96,7 @@ def build_spawn_areas(clean: Clean, cfg: C.Config, outcomes: dict[tuple, str] | 
                 counts = np.array([np.sum(np.hypot(*(pts - q).T) < SPAWN_RADIUS) for q in pts], dtype=int)
                 labels = _greedy(pts, np.argsort(-counts))
             g = g.assign(label=labels)
-            # the old script ranked human groups by their label as text ("Am10" before "Am2")
+            # human groups are ranked by their label as text ("Am10" before "Am2"), as in the reference areas
             groups = sorted(g.groupby("label"), key=lambda kv: f"{map_id[:2]}{kv[0]}" if actor == "human" else kv[0])
             areas = []
             for _, members in groups:

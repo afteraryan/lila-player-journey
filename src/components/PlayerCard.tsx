@@ -51,8 +51,8 @@ function byMinute(j: Span, events: Ev[]): { minute: number; rows: Row[]; bar: st
   return out;
 }
 
-// The card's sizes in pixels, as set in globals.css (.jcard and .jc-*). They are needed to know how tall a
-// player's card will be before it is drawn.
+// The card's sizes in pixels, as set in styles/18-map-player-card.css (.jcard and .jc-*). They are
+// needed to know how tall a player's card will be before it is drawn.
 const TOP_H = 42 + 48 + 18; // the tabs, the day/time/counts line, the list's own padding
 const ROW_H = 28;
 const BLOCK_GAP = 5;

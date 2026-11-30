@@ -1,8 +1,7 @@
-"""Spawn areas: the pipeline must give the same areas the Map page drew before
-it read the database. Those areas were the file public/data/spawn_points.json,
-deleted on 29 Nov 2026 when the website moved onto the database; its numbers
-are kept below (OLD_FILE, copied from the file at commit a5199af) so the test
-still checks that the pipeline reproduces them, without the file. The other
+"""Spawn areas: the pipeline must give the reference spawn areas whose numbers
+are kept below (OLD_FILE, copied at commit a5199af from the spawn areas file
+the Map page first drew from), so the test checks that the pipeline
+reproduces them exactly. The other
 tests check the areas against the clean tables. Skipped when the zip is not
 present. Set LILA_RAW_ZIP to use a zip somewhere else (for example from a git
 worktree)."""
@@ -21,7 +20,7 @@ from pipeline.validate import check_spawn_areas
 ZIP = Path(os.environ.get("LILA_RAW_ZIP") or REPO_DIR / "data" / "raw" / "player_data.zip")
 pytestmark = pytest.mark.skipif(not ZIP.exists(), reason="data/raw/player_data.zip not present")
 
-# The old file, per map: journeys of each actor, then one row per area:
+# The reference areas, per map: journeys of each actor, then one row per area:
 # (id, actor, starts, px, py, world_x, world_z, died, died_first_3_min, reached_exit, disappeared)
 # px, py are the centre on a 1024 pixel grid; the outcome counts are None for bot areas.
 OLD_FILE = {

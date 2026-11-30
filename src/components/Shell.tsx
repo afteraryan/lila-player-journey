@@ -55,7 +55,7 @@ function Logo() {
   );
 }
 
-/** Ctrl + K: find a match by its ID */
+/** Ctrl + K: find a match by its ID or its map's name */
 function Palette({ onClose }: { onClose: () => void }) {
   const meta = useMeta();
   const router = useRouter();
