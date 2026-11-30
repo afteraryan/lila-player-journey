@@ -52,7 +52,7 @@ export function MapsTab({ match, info, md, type, hrefFor }: { match: Match; info
         for (const j of js) {
           const s = j.segs[0];
           // the pins point at the spot with their tip, so they are lifted by half their height
-          if (s) stamp(ctx, "first", m.X(s[0]), m.Y(s[1]) - 9);
+          stamp(ctx, "first", m.X(s ? s[0] : j.fu), m.Y(s ? s[1] : j.fv) - 9);
           if (j.died) stamp(ctx, j.died === 2 ? "storm" : "death", m.X(j.endU), m.Y(j.endV));
           else stamp(ctx, "last", m.X(j.endU), m.Y(j.endV) - 9);
         }

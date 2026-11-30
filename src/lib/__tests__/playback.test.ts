@@ -63,10 +63,6 @@ describe("posAt", () => {
     expect(posAt(j, 107)).toEqual({ u: 600, v: 500, state: "gap" });
     expect(posAt(j, 110)).toEqual({ u: 610, v: 505, state: "dead" });
   });
-
-  it("gives nothing for a journey without movement samples", () => {
-    expect(posAt(journey({ segs: [], times: [] }), 50)).toBeNull();
-  });
 });
 
 describe("trailTo", () => {
@@ -90,5 +86,29 @@ describe("routeLength", () => {
   it("adds up the segments in metres and does not count the jump across a gap", () => {
     // 100 + 100 + 100 map units, and the map is 900 m across its 10000 units
     expect(routeLength(journey(), 900)).toBeCloseTo(27);
+  });
+});
+
+describe("posAt with a single position sample (no route)", () => {
+  const single = (over: Partial<Journey> = {}) => journey({ segs: [], times: [], firstT: 0, lastT: 0, fu: 40, fv: 60, endT: 0, endU: 40, endV: 60, ...over });
+
+  it("holds a player who was later killed at their one spot until the death", () => {
+    const j = single({ died: 1, endT: 75, endU: 40, endV: 62 });
+    expect(posAt(j, 0)).toEqual({ u: 40, v: 60, state: "gap" });
+    expect(posAt(j, 74)).toEqual({ u: 40, v: 60, state: "gap" });
+    expect(posAt(j, 75)).toEqual({ u: 40, v: 62, state: "dead" });
+  });
+
+  it("gives nothing before the sample", () => {
+    expect(posAt(single({ firstT: 10, lastT: 10 }), 5)).toBeNull();
+  });
+
+  it("shows a player with no death as gone after the sample", () => {
+    expect(posAt(single(), 0)?.state).toBe("gap");
+    expect(posAt(single(), 30)).toEqual({ u: 40, v: 60, state: "left" });
+  });
+
+  it("has no trail", () => {
+    expect(trailTo(single(), 30)).toEqual([]);
   });
 });
