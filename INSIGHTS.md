@@ -51,7 +51,7 @@ All 554 Ambrose Valley matches, by spawn point:
 
 ### Why it matters for level design
 
-The spawn is the one thing a player does not choose, and it decides their first minute. 43% of players in this data never play a second match, and loot near spawns is the cheapest lever on that number.
+43.3% of players never play a second match. Getting loot closer to spawns 1 and 6 could bring that number down.
 
 ## Insight 2: Lockdown gives players the least loot, and it is the map, not the players
 
