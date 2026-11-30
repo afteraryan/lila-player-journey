@@ -10,12 +10,12 @@ Three things learned about LILA BLACK by using the tool.
 
 ### What caught my eye
 
-- [106 of the 245 players played exactly one match](https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJtYXRjaGVzIiwib3AiOiJlcSIsImEiOiIxIiwiYiI6IiJ9XX0sImEiOltdLCJiIjpbXSwicCI6W10sIm8iOjAsInMiOlsibWF0Y2hlcyIsLTFdLCJtIjpudWxsLCJkIjoiYWxsIiwiayI6IjExMCIsImYiOnt9fQ).
-- On Ambrose Valley, some spawn points are much further from loot than others.
+- [106 of the 245 players][one-match] played exactly one match. [The other 139][second-match] played more.
+- On Ambrose Valley, some spawn points are much further from [where players pick up loot][heat-loot] than others.
 
 ### Backing it up
 
-First match of the 237 players first seen on 10 to 13 Feb:
+First match of the 237 players first seen on 10 to 13 Feb ([both groups on the Users page][loot-groups]):
 
 | First item picked up | Players | Played a second match |
 |---|---|---|
@@ -59,8 +59,8 @@ The spawn is the one thing a player does not choose, and it decides their first 
 
 ### What caught my eye
 
-- Players picked up 2,047 items in Lockdown's 170 matches, against 9,791 in Ambrose Valley's 554.
-- The storm killed 17 players on each of the two maps, though Ambrose Valley has more than three times the matches.
+- [Lockdown's 79 players][lockdown-players] picked up 2,047 items in 170 matches, against 9,791 in Ambrose Valley's 554.
+- The storm killed 17 players on each of the two maps, though Ambrose Valley has more than three times the matches ([everyone the storm killed][storm]).
 
 ### Backing it up
 
@@ -76,7 +76,7 @@ The spawn is the one thing a player does not choose, and it decides their first 
 - Both the no-loot gap and the storm gap are too large to be luck.
 - It is not shorter matches: Lockdown matches are longer.
 - It is not only early deaths: among players alive past minute 3, 9 of 137 found nothing on Lockdown, against 4 of 466.
-- It is not weaker players: the 55 players who played both maps have a median of 20 items a match on Ambrose Valley and 11 on Lockdown.
+- It is not weaker players: [the 55 players who played both maps][both-maps] have a median of 20 items a match on Ambrose Valley and 11 on Lockdown.
 - Limit: the data does not say whether a player chose the map. Grand Rift (57 matches) is too small to judge.
 
 ### What to do about it
@@ -95,7 +95,7 @@ Lockdown is the second most played map and pays players about two thirds of what
 
 ### What caught my eye
 
-- Early deaths crowd around a few spawn points and leave the others almost clear.
+- [On the map][map], early deaths crowd around a few spawn points and leave the others almost clear.
 - On Lockdown, deaths also pile up in the compound east of the centre (minimap pixel 640, 538).
 
 ### Backing it up
@@ -111,6 +111,7 @@ Players dead within 3 minutes of starting:
 - Ambrose Valley spawn 6 is firm: 57 different players, and the same on every full day (8 of 20, 7 of 22, 6 of 15, 6 of 12). The Lockdown spawns rest on 12 and 13 players, so read them as a strong lead.
 - An early death costs the match: a median of 2 items looted, against 13 for players who die later.
 - The Lockdown compound: after minute 3, one square of 50 by 50 units holds 12 of the map's 47 combat deaths, by 9 different players. The time players spend there predicts 3.2, and 12 is too many to be luck.
+- Watch it happen. Ambrose Valley spawn 6: [the 26 players][spawn6-ambrose], matches [1][m-a6-1], [2][m-a6-2], [3][m-a6-3]. Lockdown spawns 6 and 8: [the 11 players][spawns-lockdown], matches [1][m-l6-1], [2][m-l6-2], [3][m-l8-1], [4][m-l8-2]. The compound: matches [1][m-c-1], [2][m-c-2], [3][m-c-3].
 - Limit: dying early does not make players leave. 67 of 129 played again within 30 minutes, against 333 of 650 after any other match. This is about fairness, not retention.
 
 ### What to do about it
@@ -124,3 +125,25 @@ Players dead within 3 minutes of starting:
 ### Why a level designer should care
 
 A map should be hard where the designer chose, not by accident of where a player starts. A player placed at one of these three spawns is three to four times as likely to be dead inside 3 minutes as a player placed anywhere else on the same map.
+
+<!-- Links into the tool. A Users link carries its filter or its list of players after "#view=". -->
+[one-match]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJtYXRjaGVzIiwib3AiOiJlcSIsImEiOiIxIiwiYiI6IiJ9XX0sImEiOltdLCJiIjpbXSwicCI6W10sIm8iOjAsInMiOlsibWF0Y2hlcyIsLTFdLCJtIjpudWxsLCJkIjoiYWxsIiwiayI6IjExMCIsImYiOnt9fQ
+[second-match]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJtYXRjaGVzIiwib3AiOiJnZSIsImEiOiIyIiwiYiI6IiJ9XX0sImEiOltdLCJiIjpbXSwicCI6W10sIm8iOjAsInMiOlsibWF0Y2hlcyIsLTFdLCJtIjpudWxsLCJkIjoiYWxsIiwiayI6IjExMCIsImYiOnt9fQ
+[loot-groups]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W119LCJhIjpbIjAwZjAyZTcwIiwiMDM2NDE2NDIiLCIwMzY2OTJiNCIsIjA3MGNjMWM1IiwiMDc1MGZlNDciLCIwODBhZjE4MCIsIjBkMWQ0YTUxIiwiMGU1ZmIxZTciLCIwZWNhOGViYiIsIjEwNjQ4YWEzIiwiMTJiODI5MWEiLCIxM2QxZWZjZSIsIjE2NGE4OWZhIiwiMTdmZmZiZTIiLCIxYTk1OTNhNCIsIjFiNDRkNWNkIiwiMjM5ZTE3NzAiLCIyM2Y0ZWJkNiIsIjI4MDNmNGIyIiwiMjg5OGVlNzAiLCIyOTgwZjJjMSIsIjJhMDcwY2QwIiwiMmIyNDUwZWIiLCIyYzU1MTc1NyIsIjJkZWUyZjU5IiwiMmYyMmNjMTgiLCIzNjI5MjU3MSIsIjM3M2MwZWM1IiwiMzc2ODdmOTIiLCIzOGYyYmFkYyIsIjNjNWMxZTU1IiwiNDA5ZjBhZTciLCI0MTUwMzQxMyIsIjQzMTM5YmRlIiwiNDNlYmMyNGMiLCI0NzUxOTQxZiIsIjQ4ODMyOTE2IiwiNGVjZWI2ODkiLCI0ZjFhNGNlMSIsIjUyMTA0MmI4IiwiNTQwZmY2ZmIiLCI1NTA4ZjY4OSIsIjU2NmY2MmNjIiwiNWI3MjBlOWMiLCI1ZDVjNTNhYSIsIjVmMWFlNDk4IiwiNjE2NzFjODgiLCI2MzIxMDA2MCIsIjYzYjkzMzM5IiwiNjQ0MGQwOWIiLCI2NDg1NzliMiIsIjY3N2FhNjMyIiwiNjg4Y2IyZTQiLCI2YTYxZGM1NiIsIjZjMTYzNTJkIiwiNmY0MmI3OTkiLCI3MTM1MzFkMSIsIjc0N2EzODdkIiwiNzQ4ODkyYTgiLCI3NjA0YjJlYyIsIjc2ZDZiYmRmIiwiNzZlNWVlMjQiLCI3ODlmOGEwYiIsIjc4ZjA0ZTAzIiwiN2Q3ZmYxOWEiLCI4MGQ2NDYyNyIsIjgxZDkyOWIwIiwiODNkY2U3YWUiLCI4M2Y5MzVlMSIsIjg4Yjg3ZmU5IiwiOGExMGQ0OGIiLCI4YWZiNmVhNiIsIjkyYWE2NjlmIiwiOTJjMTc1MDkiLCI5M2U2MmNmMyIsIjk0ZDA0MmNiIiwiOTVhZjk3M2UiLCI5ODkwYjdiMCIsIjk5YTAwYmY5IiwiOTlkZjNkMjgiLCI5YTE2MDk1NiIsIjllMTg3MDk4IiwiYTA3MzhjN2MiLCJhMWQzNjBjMCIsImEzNmEyMzdlIiwiYTM4NzVmYTkiLCJhNDYwOTc1MyIsImE1NzNjZTEyIiwiYTU4YjRhNWYiLCJhYjM1Nzk0ZSIsImFjOWQ1MGU2IiwiYWNkNTM1MzciLCJiMjM2NWYyMCIsImIzZmFiNGI2IiwiYjVjOTAwODciLCJiN2ZmODUxYSIsImI4MWIwNzUzIiwiYjgxYjE0MTMiLCJiYmFiMzMzYyIsImJiZTM1NTU0IiwiYmMyNGNjMGIiLCJiZGQyNzQ4NCIsImJmNWJlMGYxIiwiYzQyNzNkYTAiLCJjNTBiN2JjNyIsImM1MGQ1NjU5IiwiYzY3NDI5ZDAiLCJjODMwZDhkNSIsImM4NDU4ODU1IiwiY2NhNzMzNjIiLCJjY2ZiNTM3MCIsImNkZDgzMWQ0IiwiZDE1ZTg3ZmQiLCJkMmY0ZWM0MiIsImQ5MGUzZTdlIiwiZGFhZGRkZjMiLCJkZmU0NDY2YiIsImUxY2YwMmQzIiwiZTQxYzk2OTMiLCJlYWVkZDhlMiIsImVjY2QxZGMwIiwiZWY4NTYwNDQiLCJmMGYxNjcwYSIsImYzOWQxYzJlIiwiZjNiZDIwOGYiLCJmM2NmNmViZCIsImY1OGJkODkwIiwiZjVjM2UzZGUiLCJmN2QzOGRmZiIsImZhYzZjOGVjIiwiZmIwNjM5MTgiLCJmY2I3YTc5OSJdLCJiIjpbIjAwMTljNTgyIiwiMDFiMWQyMDgiLCIwMmJkZjgwMCIsIjA0OTI2NDg2IiwiMDUzY2FlMGUiLCIwNjBhNTE3MyIsIjA5MDA5Mjk2IiwiMGIyNjA2MjkiLCIwZTA3MDI3MSIsIjE1ZTRjNWFhIiwiMTY3NDUyZWQiLCIxOTNkMDczNiIsIjFhZmU1NDU2IiwiMWQyZjQ4MGYiLCIxZGUwNWY2YyIsIjFmNjJlMDE4IiwiMjRiZDIxMGQiLCIyOGYzYjdkMiIsIjMwNjJkODY1IiwiMzRhYjI3MjYiLCIzNTBhZjRhYiIsIjNhODhiMTc4IiwiM2MzM2ZmN2YiLCIzZTg4YzJhYSIsIjNlZGUwNjJjIiwiNDMyOGU5MzEiLCI0NGIyZjFjNyIsIjQ3ZTVmMDZlIiwiNDg0ZDAyN2IiLCI0ZjRlMzEyZCIsIjU0YzhjMmI0IiwiNTc4N2RlNzUiLCI1OGMxMjNmYSIsIjVhMjI1MzUyIiwiNjMxNzIwMGMiLCI2NmNhMWE2NSIsIjY3MDhlMjZlIiwiNjg5ZWQzOGYiLCI2OWRhNDAzYiIsIjZjYzM1NTBhIiwiNzI4OWVhMzUiLCI3MzYxNjA4NCIsIjczY2M4YjA0IiwiNzU0MjA1NzgiLCI3Nzc4MjY3YiIsIjc3ZjNhMTVmIiwiN2E5OWQ0OWIiLCI4MTUyYThhMCIsIjgzYzVlZmI3IiwiODZiMDE5YjkiLCI4YTViOTQyOCIsIjhkMDExMjg0IiwiOTA4MmNhMzIiLCI5MTZiYTU3NyIsIjkyNzkwZDFhIiwiOTcxNDhhYzgiLCI5NzY1N2Q3YSIsIjk3OWE0NzEyIiwiOThkZTVhYjMiLCI5YjU3ZjAwOCIsIjljNGVjODJiIiwiOWRmNTBkNmEiLCJhMDMxNjM5ZiIsImExZjE5ZGQxIiwiYTViMjczNzgiLCJhNjUyYjM1MCIsImE2NTQzYTQ3IiwiYTczMzBmZmQiLCJhODIxNWNkZiIsImFhNjZiNzEyIiwiYWQ0YWIzMGQiLCJhZGUzNTk1ZiIsImFmMWM0NmY0IiwiYjEwMWQ3YWIiLCJiMTViYjAzMiIsImIxYWNiZTAxIiwiYjIzZThkODIiLCJiMzM0MGNjNSIsImI0MTMxYzA5IiwiYjViNWI2YmUiLCJiNjljYTlkNiIsImI3MTQ0MzI2IiwiYjljMGQ5YjAiLCJiZjIzMTBiMiIsImMyMTM0NmU1IiwiYzUxMTI1MmMiLCJjYzUyZjllZCIsImNkNDNjZjE3IiwiY2ZhMDNlOWYiLCJkMGE0ZjU3MiIsImQ2OGRhOTEwIiwiZDY5ZjQ0NzciLCJkN2UzMzlhOSIsImQ4NDEzNTRkIiwiZGI0NTRhMzUiLCJlN2FjMDEzOCIsImVhYmM5ZTA0IiwiZjI1OWMwYjEiLCJmMzM0YzIzNiIsImY0ZTA3MmZhIiwiZjY4MjlhNjYiLCJmYmY2YWJhZiIsImZmMjExZWEyIiwiZmY0MzZiZmUiLCJmZmUwNWYzYSJdLCJwIjpbXSwibyI6MSwicyI6WyJtYXRjaGVzIiwtMV0sIm0iOm51bGwsImQiOiJmaXJzdCIsImsiOiIxMTAiLCJmIjp7fX0
+[lockdown-players]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJtYXAiLCJvcCI6InBsYXllZCIsImEiOiJMb2NrZG93biIsImIiOiIifV19LCJhIjpbXSwiYiI6W10sInAiOltdLCJvIjowLCJzIjpbIm1hdGNoZXMiLC0xXSwibSI6IkxvY2tkb3duIiwiZCI6ImFsbCIsImsiOiIxMTAiLCJmIjp7fX0
+[both-maps]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJtYXAiLCJvcCI6InBsYXllZCIsImEiOiJMb2NrZG93biIsImIiOiIifSx7ImZpZWxkIjoibWFwIiwib3AiOiJwbGF5ZWQiLCJhIjoiQW1icm9zZVZhbGxleSIsImIiOiIifV19LCJhIjpbXSwiYiI6W10sInAiOltdLCJvIjowLCJzIjpbIm1hdGNoZXMiLC0xXSwibSI6IkxvY2tkb3duIiwiZCI6ImFsbCIsImsiOiIxMTAiLCJmIjp7fX0
+[storm]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJieVN0b3JtIiwib3AiOiJnZSIsImEiOiIxIiwiYiI6IiJ9XX0sImEiOltdLCJiIjpbXSwicCI6W10sIm8iOjAsInMiOlsibWF0Y2hlcyIsLTFdLCJtIjoiTG9ja2Rvd24iLCJkIjoiYWxsIiwiayI6IjExMCIsImYiOnt9fQ
+[spawn6-ambrose]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W119LCJhIjpbIjAwMTljNTgyIiwiMDUzY2FlMGUiLCIwNjBhNTE3MyIsIjBlNWZiMWU3IiwiMjRiZDIxMGQiLCIyODAzZjRiMiIsIjQ0YjJmMWM3IiwiNGYxYTRjZTEiLCI1Nzg3ZGU3NSIsIjY2Y2ExYTY1IiwiNzM2MTYwODQiLCI4OGI4N2ZlOSIsIjk0ZDA0MmNiIiwiOTlhMDBiZjkiLCJhMWQzNjBjMCIsImE2NTJiMzUwIiwiYTY1NDNhNDciLCJiMWFjYmUwMSIsImIzMzQwY2M1IiwiYjViNWI2YmUiLCJiYmUzNTU1NCIsImM0MjczZGEwIiwiYzg0NTg4NTUiLCJjZmEwM2U5ZiIsImQ3ZTMzOWE5IiwiZTdhYzAxMzgiXSwiYiI6W10sInAiOltdLCJvIjoxLCJzIjpbIm1hdGNoZXMiLC0xXSwibSI6IkFtYnJvc2VWYWxsZXkiLCJkIjoiYWxsIiwiayI6IjExMCIsImYiOnt9fQ
+[spawns-lockdown]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W119LCJhIjpbIjBlMDcwMjcxIiwiMmRlZTJmNTkiLCI2ODhjYjJlNCIsIjc4ZjA0ZTAzIiwiODZiMDE5YjkiLCI4ZDAxMTI4NCIsImEzODc1ZmE5IiwiYjMzNDBjYzUiLCJiNjljYTlkNiIsImI3MTQ0MzI2IiwiZmJmNmFiYWYiXSwiYiI6W10sInAiOltdLCJvIjoxLCJzIjpbIm1hdGNoZXMiLC0xXSwibSI6IkxvY2tkb3duIiwiZCI6ImFsbCIsImsiOiIxMTAiLCJmIjp7fX0
+[m-a6-1]: https://afterlilablack.afteraryan.com/matches/8e942dbd-50e4-45b4-850f-d74de6224341/live-map?p=0
+[m-a6-2]: https://afterlilablack.afteraryan.com/matches/341635f7-f13a-4f88-80e9-f5ca6375c65b/live-map?p=0
+[m-a6-3]: https://afterlilablack.afteraryan.com/matches/9b982ee6-e84b-4133-93f6-16725fca348f/live-map?p=0
+[m-l6-1]: https://afterlilablack.afteraryan.com/matches/6284f5e8-99dd-4ffe-b1d1-62c39e996d14/live-map?p=0
+[m-l6-2]: https://afterlilablack.afteraryan.com/matches/64354063-f8cc-4035-8013-713a2a7c10fe/live-map?p=0
+[m-l8-1]: https://afterlilablack.afteraryan.com/matches/23d55098-ceb8-4ead-b430-8185dff2ae34/live-map?p=0
+[m-l8-2]: https://afterlilablack.afteraryan.com/matches/641ef02f-8e07-425e-8c47-6f420c5be14b/live-map?p=0
+[m-c-1]: https://afterlilablack.afteraryan.com/matches/8e19ad14-1896-4c66-af41-2e07a513c673/live-map?p=0
+[m-c-2]: https://afterlilablack.afteraryan.com/matches/101e9757-9f62-4457-abbd-b84bc04319f4/live-map?p=0
+[m-c-3]: https://afterlilablack.afteraryan.com/matches/6673fc79-015c-4607-aeeb-4328d8fbbfb6/live-map?p=0
+[map]: https://afterlilablack.afteraryan.com/map
+[heat-loot]: https://afterlilablack.afteraryan.com/heatmaps/loot-pickups
