@@ -38,7 +38,7 @@ from .config import REPO_DIR, load_config
 from .extract import read_source
 from .transform import Clean, drop_content_written_twice, drop_duplicate_files, transform
 
-# --- thresholds (from the analysis written up in INSIGHTS.md) ----------------------
+# --- thresholds (from the analysis written up in RAW_INSIGHTS.md) ----------------------
 
 # Two last positions of surviving players closer than this (world units, ground
 # plane) belong to the same end spot. Real exit groups are about 2 units across.

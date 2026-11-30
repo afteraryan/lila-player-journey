@@ -6,7 +6,7 @@ Status: the data pipeline, database and API are done and live, and every page of
 
 - Live URL: https://afterlilablack.afteraryan.com
 - How it was designed and why: `DECISIONS.md` (each decision with its reasons and the options that lost; the one-page `ARCHITECTURE.md` is not written yet)
-- What the data showed about the game: `INSIGHTS.md` (working notes, in progress)
+- What the data showed about the game: `INSIGHTS.md` (three insights, not written yet) and `RAW_INSIGHTS.md` (the working notes behind them)
 
 ## How it works
 
@@ -222,6 +222,7 @@ data/raw/         the zip LILA provided, untouched
 .github/workflows/ci.yml   the checks that run on every pull request
 PHASES.md         the build log: what was done in each phase and what was learned
 DECISIONS.md      what was decided, by whom, and why the other options lost
-INSIGHTS.md       what the data shows about the game (working notes)
+INSIGHTS.md       three insights about the game (not written yet)
+RAW_INSIGHTS.md   working notes on what the data shows about the game
 REVIEWS.md        reviews of the build against LILA's checklist
 ```

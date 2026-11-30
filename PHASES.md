@@ -373,5 +373,5 @@ Things we know about but have not put in a phase.
 - Make the repo public (or share it with LILA) before submitting. It is private since 27 Nov 2026.
 - Bigger map pictures (4096 px) if zooming in looks blurry.
 - Load one day at a time (needs loading keyed by match, because of quirk 13).
-- Retention research (Aryan, 28 Nov 2026, "we'll come to this later"): what makes players come back match after match, and what kills their motivation. Starting facts are in INSIGHTS.md, "Players who disappear mid-match".
+- Retention research (Aryan, 28 Nov 2026, "we'll come to this later"): what makes players come back match after match, and what kills their motivation. Starting facts are in RAW_INSIGHTS.md, "Players who disappear mid-match".
 - Code quality, not done in the clean-up because each can change behaviour or looks and needs its own visual check: merge the duplicated helpers (click-outside effects, sortable headers, the two saved-choices stores, the two player cards); move `Inferred.tsx`'s inline styles to CSS; replace `<img>` with `next/image`; merge the duplicated calendar blocks in `src/app/styles/`.
