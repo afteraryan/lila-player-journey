@@ -5,6 +5,9 @@
  * cannot be thrown off screen. Positions are in map units: 0 to 10000 from the left and top edge.
  */
 
+import { edgeMask } from "./mapimage";
+import { drawPill } from "./mappill";
+
 export type Tool = "pointer" | "rect" | "measure";
 export interface Area {
   u0: number;
@@ -27,72 +30,6 @@ const MAX_ZOOM = 16;
 const FLY_MS = 420; // ms, the shortest glide to a box of the map (fitBox)
 const FLY_MS_PER_ZOOM = 160; // ms more for every doubling or halving of the zoom, up to two
 const BACKDROP = "#2b2b2b";
-
-/**
- * The minimaps are drawn on a black square. This finds the black that touches the border of the
- * picture and returns a soft mask that hides it, so the map sits on the backdrop without a box.
- */
-function edgeMask(img: HTMLImageElement): HTMLCanvasElement {
-  const N = 512;
-  const cv = document.createElement("canvas");
-  cv.width = cv.height = N;
-  const c = cv.getContext("2d", { willReadFrequently: true })!;
-  c.drawImage(img, 0, 0, N, N);
-  const px = c.getImageData(0, 0, N, N);
-  const d = px.data;
-  const dark = (i: number) => d[i * 4] < 14 && d[i * 4 + 1] < 14 && d[i * 4 + 2] < 14;
-  const out = new Uint8Array(N * N);
-  const stack: number[] = [];
-  const push = (i: number) => {
-    if (!out[i] && dark(i)) {
-      out[i] = 1;
-      stack.push(i);
-    }
-  };
-  for (let i = 0; i < N; i++) {
-    push(i);
-    push((N - 1) * N + i);
-    push(i * N);
-    push(i * N + N - 1);
-  }
-  while (stack.length) {
-    const i = stack.pop()!;
-    const x = i % N;
-    if (x > 0) push(i - 1);
-    if (x < N - 1) push(i + 1);
-    if (i >= N) push(i - N);
-    if (i < N * (N - 1)) push(i + N);
-  }
-  // soften: average over a small window, then keep only the inner half so no black rim is left
-  const R = 3;
-  const tmp = new Float32Array(N * N),
-    soft = new Float32Array(N * N);
-  for (let y = 0; y < N; y++)
-    for (let x = 0; x < N; x++) {
-      let a = 0;
-      for (let k = -R; k <= R; k++) {
-        const xx = Math.min(N - 1, Math.max(0, x + k));
-        a += out[y * N + xx] ? 0 : 1;
-      }
-      tmp[y * N + x] = a / (2 * R + 1);
-    }
-  for (let y = 0; y < N; y++)
-    for (let x = 0; x < N; x++) {
-      let a = 0;
-      for (let k = -R; k <= R; k++) {
-        const yy = Math.min(N - 1, Math.max(0, y + k));
-        a += tmp[yy * N + x];
-      }
-      soft[y * N + x] = a / (2 * R + 1);
-    }
-  for (let i = 0; i < N * N; i++) {
-    const t = Math.min(1, Math.max(0, (soft[i] - 0.5) * 2));
-    d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = 255;
-    d[i * 4 + 3] = t * t * (3 - 2 * t) * 255;
-  }
-  c.putImageData(px, 0, 0);
-  return cv;
-}
 
 export class MapView {
   readonly canvas: HTMLCanvasElement;
@@ -484,40 +421,6 @@ export class MapView {
     return { w: this.metresOf(Math.abs(a.u1 - a.u0)), h: this.metresOf(Math.abs(a.v1 - a.v0)) };
   }
 
-  private pill(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, blue: boolean, close: boolean) {
-    ctx.font = "600 11px Inter, system-ui, sans-serif";
-    const tw = ctx.measureText(text).width;
-    const w = tw + 16 + (close ? 18 : 0),
-      h = 20;
-    const px = x - w / 2,
-      py = y - h / 2;
-    ctx.beginPath();
-    ctx.roundRect(px, py, w, h, 6);
-    ctx.fillStyle = blue ? "#2b57e0" : "rgba(29,29,29,0.92)";
-    ctx.fill();
-    if (!blue) {
-      ctx.strokeStyle = "rgba(255,255,255,0.14)";
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-    ctx.fillStyle = "#fff";
-    ctx.textBaseline = "middle";
-    ctx.textAlign = "left";
-    ctx.fillText(text, px + 8, y + 0.5);
-    if (close) {
-      const cx = px + w - 13;
-      ctx.strokeStyle = "rgba(255,255,255,0.7)";
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.moveTo(cx - 3, y - 3);
-      ctx.lineTo(cx + 3, y + 3);
-      ctx.moveTo(cx + 3, y - 3);
-      ctx.lineTo(cx - 3, y + 3);
-      ctx.stroke();
-    }
-    return { x: px, y: py, w, h };
-  }
-
   private paintTools(ctx: CanvasRenderingContext2D) {
     const a = this.sel;
     if (a) {
@@ -567,12 +470,12 @@ export class MapView {
         const sx = (this.X(pts[i]) + this.X(pts[i - 2])) / 2,
           sy = (this.Y(pts[i + 1]) + this.Y(pts[i - 1])) / 2;
         const long = Math.hypot(this.X(pts[i]) - this.X(pts[i - 2]), this.Y(pts[i + 1]) - this.Y(pts[i - 1]));
-        if (segs > 1 && long > 56) this.pill(ctx, this.dist(d), sx, sy, false, false);
+        if (segs > 1 && long > 56) drawPill(ctx, this.dist(d), sx, sy, false, false);
       }
       if (segs >= 1) {
         const ex = this.X(pts[pts.length - 2]),
           ey = this.Y(pts[pts.length - 1]);
-        const r = this.pill(ctx, this.dist(total), ex + 38, ey + 22, !m.done, m.done);
+        const r = drawPill(ctx, this.dist(total), ex + 38, ey + 22, !m.done, m.done);
         if (m.done) this.measPill = r;
       }
     }
