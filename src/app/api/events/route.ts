@@ -1,9 +1,9 @@
 import { sql } from "@/lib/server/db";
-import { canonicalOf, checkFilter, chosen, GROUP_KINDS, GROUPS, groupOf, inRect, MatchIndex, otherIsHuman, readFilter, uvInt } from "@/lib/server/filter";
+import { canonicalOf, checkFilter, chosen, GROUP_KINDS, GROUPS, groupOf, inRect, MatchIndex, otherIsHuman, pickedOnly, pickParam, readFilter, uvInt } from "@/lib/server/filter";
 import { BadRequest, capParam, intParam, json, listOf, oneOf, rectParam, requestParams, route, UV, type Row } from "@/lib/server/http";
 
 /**
- * GET /api/events?map=GrandRift&groups=kill,death,storm&actor=all[&u0=..&v0=..&u1=..&v1=..][&cap=25000][&cell=157][&filter...]
+ * GET /api/events?map=GrandRift&groups=kill,death,storm&actor=all[&u0=..&v0=..&u1=..&v1=..][&cap=25000][&cell=157][&pick=e325a53a.0,...][&filter...]
  * Kills, deaths, storm deaths and loot of a map, following the shared filter.
  *
  * groups: kill (Kill, BotKill), death (Killed, BotKilled), storm
@@ -16,6 +16,9 @@ import { BadRequest, capParam, intParam, json, listOf, oneOf, rectParam, request
  * page can draw groups and ask again, zoomed in, for a smaller rectangle.
  * `counts` always gives, for every group and actor, the rows and their
  * weight (n) inside the filter and rectangle, whatever groups were asked for.
+ *
+ * pick (optional) keeps only the events of the journeys it names
+ * (src/lib/filter.ts, parsePick); counts follow it too.
  *
  * Legacy parameters still work: markers (= groups), limit (= cap), from/to
  * (UTC days).
@@ -47,10 +50,11 @@ async function handler(request: Request) {
     throw new BadRequest(`cell is too small for this rectangle: at most ${MAX_CELLS} cells (128 by 128) in a grouped answer`);
   }
 
-  const where = rect ? sql`e.map_id = ${f.map} and ${inRect("e", rect)}` : sql`e.map_id = ${f.map}`;
+  const pick = pickParam(q, post);
+  const where = rect ? sql`e.map_id = ${f.map} and ${inRect("e", rect)} ${pickedOnly("e", f.map, pick)}` : sql`e.map_id = ${f.map} ${pickedOnly("e", f.map, pick)}`;
 
   const [, countRows] = (await Promise.all([
-    checkFilter(f),
+    checkFilter(f, pick),
     sql`with chosen as (${chosen(f)})
         select e.kind, e.is_bot, count(*)::int as rows, sum(e.n)::int as n
         from events e join chosen c using (match_id)
@@ -76,6 +80,7 @@ async function handler(request: Request) {
     v1: rect ? uvInt(r.v1) : null,
     cap: cap === CAP ? null : cap,
     cell: cell === CELL ? null : cell,
+    pick: pick?.text,
   });
   const base = { map: f.map, groups: GROUPS, total, cap, counts };
 
