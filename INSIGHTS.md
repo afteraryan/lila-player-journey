@@ -72,9 +72,9 @@ All 554 Ambrose Valley matches, by spawn point:
 | Players who played the map a second time | 112 of 217 (51.6%) | 25 of 79 (31.6%) |
 
 - Both the no-loot gap and the storm gap are too large to be luck.
-- It is not shorter matches: Lockdown matches are longer.
-- It is not only early deaths: among players alive past minute 3, 9 of 137 found nothing on Lockdown, against 4 of 466.
-- It is not weaker players: [the 55 players who played both maps][both-maps] have a median of 20 items a match on Ambrose Valley and 11 on Lockdown.
+- Lockdown matches are longer than Ambrose Valley matches, yet players pick up less in them.
+- Among players who survived their first 3 minutes, 9 of 137 still picked up nothing on Lockdown, against 4 of 466 on Ambrose Valley.
+- The same players get less loot on Lockdown: [the 55 players who played both maps][both-maps] pick up a median of 20 items a match on Ambrose Valley and 11 on Lockdown.
 - Limit: the data does not say whether a player chose the map. Grand Rift (57 matches) is too small to judge.
 
 ### Recommended actions
