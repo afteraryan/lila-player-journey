@@ -85,8 +85,9 @@ All 554 Ambrose Valley matches, by spawn point:
   - Lockdown matches with no loot (current: 15.9%)
 - Actions:
   - Raise loot density on Lockdown towards the Ambrose Valley rate, starting where players walk and pick up nothing.
-  - Keep Lockdown out of a new player's first matches until the loot is fixed. 43 of its 79 players had their first match there.
-  - No action on the storm. The data does not show whether more storm deaths on Lockdown are good or bad for players coming back.
+  - Keep Lockdown out of a new player's first matches until the loot is fixed.
+
+**Note:** no action on the storm. The data does not show whether more storm deaths on Lockdown are good or bad for players coming back.
 
 ### Why it matters for level design
 
