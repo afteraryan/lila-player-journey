@@ -48,7 +48,7 @@ All 554 Ambrose Valley matches, by spawn point:
 - Actions:
   - Spawn 1: place loot within 60 seconds' walk of it.
   - Spawn 6: move it, or add cover between it and the loot.
-  - Change one of the two first, and compare the second-match rate of players who start there.
+  - After any change, compare players who start at that spawn before and after: how many pick up an item in their first 60 seconds, and how many play a second match.
 
 ### Why it matters for level design
 
