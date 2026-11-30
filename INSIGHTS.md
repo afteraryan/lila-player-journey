@@ -22,8 +22,6 @@ First match of the 237 players first seen on 10 to 13 Feb ([both groups on the U
 | Within 60 seconds | 132 | 89 (67.4%) |
 | After 60 seconds, or never | 105 | 46 (43.8%) |
 
-The gap is too large to be luck. Dying does not explain it: 94 of 162 who died played again, against 41 of 75 who did not.
-
 All 554 Ambrose Valley matches, by spawn point:
 
 | Spawn | Minimap pixel | Players | First item within 60 seconds | Nearest busy loot spot |
