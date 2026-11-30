@@ -68,8 +68,8 @@ export function scopeLine(info: MapInfo | undefined, s: Scope): string {
 export const LAYERS = [
   { id: "spawnH", name: "Human spawns", group: "Spawn" },
   { id: "spawnB", name: "Bot spawns", group: "Spawn" },
-  { id: "areaH", name: "Human spawn areas", group: "Spawn" },
-  { id: "areaB", name: "Bot spawn areas", group: "Spawn" },
+  { id: "areaH", name: "Human spawn areas", group: "Inferred" },
+  { id: "areaB", name: "Bot spawn areas", group: "Inferred" },
   { id: "killH", name: "Kills by humans", group: "Kills" },
   { id: "killB", name: "Kills by bots", group: "Kills" },
   { id: "deathH", name: "Human deaths", group: "Deaths" },

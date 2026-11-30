@@ -5,7 +5,7 @@
  * are in src/lib/inferred.ts. Nothing here changes how LILA's own layers look.
  */
 import { CheckIcon } from "@heroicons/react/16/solid";
-import { useEffect, useMemo, type CSSProperties } from "react";
+import { useEffect, useMemo, type CSSProperties, type ReactNode } from "react";
 import type { Journey } from "@/lib/data";
 import {
   CONFIDENCE_WORDS,
@@ -219,6 +219,7 @@ export function InfIcon({ id, size = 24 }: { id: InfLayerId; size?: number }) {
  */
 export function InferredPanel({
   st,
+  lead,
   counts,
   busy,
   error,
@@ -226,6 +227,8 @@ export function InferredPanel({
   disabled,
 }: {
   st: InfState;
+  /** rows drawn first inside the group (the spawn areas), greyed out with the rest when the master switch is off */
+  lead?: ReactNode;
   /** every count for the chosen matches (/api/counts), null until it has arrived */
   counts: Record<string, number> | null;
   /** the inferred layer is loading: spinners where the counts of the layers that are on sit */
@@ -250,6 +253,11 @@ export function InferredPanel({
         <div style={{ margin: "4px 8px 6px" }}>
           <LoadError what="The inferred layer" error={error} onRetry={onRetry} />
         </div>
+      ) : null}
+      {lead ? (
+        <fieldset style={{ ...S.rows, opacity: !st.all ? 0.4 : 1 }} disabled={!st.all}>
+          {lead}
+        </fieldset>
       ) : null}
       <fieldset style={{ ...S.rows, opacity: !st.all || missing ? 0.4 : 1 }} disabled={!st.all || missing}>
         {INF_LAYERS.map((l) => (

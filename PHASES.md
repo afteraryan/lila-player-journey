@@ -279,6 +279,8 @@ Added 30 Nov 2026 (branch `after-live-check-fixes`): fixes from a test of the li
 - Done: DECISIONS.md "Performance numbers" has the numbers measured on the live site after the merge, labelled apart from the local ones.
 - Pending: confirm the `/api/meta` headers on Vercel after the merge (commands in DECISIONS.md). Scenarios 3 to 12 were not measured on the live site.
 
+Added 30 Nov 2026 (branch `spawn-areas-in-inferred`): the Human and Bot spawn areas rows sit in the Inferred group of the Map side panel, not in Spawn, on Aryan's decision (spawn areas are inferred data). Not yet looked at in a browser.
+
 Added 30 Nov 2026 (branch `remove-match-statistics-and-leaderboard`): the Statistics and Leaderboard tabs of the match page are removed, on Aryan's decision.
 
 - Done: a match page has two tabs, Live Map and Maps. The Statistics and Leaderboard screens and all code only they used are deleted (components, the note about kills with no victim file, the leaderboard's loading rows, their CSS rules). Live Map and Maps are unchanged.
