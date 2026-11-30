@@ -102,13 +102,37 @@ Only 31.6% of players who try Lockdown play it again, against 51.6% on Ambrose V
 
 ### Evidence
 
-Players dead within 3 minutes of starting:
+Players dead within 3 minutes of starting, by spawn point.
 
-| Map | Spawn | Minimap pixel | Dead within 3 minutes | Every other spawn on the map |
-|---|---|---|---|---|
-| Ambrose Valley | 6 | 258, 704 | 27 of 71 (38.0%) | 61 of 483 (12.6%) |
-| Lockdown | 6 and 8 | 387, 424 and 274, 318 | 16 of 30 (53.3%) | 17 of 140 (12.1%) |
+Ambrose Valley:
 
+| Spawn | Minimap pixel | Players | Dead within 3 minutes |
+|---|---|---|---|
+| 6 | 258, 704 | 71 | 27 (38.0%) |
+| 2 | 688, 237 | 84 | 15 (17.9%) |
+| 1 | 725, 540 | 86 | 14 (16.3%) |
+| 5 | 225, 104 | 75 | 10 (13.3%) |
+| 7 | 83, 882 | 67 | 8 (11.9%) |
+| 3 | 60, 485 | 79 | 8 (10.1%) |
+| 4 | 301, 902 | 77 | 6 (7.8%) |
+| 8 | 104, 897 | 15 | 0 (0.0%) |
+
+Lockdown:
+
+| Spawn | Minimap pixel | Players | Dead within 3 minutes |
+|---|---|---|---|
+| 6 | 387, 424 | 17 | 10 (58.8%) |
+| 8 | 274, 318 | 13 | 6 (46.2%) |
+| 3 | 156, 374 | 24 | 4 (16.7%) |
+| 9 | 332, 774 | 12 | 2 (16.7%) |
+| 4 | 729, 290 | 19 | 3 (15.8%) |
+| 1 | 424, 289 | 27 | 4 (14.8%) |
+| 7 | 802, 555 | 14 | 2 (14.3%) |
+| 5 | 653, 189 | 19 | 1 (5.3%) |
+| 2 | 149, 640 | 25 | 1 (4.0%) |
+
+- Ambrose Valley spawn 6: 27 of 71 (38.0%), against 61 of 483 (12.6%) at every other spawn.
+- Lockdown spawns 6 and 8: 16 of 30 (53.3%), against 17 of 140 (12.1%) at every other spawn.
 - Both gaps are too large to be luck.
 - Ambrose Valley spawn 6 is firm: 57 different players, and the same on every full day (8 of 20, 7 of 22, 6 of 15, 6 of 12). The Lockdown spawns rest on 12 and 13 players, so read them as a strong lead.
 - An early death costs the match: a median of 2 items looted, against 13 for players who die later.
