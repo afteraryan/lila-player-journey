@@ -1,28 +1,37 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { XMarkIcon } from "@heroicons/react/20/solid";
 import { dayDate, getMatch, getMeta, matchUrl, prefetchMatch, versionOf, type ApiMatch } from "@/lib/api";
-import { clockPHT, DAY_COUNT, dayLabel, MAP_IDS, matchDataOf, mmss, shortId, type Ev, type MapId, type Meta } from "@/lib/data";
+import { clockPHT, dayLabel, dayShort, MAP_IDS, matchDataOf, mmss, shortId, type Ev, type MapId, type Meta } from "@/lib/data";
 import { endsOf, eventsOf, routesOf, type ApiEvents, type ApiJourneys, type ApiPaths, type End, type Route } from "@/lib/mapdata";
 import { COLOR, edgeSprite, markSize } from "@/lib/markers";
 import type { MapView } from "@/lib/mapview";
-import { DAYS, defaultUserFilters, setUsers, UMAX, useView, type Grp, type Range, type UMode, type USort, type UsersView } from "@/lib/store";
+import { DAYS, setUsers, useView, type Grp, type UMode } from "@/lib/store";
+import { passesQuery } from "@/lib/userquery";
 import { getAllUsers, getUserJourneys, pickedEvents, pickedJourneys, pickedPaths, pickFor, userJourneysKey, userJourneysOf, usersKey, usersOf, type Outcome, type User, type UserJourney } from "@/lib/users";
+import { Glyph } from "./Glyph";
 import { LoadError, LoadPill, RefreshBar, SkeletonRows, type SkelCell } from "./Loading";
-import { DateField, RangeRow } from "./MapPicker";
 import PlayerCard, { PlayerCardWaiting } from "./PlayerCard";
-import { Tip } from "./Score";
+import QueryBuilder from "./QueryBuilder";
 import { useMapView, ZoomButtons } from "./Stage";
-import { useMetaQuery } from "./ui";
+import { PanelEdge, useMetaQuery } from "./ui";
 import { useQuery } from "./useApi";
 
 /* ---------- colours ---------- */
 
-/** the two groups: apart from each other, from the outcome colours (human yellow, bot purple, storm blue, grey) and from the maps */
-const GROUP_COLOR: Record<Grp, string> = { A: "#ff9a3c", B: "#ff5fd2" };
-/** one group of 8 users or fewer: each user gets their own colour, in the order they were ticked */
-const OWN_COLORS = ["#ff9a3c", "#ff5fd2", "#2ee6b6", "#f2f2f2", "#b4ec3c", "#c58cff", "#ff5c5c", "#3d8bff"];
+/**
+ * The two groups: turquoise and pink, apart from each other, from the outcome colours (human yellow,
+ * bot purple, storm blue) and the loot green, and readable on all three maps.
+ */
+const GROUP_COLOR: Record<Grp, string> = { A: "#40f0d0", B: "#ff5fd2" };
+/**
+ * One group of 8 users or fewer: each user gets their own colour, in the order they were ticked. None
+ * is a group's colour (a pink tick beside "B 0" would read as group B) and none is white (a white box
+ * reads as unticked).
+ */
+const OWN_COLORS = ["#ff9a3c", "#b4ec3c", "#c58cff", "#ff5c5c", "#7d9bff", "#e8c37a", "#b8f2ff", "#ffd23f"];
 const OWN_MAX = OWN_COLORS.length;
 /** how a journey ended: the colour of who ended it (a human, a bot, the storm), hollow when no death was logged */
 const OUT_COLOR: Record<Outcome, string | null> = { killed_by_player: COLOR.human, killed_by_bot: COLOR.bot, killed_by_storm: COLOR.storm, alive_at_last_sample: null };
@@ -32,42 +41,65 @@ const OUT_NAME: Record<Outcome, string> = {
   killed_by_storm: "Died in the storm",
   alive_at_last_sample: "Last seen, no death logged",
 };
-const OUTCOMES: Outcome[] = ["killed_by_player", "killed_by_bot", "killed_by_storm", "alive_at_last_sample"];
 
 /* ---------- the table ---------- */
 
-const SORTS: Record<USort, (u: User, first: number) => number | string> = {
-  user: (u) => u.id,
-  first: (_, first) => first,
-  matches: (u) => u.matches,
-  days: (u) => u.days,
-  kills: (u) => u.kills,
-  time: (u) => u.seconds / Math.max(1, u.matches),
-};
-const COLS: { k: USort; name: string; tip: string; right?: boolean }[] = [
-  { k: "user", name: "User", tip: "User ID" },
-  { k: "first", name: "Journeys", tip: "" },
-  { k: "matches", name: "Matches", tip: "Matches played", right: true },
-  { k: "days", name: "Days", tip: "Days with a match", right: true },
-  { k: "kills", name: "Kills", tip: "Kills over every match", right: true },
-  { k: "time", name: "Time", tip: "Average time in a match, minutes and seconds", right: true },
-];
-/** rows while the users table loads: the same cells as a real row */
-const SKELETON: SkelCell[] = [{ bars: [[14, 14]] }, { bars: [62] }, { bars: [[90, 12]] }, { right: true, bars: [14] }, { right: true, bars: [10] }, { right: true, bars: [18] }, { right: true, bars: [30] }];
-/** above this many blocks a strip packs them tighter */
-const DENSE = 18;
-
 const DAY_OF = new Map(DAYS.map((d) => [dayDate(d), d]));
 const dayIx = (date: string) => DAY_OF.get(date) ?? -1;
-const inR = (v: number, r: Range, top: number) => v >= r[0] && (r[1] >= top || v <= r[1]);
 const jkey = (j: { matchId: string; j: number }) => `${j.matchId}.${j.j}`;
+const avg = (u: User) => u.seconds / Math.max(1, u.matches);
+/** the outcome a column counts, and the user's count of it */
+const OUT_FIELD: [Outcome, "byBot" | "byPlayer" | "byStorm" | "alive"][] = [
+  ["killed_by_bot", "byBot"],
+  ["killed_by_player", "byPlayer"],
+  ["killed_by_storm", "byStorm"],
+  ["alive_at_last_sample", "alive"],
+];
+const outKey = (o: Outcome) => <i className={`okey${OUT_COLOR[o] ? "" : " alive"}`} style={OUT_COLOR[o] ? { background: OUT_COLOR[o]! } : undefined} />;
 
-function passes(u: User, f: UsersView, skip?: "matches" | "days" | "first"): boolean {
-  if (skip !== "matches" && !inR(u.matches, f.matches, UMAX)) return false;
-  if (skip !== "days" && !inR(u.days, f.days, DAY_COUNT)) return false;
-  if (skip !== "first" && !f.first[dayIx(u.firstDay)]) return false;
-  return true;
+/** a column that scrolls sideways: how it is headed, sorted and shown */
+interface Col {
+  k: string;
+  head: ReactNode;
+  tip: string;
+  w: number;
+  sort: (u: User) => number | string;
+  cell: (u: User) => ReactNode;
+  /** sorts oldest or smallest first on the first click */
+  up?: boolean;
 }
+/** the most used first: matches, days, kills, time, loot, the dates, how journeys ended, then the maps */
+function columns(meta: Meta | null): Col[] {
+  const n = (v: number) => (v ? v : <span className="zero">0</span>);
+  return [
+    { k: "matches", head: "Matches", tip: "Matches played", w: 82, sort: (u) => u.matches, cell: (u) => u.matches },
+    { k: "days", head: "Days", tip: "Days with a match", w: 60, sort: (u) => u.days, cell: (u) => u.days },
+    { k: "kills", head: "Kills", tip: "Kills over every match", w: 58, sort: (u) => u.kills, cell: (u) => u.kills },
+    { k: "time", head: "Avg time", tip: "Average time in a match", w: 84, sort: avg, cell: (u) => mmss(avg(u)) },
+    { k: "loot", head: "Loot", tip: "Loot over every match", w: 60, sort: (u) => u.loot, cell: (u) => u.loot },
+    { k: "first", head: "First seen", tip: "Day of the first match", w: 86, sort: (u) => u.firstDay, cell: (u) => dayShort(dayIx(u.firstDay)), up: true },
+    { k: "last", head: "Last seen", tip: "Day of the last match", w: 84, sort: (u) => u.lastDay, cell: (u) => dayShort(dayIx(u.lastDay)) },
+    ...OUT_FIELD.map(([o, f]): Col => ({ k: f, head: outKey(o), tip: OUT_NAME[o], w: 42, sort: (u) => u[f], cell: (u) => n(u[f]) })),
+    ...MAP_IDS.map(
+      (id): Col => ({
+        k: `map:${id}`,
+        // eslint-disable-next-line @next/next/no-img-element
+        head: <img className="mthumb" src={`/maps/thumb_${id}.webp`} alt={meta?.mapById[id].name ?? id} />,
+        tip: `Matches on ${meta?.mapById[id].name ?? id}`,
+        w: 46,
+        sort: (u) => u.perMap[id] ?? 0,
+        cell: (u) => n(u.perMap[id] ?? 0),
+      }),
+    ),
+  ];
+}
+/** the columns that stay on the left: tick box, user, strip */
+const W_TICK = 34;
+const W_USER = 78;
+/** the strip's width in the split view; over the map it takes what the other columns leave (at least this) */
+const W_STRIP = 140;
+/** above this many blocks a strip packs them tighter */
+const DENSE = 18;
 
 /** one block of the strip says when, where, how it ended and how long it lasted */
 function blockTitle(j: UserJourney, meta: Meta | null) {
@@ -75,21 +107,21 @@ function blockTitle(j: UserJourney, meta: Meta | null) {
 }
 
 /**
- * One user: tick box, id, a block per match in time order (a gap between days), then the numbers.
+ * One user: tick box, id, a block per match in time order (a gap between days), then every field.
  * Clicks and hovers are handled once by the table (data-u, data-k), so a row redraws only when its own
  * props change.
  */
-const UserRow = memo(function UserRow({ u, js, color, drawn, focus, meta }: { u: User; js: UserJourney[]; color: string | null; drawn: Set<string> | null; focus: string | null; meta: Meta | null }) {
+const UserRow = memo(function UserRow({ u, js, color, drawn, focus, meta, cols }: { u: User; js: UserJourney[]; color: string | null; drawn: Set<string> | null; focus: string | null; meta: Meta | null; cols: Col[] }) {
   const dense = js.length > DENSE;
   return (
-    <tr data-u={u.id} className="link">
-      <td className="ck">
+    <tr data-u={u.id} className={`link${color ? " on" : ""}`} style={color ? ({ "--tint": `color-mix(in oklab, ${color} 9%, transparent)` } as CSSProperties) : undefined}>
+      <td className="ck s1">
         <input type="checkbox" checked={!!color} readOnly aria-label={`Tick user ${shortId(u.id)}`} style={color ? { accentColor: color } : undefined} />
       </td>
-      <td className="mono strong" title={`${u.id}\nFirst seen ${dayLabel(dayIx(u.firstDay))}, last seen ${dayLabel(dayIx(u.lastDay))}`}>
+      <td className="mono strong s2" title={u.id}>
         {shortId(u.id)}
       </td>
-      <td>
+      <td className="s3">
         <span className={`ustrip${dense ? " dense" : ""}`}>
           {js.map((j, i) => {
             const k = jkey(j);
@@ -108,28 +140,14 @@ const UserRow = memo(function UserRow({ u, js, color, drawn, focus, meta }: { u:
           })}
         </span>
       </td>
-      <td className="r">{u.matches}</td>
-      <td className="r">{u.days}</td>
-      <td className="r">{u.kills}</td>
-      <td className="r">{mmss(u.seconds / Math.max(1, u.matches))}</td>
+      {cols.map((c) => (
+        <td key={c.k} className="r">
+          {c.cell(u)}
+        </td>
+      ))}
     </tr>
   );
 });
-
-/** what the hover legend of the strip says */
-function StripHow() {
-  return (
-    <>
-      <b className="tiptitle">One block per match, oldest first</b>
-      {OUTCOMES.map((o) => (
-        <span key={o} className="ukey">
-          <i className={OUT_COLOR[o] ? "" : "alive"} style={OUT_COLOR[o] ? { background: OUT_COLOR[o]! } : undefined} />
-          {OUT_NAME[o]}
-        </span>
-      ))}
-    </>
-  );
-}
 
 /* ---------- what is drawn ---------- */
 
@@ -248,27 +266,55 @@ export default function UsersPage() {
 
   /* ---------- the table's rows ---------- */
 
+  const cols = useMemo(() => columns(meta), [meta]);
   const firstStart = useCallback((u: User) => byUser.get(u.id)?.[0]?.start ?? 0, [byUser]);
+  const { query, only, groups, sort } = uv;
   const rows = useMemo(() => {
     if (!users) return [];
-    const list = uv.only ? users.filter((u) => uv.groups[u.id]) : users.filter((u) => passes(u, uv));
-    const key = SORTS[uv.sort.k];
+    const list = only ? users.filter((u) => groups[u.id]) : users.filter((u) => passesQuery(query, u));
+    const key = sort.k === "user" ? (u: User) => u.id : (cols.find((c) => c.k === sort.k) ?? cols[0]).sort;
     return list.sort((x, y) => {
-      const a = key(x, firstStart(x)),
-        b = key(y, firstStart(y));
+      const a = key(x),
+        b = key(y);
       const d = typeof a === "string" ? a.localeCompare(b as string) : a - (b as number);
-      return d * uv.sort.dir || firstStart(x) - firstStart(y) || x.id.localeCompare(y.id);
+      return d * sort.dir || firstStart(x) - firstStart(y) || x.id.localeCompare(y.id);
     });
-  }, [users, uv, firstStart]);
+  }, [users, query, only, groups, sort, cols, firstStart]);
+  /** the condition just added: its value box takes the focus */
+  const [fresh, setFresh] = useState<number | null>(null);
 
-  const bins = (k: "matches" | "days") => {
-    const n = k === "matches" ? UMAX : DAY_COUNT;
-    const b = new Array<number>(n).fill(0);
-    for (const u of users ?? []) if (passes(u, uv, k)) b[Math.min(n, k === "matches" ? u.matches : u.days) - 1]++;
-    return b;
-  };
-  const firstCounts = DAYS.map((d) => (users ?? []).filter((u) => dayIx(u.firstDay) === d && passes(u, uv, "first")).length);
-  const filtersOn = uv.matches[0] !== 1 || uv.matches[1] < UMAX || uv.days[0] !== 1 || uv.days[1] < DAY_COUNT || !uv.first.every(Boolean);
+  // Only the rows in view (and a margin) are in the page: at a month's 1,500 users every row has 17
+  // cells, and putting them all in the page made clearing a filter take a second. Rows have one height.
+  const scroller = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState({ top: 0, h: 900, rowH: 33 });
+  const measure = useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const tr = el.querySelector<HTMLElement>("tbody tr[data-u]");
+    const rowH = tr ? tr.getBoundingClientRect().height || 33 : 33;
+    setView((o) => (o.top === el.scrollTop && o.h === el.clientHeight && o.rowH === rowH ? o : { top: el.scrollTop, h: el.clientHeight, rowH }));
+  }, []);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let raf = 0;
+    const on = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
+    };
+    el.addEventListener("scroll", on, { passive: true });
+    const ro = new ResizeObserver(on);
+    ro.observe(el);
+    on();
+    return () => {
+      el.removeEventListener("scroll", on);
+      ro.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  }, [measure, users]);
+  const MARGIN = 12;
+  const first = Math.max(0, Math.floor(view.top / view.rowH) - MARGIN);
+  const last = Math.min(rows.length, Math.ceil((view.top + view.h) / view.rowH) + MARGIN);
 
   /** a tick puts the user in the active group; ticking them again takes them out */
   const tick = useCallback(
@@ -291,8 +337,7 @@ export default function UsersPage() {
       else for (const u of rows) if (groups[u.id] === s.active) delete groups[u.id];
       return { groups };
     });
-  const clearGroup = () =>
-    setUsers((s) => ({ groups: Object.fromEntries(Object.entries(s.groups).filter(([, g]) => g !== s.active)) }));
+  const clearGroup = (g: Grp) => setUsers((s) => ({ groups: Object.fromEntries(Object.entries(s.groups).filter(([, x]) => x !== g)) }));
 
   /* ---------- what goes on the map ---------- */
 
@@ -325,7 +370,10 @@ export default function UsersPage() {
   const wait = { debounce: 250, debounceFirst: true };
   const pathsQ = useQuery<ApiPaths[]>(pk && `users-paths|${pk}`, () => pickedPaths(map, pick, v!), wait);
   const endsQ = useQuery<ApiJourneys>(pk && `users-ends|${pk}`, () => pickedJourneys(map, pick, v!), wait);
-  const evQ = useQuery<ApiEvents>(pk && `users-events|${pk}`, () => pickedEvents(map, pick, v!), wait);
+  // only the marker groups that are on; deaths and storm deaths are the ends of the journeys, not asked
+  const marks = uv.marks;
+  const groupsOn = [uv.marks.kill ? "kill" : "", uv.marks.loot ? "loot" : ""].filter(Boolean).join(",");
+  const evQ = useQuery<ApiEvents>(pk && groupsOn ? `users-events|${groupsOn}|${pk}` : null, () => pickedEvents(map, pick, v!, groupsOn), wait);
 
   const drawn = useMemo(() => {
     const out = new Map<string, Drawn>();
@@ -357,13 +405,13 @@ export default function UsersPage() {
         if (d) d.end = e;
       }
     const va = evQ.data;
-    if (va && va.map === map) for (const e of once(va, () => eventsOf(meta, va))) get(e.m, e.j)?.ev.push(e);
+    if (va && va.map === map) for (const e of once(va, () => eventsOf(meta, va))) if ((e.g === "kill" && marks.kill) || (e.g === "loot" && marks.loot)) get(e.m, e.j)?.ev.push(e);
     for (const d of out.values()) {
       d.ev.sort((a, b) => RANK[a.g] - RANK[b.g]);
       d.box = boxOf(d.route?.segs ?? [], d.end ? [[d.end.fu, d.end.fv], [d.end.endU, d.end.endV]] : []);
     }
     return [...out.values()];
-  }, [meta, map, wanted, byKey, colorOf, uv.active, pathsQ.data, endsQ.data, evQ.data]);
+  }, [meta, map, wanted, byKey, colorOf, uv.active, pathsQ.data, endsQ.data, evQ.data, marks]);
 
   /* ---------- the selected journey's card ---------- */
 
@@ -420,8 +468,20 @@ export default function UsersPage() {
     const d = drawn.find((x) => x.key === jkey(focus));
     if (!d || fitted.current === d.key || (!d.route && !d.end)) return;
     fitted.current = d.key;
-    fitTo(d.box);
-  }, [focus, drawn, fitTo]);
+    // with the card open, the card's journey is fitted beside it (below)
+    if (!card) fitTo(d.box);
+  }, [focus, drawn, fitTo, card]);
+  // the card's journey goes into the free part of the map beside the card, as its "show route" does
+  const fittedCard = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sel) {
+      if (!card) fittedCard.current = null;
+      return;
+    }
+    if (fittedCard.current === sel.key) return;
+    fittedCard.current = sel.key;
+    fitTo(boxOf(sel.j.segs, [[sel.j.fu, sel.j.fv], [sel.j.endU, sel.j.endV]]));
+  }, [sel, card, fitTo]);
 
   useEffect(() => {
     if (!mv) return;
@@ -473,8 +533,8 @@ export default function UsersPage() {
         for (const e of d.ev) put(e.g, d.color, e.u, e.v, e.g === "loot" ? size * 0.75 : size);
         if (d.end) {
           put("first", d.color, d.end.fu, d.end.fv, size);
-          if (d.end.died === 2) put("storm", d.color, d.end.endU, d.end.endV, size);
-          else if (!d.end.died) put("last", d.color, d.end.endU, d.end.endV, size);
+          if (!d.end.died) put("last", d.color, d.end.endU, d.end.endV, size);
+          else if (marks.death) put(d.end.died === 2 ? "storm" : "death", d.color, d.end.endU, d.end.endV, size);
         }
       }
       ctx.globalAlpha = 1;
@@ -484,9 +544,10 @@ export default function UsersPage() {
         const color = mine?.color ?? "#eceef5";
         route(sel.path, color, 1, 3);
         const s = Math.max(22, size * 1.15);
-        for (const e of sel.events) put(e.g, color, e.u, e.v, e.g === "loot" ? s * 0.8 : s);
+        for (const e of sel.events) if ((e.g === "kill" && marks.kill) || (e.g === "loot" && marks.loot)) put(e.g, color, e.u, e.v, e.g === "loot" ? s * 0.8 : s);
         put("first", color, sel.j.fu, sel.j.fv, s);
         if (!sel.j.died) put("last", color, sel.j.endU, sel.j.endV, s);
+        else if (marks.death) put(sel.j.died === 2 ? "storm" : "death", color, sel.j.endU, sel.j.endV, s);
       }
     };
     /** the marker or route under the mouse */
@@ -505,7 +566,7 @@ export default function UsersPage() {
         for (const e of d.ev) at(e.u, e.v, d, WHAT[e.g], e.t);
         if (d.end) {
           at(d.end.fu, d.end.fv, d, WHAT.first, d.end.firstT);
-          if (d.end.died !== 1) at(d.end.endU, d.end.endV, d, WHAT[d.end.died ? "storm" : "last"], d.end.lastT);
+          if (!d.end.died || marks.death) at(d.end.endU, d.end.endV, d, WHAT[d.end.died === 2 ? "storm" : d.end.died ? "death" : "last"], d.end.lastT);
         }
       }
       if (best) return best;
@@ -518,7 +579,7 @@ export default function UsersPage() {
         const dist = routeDist2(d.route.segs, u, v);
         if (dist <= rd) {
           rd = dist;
-          best = { d, title: "Route", t: -1 };
+          best = { d, title: "", t: -1 };
         }
       }
       return best;
@@ -557,7 +618,7 @@ export default function UsersPage() {
       },
     });
     mv.invalidate();
-  }, [mv, drawn, sel, meta, map, v, markDom]);
+  }, [mv, drawn, sel, meta, map, v, markDom, marks]);
 
   // Esc closes the card, then lets go of a journey clicked in the strip
   useEffect(() => {
@@ -586,7 +647,8 @@ export default function UsersPage() {
         mv?.fit();
       } else {
         setFocus(j);
-        setCard(null);
+        // an open card follows to the clicked journey
+        setCard(card ? { matchId: j.matchId, j: j.j, t: 0 } : null);
         if (j.map !== map) setUsers({ map: j.map });
       }
       return;
@@ -622,122 +684,124 @@ export default function UsersPage() {
   fail("The journeys", journeysQ);
   fail("The routes", pathsQ);
   fail("The spawns and ends", endsQ);
-  fail("The kills, deaths and loot", evQ);
+  fail("The kills and loot", evQ);
   fail("The selected player's match", cardQ);
 
   const drawnKeys = wanted.size ? wanted : null;
   const focusKey = focus ? jkey(focus) : null;
   const shownN = rows.length;
 
+  const panel = uv.panel;
+  const tableW = W_TICK + W_USER + W_STRIP + cols.reduce((n, c) => n + c.w, 0);
+  const skeleton: SkelCell[] = useMemo(() => [{ bars: [[14, 14]] }, { bars: [60] }, { bars: [[90, 12]] }, ...cols.map((): SkelCell => ({ right: true, bars: [16] }))], [cols]);
+  const sortBy = (k: string, up?: boolean) => setUsers({ sort: { k, dir: uv.sort.k === k ? -uv.sort.dir : up ? 1 : -1 } });
+  const head = (k: string, label: ReactNode, tip: string, cls: string, up?: boolean) => (
+    <th key={k} className={cls} aria-sort={uv.sort.k === k ? (uv.sort.dir > 0 ? "ascending" : "descending") : "none"}>
+      <button className="thsort" title={tip} aria-label={tip} onClick={() => sortBy(k, up)}>
+        {label}
+        <i>{uv.sort.k === k ? (uv.sort.dir > 0 ? "↑" : "↓") : ""}</i>
+      </button>
+    </th>
+  );
+
   return (
     <main className="split">
-      <div className="panel upanel">
+      <div className={`panel upanel ${panel}`}>
+        <PanelEdge
+          {...(panel === "split"
+            ? { left: { title: "Hide the panel", go: () => setUsers({ panel: "hidden" }) }, right: { title: "Show the whole table", go: () => setUsers({ panel: "full" }) } }
+            : panel === "full"
+              ? { left: { title: "Show the map", go: () => setUsers({ panel: "split" }) } }
+              : { right: { title: "Show the panel", go: () => setUsers({ panel: "split" }) } })}
+        />
         <div className="uhead">
           <h3>Users</h3>
           <span className="t12">
             <b>{users ? shownN : "–"}</b> of {users ? users.length : "–"}
           </span>
         </div>
-        <div className="filters">
-          <div className="frow">
-            <span className="flab">First seen</span>
-            <DateField days={uv.first} counts={firstCounts} onChange={(first) => setUsers({ first })} />
+        <div className="ubody">
+          <QueryBuilder q={uv.query} set={(query) => setUsers({ query })} meta={meta} fresh={fresh} onAdd={setFresh} />
+          <div className="ubar">
+            <div className="seg" role="group" aria-label="Groups">
+              {(["A", "B"] as const).map((g) => (
+                <span key={g} className={`chip${uv.active === g ? " on" : ""}`}>
+                  <button aria-pressed={uv.active === g} onClick={() => setUsers({ active: g })} title={`Ticks go to group ${g}`}>
+                    <i style={{ background: GROUP_COLOR[g] }} />
+                    {g}
+                    <small>{count[g]}</small>
+                  </button>
+                  {count[g] ? (
+                    <button className="cx" onClick={() => clearGroup(g)} aria-label={`Untick group ${g}`} title={`Untick group ${g}`}>
+                      <XMarkIcon />
+                    </button>
+                  ) : null}
+                </span>
+              ))}
+            </div>
             <span style={{ flex: 1 }} />
-            <button className="minibtn fill" disabled={!filtersOn} onClick={() => setUsers(defaultUserFilters())}>
-              Reset filters
+            <button className={`minibtn fill${uv.only ? " on" : ""}`} aria-pressed={uv.only} onClick={() => setUsers({ only: !uv.only })}>
+              Only ticked
             </button>
           </div>
-          <RangeRow label="Matches" min={1} max={UMAX} step={1} sqrt bins={bins("matches")} value={uv.matches} one={(n) => (n >= UMAX ? `${UMAX}+` : String(n))} onChange={(matches) => setUsers({ matches })} />
-          <RangeRow label="Days" min={1} max={DAY_COUNT} step={1} bins={bins("days")} value={uv.days} one={String} onChange={(days) => setUsers({ days })} />
-        </div>
-        <div className="ubar">
-          <div className="seg" role="group" aria-label="Group a tick puts users in">
-            {(["A", "B"] as const).map((g) => (
-              <button key={g} className={uv.active === g ? "on" : ""} aria-pressed={uv.active === g} onClick={() => setUsers({ active: g })} title={`Ticks go to group ${g}`}>
-                <i style={{ background: GROUP_COLOR[g] }} />
-                {g}
-                <small>{count[g]}</small>
-              </button>
-            ))}
+          <div className="utable" ref={scroller}>
+            <table style={panel === "full" ? { width: "100%", minWidth: tableW } : { width: tableW }}>
+              <colgroup>
+                <col style={{ width: W_TICK }} />
+                <col style={{ width: W_USER }} />
+                <col style={panel === "full" ? undefined : { width: W_STRIP }} />
+                {cols.map((c) => (
+                  <col key={c.k} style={{ width: c.w }} />
+                ))}
+              </colgroup>
+              <thead>
+                <tr>
+                  <th className="ck s1">
+                    <input
+                      type="checkbox"
+                      aria-label={`Tick every user in the list into group ${uv.active}`}
+                      title={`Tick every user in the list into group ${uv.active}`}
+                      checked={!free && inActive > 0}
+                      ref={(el) => {
+                        if (el) el.indeterminate = inActive > 0 && free > 0;
+                      }}
+                      disabled={!rows.length}
+                      style={{ accentColor: GROUP_COLOR[uv.active] }}
+                      onChange={tickAll}
+                    />
+                  </th>
+                  {head("user", "User", "User ID", "s2", true)}
+                  <th className="s3">Journeys</th>
+                  {cols.map((c) => head(c.k, c.head, c.tip, "r", c.up))}
+                </tr>
+              </thead>
+              <tbody ref={tableRef} onClick={onTableClick} onMouseOver={onTableOver} onMouseLeave={onTableLeave}>
+                {users && byUser.size && first > 0 ? <tr className="gap" style={{ height: first * view.rowH }} aria-hidden="true" /> : null}
+                {users && byUser.size
+                  ? rows.slice(first, last).map((u) => {
+                      const color = colorOf(u.id);
+                      return <UserRow key={u.id} u={u} js={byUser.get(u.id) ?? []} color={color} drawn={color ? drawnKeys : null} focus={focus?.user === u.id ? focusKey : null} meta={meta} cols={cols} />;
+                    })
+                  : null}
+                {users && byUser.size && last < rows.length ? <tr className="gap" style={{ height: (rows.length - last) * view.rowH }} aria-hidden="true" /> : null}
+                {users && byUser.size && !rows.length ? (
+                  <tr>
+                    <td colSpan={3 + cols.length} className="empty">
+                      {uv.only ? "No user is ticked." : "No user fits these filters."}
+                    </td>
+                  </tr>
+                ) : null}
+                {(usersQ.loading || journeysQ.loading) && !usersQ.error && !journeysQ.error ? <SkeletonRows cells={skeleton} rows={14} label="Loading the users" /> : null}
+                {usersQ.error ? (
+                  <tr>
+                    <td colSpan={3 + cols.length} className="errcell">
+                      <LoadError what="The users" error={usersQ.error} onRetry={usersQ.retry} />
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
           </div>
-          <span style={{ flex: 1 }} />
-          <button className={`minibtn fill${uv.only ? " on" : ""}`} aria-pressed={uv.only} onClick={() => setUsers({ only: !uv.only })}>
-            Only ticked
-          </button>
-          <button className="minibtn fill" disabled={!count[uv.active]} onClick={clearGroup} title={`Untick every user of group ${uv.active}`}>
-            Clear {uv.active}
-          </button>
-        </div>
-        <div className="utable">
-          <table>
-            <colgroup>
-              <col style={{ width: 30 }} />
-              <col style={{ width: 74 }} />
-              <col />
-              <col style={{ width: 74 }} />
-              <col style={{ width: 52 }} />
-              <col style={{ width: 46 }} />
-              <col style={{ width: 52 }} />
-            </colgroup>
-            <thead>
-              <tr>
-                <th className="ck">
-                  <input
-                    type="checkbox"
-                    aria-label={`Tick every user in the list into group ${uv.active}`}
-                    title={`Tick every user in the list into group ${uv.active}`}
-                    checked={!free && inActive > 0}
-                    ref={(el) => {
-                      if (el) el.indeterminate = inActive > 0 && free > 0;
-                    }}
-                    disabled={!rows.length}
-                    style={{ accentColor: GROUP_COLOR[uv.active] }}
-                    onChange={tickAll}
-                  />
-                </th>
-                {COLS.map((c) => {
-                  const btn = (
-                    <button
-                      className="thsort"
-                      title={c.tip ? `${c.tip}. Click to sort.` : undefined}
-                      onClick={() => setUsers({ sort: { k: c.k, dir: uv.sort.k === c.k ? -uv.sort.dir : c.k === "user" || c.k === "first" ? 1 : -1 } })}
-                    >
-                      {c.name}
-                      <i>{uv.sort.k === c.k ? (uv.sort.dir > 0 ? "↑" : "↓") : ""}</i>
-                    </button>
-                  );
-                  return (
-                    <th key={c.k} className={c.right ? "r" : ""} aria-sort={uv.sort.k === c.k ? (uv.sort.dir > 0 ? "ascending" : "descending") : "none"}>
-                      {c.k === "first" ? <Tip tip={<StripHow />}>{btn}</Tip> : btn}
-                    </th>
-                  );
-                })}
-              </tr>
-            </thead>
-            <tbody ref={tableRef} onClick={onTableClick} onMouseOver={onTableOver} onMouseLeave={onTableLeave}>
-              {users && byUser.size
-                ? rows.map((u) => {
-                    const color = colorOf(u.id);
-                    return <UserRow key={u.id} u={u} js={byUser.get(u.id) ?? []} color={color} drawn={color ? drawnKeys : null} focus={focus?.user === u.id ? focusKey : null} meta={meta} />;
-                  })
-                : null}
-              {users && byUser.size && !rows.length ? (
-                <tr>
-                  <td colSpan={7} className="empty">
-                    {uv.only ? "No user is ticked." : "No user fits these filters."}
-                  </td>
-                </tr>
-              ) : null}
-              {(usersQ.loading || journeysQ.loading) && !usersQ.error && !journeysQ.error ? <SkeletonRows cells={SKELETON} rows={14} label="Loading the users" /> : null}
-              {usersQ.error ? (
-                <tr>
-                  <td colSpan={7} className="errcell">
-                    <LoadError what="The users" error={usersQ.error} onRetry={usersQ.retry} />
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
         </div>
       </div>
       <div className="stage" aria-busy={firstLoad}>
@@ -747,7 +811,7 @@ export default function UsersPage() {
         {fails.length ? <LoadError what={fails[0].what} error={fails[0].error} onRetry={() => fails.forEach((f) => f.retry())} boxed /> : null}
         {tip ? (
           <div className="maptip" style={{ left: tip.x, top: tip.y }}>
-            <p className="t14">{tip.title}</p>
+            {tip.title ? <p className="t14">{tip.title}</p> : null}
             <p className="t12">{tip.line}</p>
           </div>
         ) : null}
@@ -768,14 +832,14 @@ export default function UsersPage() {
         ) : null}
         <ZoomButtons mv={mv} />
         {ticked.length || focus ? (
-          <div className="toolbar umaps" role="toolbar" aria-label="Map and journeys">
+          <div className="toolbar umaps" role="toolbar" aria-label="Map, journeys and markers">
             {(meta?.maps ?? []).map((m) => (
               <button
                 key={m.id}
                 className={`umap${map === m.id ? " on" : ""}`}
                 disabled={!perMap[m.id] && map !== m.id}
                 aria-pressed={map === m.id}
-                title={`${m.name}: ${perMap[m.id]} ${perMap[m.id] === 1 ? "journey" : "journeys"}`}
+                title={m.name}
                 onClick={() => {
                   setFocus(null);
                   setCard(null);
@@ -801,6 +865,18 @@ export default function UsersPage() {
                 }}
               >
                 {md === "all" ? "All" : md === "first" ? "First" : "Last"}
+              </button>
+            ))}
+            <i />
+            {(
+              [
+                ["kill", "Kills"],
+                ["death", "Deaths"],
+                ["loot", "Loot"],
+              ] as const
+            ).map(([k, name]) => (
+              <button key={k} className={`umark${marks[k] ? " lit" : ""}`} aria-pressed={marks[k]} aria-label={name} title={name} onClick={() => setUsers({ marks: { ...marks, [k]: !marks[k] } })}>
+                <Glyph k={k} size={20} />
               </button>
             ))}
           </div>

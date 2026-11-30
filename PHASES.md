@@ -313,7 +313,7 @@ Added 29 Nov 2026 (branch `heat-detail-on-zoom`, off `viewer-on-database`): heat
 
 Added 30 Nov 2026: the Users page (`/users`), on the users API of the same day. Decisions in DECISIONS.md, "The Users page".
 
-- Done: a table of human users with a strip of their journeys, filters by matches, days and first seen, two groups A and B, and their journeys drawn on the map with All, First and Last.
+- Done: a table of human users with every field and a strip of their journeys, a query builder over every field (AND / OR, one level of groups), two groups A and B, and their journeys drawn on the map with All, First and Last and marker toggles. The Users, Map and Heatmaps side panels can each be hidden; the Users panel can also lay the whole table over the map.
 - Learned: the dev server's reload loop (above) came back after restarting `next dev`; deleting `.next/dev` again cleared it.
 
 ## Phase 5: go live and write up (started: live on Vercel, documents not written yet)

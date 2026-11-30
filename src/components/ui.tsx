@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckIcon as Check16 } from "@heroicons/react/16/solid";
-import { MagnifyingGlassIcon } from "@heroicons/react/20/solid";
+import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon } from "@heroicons/react/20/solid";
 import { ChevronDownIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { loadMeta, type Meta } from "@/lib/data";
 import { COLOR, type GlyphKey } from "@/lib/markers";
@@ -262,5 +262,27 @@ export function Switch({ on, onChange, title, text }: { on: boolean; onChange: (
       </div>
       <button type="button" role="switch" aria-checked={on} aria-label={title} className="sw" onClick={() => onChange(!on)} />
     </label>
+  );
+}
+
+/**
+ * The control on the right edge of a side panel: chevrons that hide the panel, bring it back, or (on the
+ * Users page) widen it over the map. It straddles the panel's border, so it takes no room from the panel.
+ * `left` and `right` are what the two chevrons do; a missing one is not drawn.
+ */
+export function PanelEdge({ left, right }: { left?: { title: string; go: () => void }; right?: { title: string; go: () => void } }) {
+  return (
+    <div className="pedge" role="group" aria-label="Panel">
+      {left ? (
+        <button onClick={left.go} aria-label={left.title} title={left.title}>
+          <ChevronLeftIcon />
+        </button>
+      ) : null}
+      {right ? (
+        <button onClick={right.go} aria-label={right.title} title={right.title}>
+          <ChevronRightIcon />
+        </button>
+      ) : null}
+    </div>
   );
 }

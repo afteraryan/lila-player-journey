@@ -5,6 +5,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { DAY_COUNT, dayShort, MAP_IDS, shortId, type Ev, type MapId, type MapInfo, type Match } from "./data";
+import { emptyQuery, type Query } from "./userquery";
 
 /** the top of the humans and bots sliders: 20 means "20 or more" */
 export const NMAX = 20;
@@ -94,36 +95,50 @@ export function layerOf(e: Ev): LayerId {
 
 /* ---------- the Users page ---------- */
 
-/** the top of the Users page's matches slider: 20 means "20 or more" */
-export const UMAX = 20;
 export type Grp = "A" | "B";
 /** every journey of the ticked users, or only each user's first or last match */
 export type UMode = "all" | "first" | "last";
-export type USort = "user" | "first" | "matches" | "days" | "kills" | "time";
+/** a column of the users table: "user", a field ("matches", "first", "byBot") or "map:<map id>" */
+export type USort = string;
 export interface UsersView {
   /** the ticked users and their group; a user is in one group at most */
   groups: Record<string, Grp>;
   /** the group a tick puts a user in */
   active: Grp;
-  matches: Range;
-  days: Range;
-  /** the day a user was first seen, one flag per date */
-  first: boolean[];
+  /** the conditions that pick the rows of the table (src/lib/userquery.ts) */
+  query: Query;
   /** show only the ticked users in the table */
   only: boolean;
   sort: { k: USort; dir: number };
   /** the map shown; null follows the map with the most journeys */
   map: MapId | null;
   mode: UMode;
+  /** which markers are drawn besides spawns and ends */
+  marks: { kill: boolean; death: boolean; loot: boolean };
+  /** the panel: hidden (the map takes the width), split, or the whole table over the map */
+  panel: "hidden" | "split" | "full";
 }
-export const defaultUserFilters = () => ({ matches: [1, UMAX] as Range, days: [1, DAY_COUNT] as Range, first: ALL_DAYS() });
-const DEFAULT_USERS: UsersView = { groups: {}, active: "A", ...defaultUserFilters(), only: false, sort: { k: "matches", dir: -1 }, map: null, mode: "all" };
+const DEFAULT_USERS: UsersView = {
+  groups: {},
+  active: "A",
+  query: emptyQuery(),
+  only: false,
+  sort: { k: "matches", dir: -1 },
+  map: null,
+  mode: "all",
+  marks: { kill: true, death: true, loot: false },
+  panel: "split",
+};
+/** the pages whose side panel can be hidden on its own (the Users page keeps its own, with three states) */
+export type PanelPage = "map" | "heat";
 
 interface State {
   scope: Scope;
   on: Record<LayerId, boolean>;
   rail: boolean;
   users: UsersView;
+  /** the Map and Heatmaps side panels: shown or hidden */
+  panels: Record<PanelPage, boolean>;
 }
 
 const DEFAULT: State = {
@@ -131,6 +146,7 @@ const DEFAULT: State = {
   on: { spawnH: true, spawnB: true, areaH: true, areaB: true, lastH: false, lastB: false, routeH: false, routeB: false, killH: true, killB: false, deathH: true, deathB: false, storm: true, lootH: false, lootB: false },
   rail: true,
   users: DEFAULT_USERS,
+  panels: { map: true, heat: true },
 };
 let state: State = DEFAULT;
 let loaded = false;
@@ -153,9 +169,10 @@ export function loadSaved() {
     const s = JSON.parse(raw) as State;
     if (!MAP_IDS.includes(s.scope.map) || !Array.isArray(s.scope.days)) return;
     const u = s.users && typeof s.users === "object" ? s.users : null;
-    const users: UsersView = { ...DEFAULT_USERS, ...u, map: u?.map && MAP_IDS.includes(u.map) ? u.map : null };
-    if (!Array.isArray(users.first) || users.first.length !== DAY_COUNT) users.first = ALL_DAYS();
-    state = { scope: { ...defaultScope(s.scope.map), ...s.scope }, on: { ...DEFAULT.on, ...s.on }, rail: s.rail !== false, users };
+    const users: UsersView = { ...DEFAULT_USERS, ...u, map: u?.map && MAP_IDS.includes(u.map) ? u.map : null, marks: { ...DEFAULT_USERS.marks, ...u?.marks } };
+    if (!users.query || !Array.isArray(users.query.items)) users.query = emptyQuery();
+    if (!["hidden", "split", "full"].includes(users.panel)) users.panel = "split";
+    state = { scope: { ...defaultScope(s.scope.map), ...s.scope }, on: { ...DEFAULT.on, ...s.on }, rail: s.rail !== false, users, panels: { ...DEFAULT.panels, ...s.panels } };
     subs.forEach((f) => f());
   } catch {}
 }
@@ -193,6 +210,11 @@ export function setLayers(ids: readonly LayerId[], v: boolean) {
 export function setUsers(patch: Partial<UsersView> | ((u: UsersView) => Partial<UsersView>)) {
   const p = typeof patch === "function" ? patch(state.users) : patch;
   state = { ...state, users: { ...state.users, ...p } };
+  emit();
+}
+/** show or hide the Map or Heatmaps side panel */
+export function setPanel(page: PanelPage, shown: boolean) {
+  state = { ...state, panels: { ...state.panels, [page]: shown } };
   emit();
 }
 export function toggleRail() {
