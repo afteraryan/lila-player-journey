@@ -3,6 +3,7 @@
 This document reads the 5 days of LILA BLACK telemetry (10 to 14 Feb 2026) for one question: what makes a player play again, and what would move more players into the group that keeps coming back.
 
 - Dashboard with every chart: https://claude.ai/artifact/D4GtPKJASdTm8zb91HakZr
+- The same dashboard as a file in this repo: `docs/retention-dashboard.html` (open it in a browser)
 
 ## The five days at a glance
 
