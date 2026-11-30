@@ -134,7 +134,6 @@ Players dead within 3 minutes of starting, by spawn point.
 - The `Ambrose Valley` result is reliable: 57 different players started at `Spawn 6`, and it shows on every full day (8 of 20, 7 of 22, 6 of 15, 6 of 12). The `Lockdown` result rests on fewer players (12 and 13), so it is less certain.
 - An early death costs the match: a median of 2 items looted, against 13 for players who die later.
 - The `Lockdown` compound: after minute 3, one square of 50 by 50 units holds 12 of the map's 47 combat deaths, by 9 different players. The time players spend there predicts 3.2, and 12 is too many to be luck.
-- Watch it happen. `Ambrose Valley` `Spawn 6`: [the 26 players][spawn6-ambrose], matches [1][m-a6-1], [2][m-a6-2], [3][m-a6-3]. `Lockdown` `Spawn 6` and `Spawn 8`: [the 11 players][spawns-lockdown], matches [1][m-l6-1], [2][m-l6-2], [3][m-l8-1], [4][m-l8-2]. The compound: matches [1][m-c-1], [2][m-c-2], [3][m-c-3].
 - Limit: dying early does not make players leave. 67 of 129 played again within 30 minutes, against 333 of 650 after any other match. This is about fairness, not retention.
 
 ### Recommended actions
@@ -158,17 +157,5 @@ A map should be hard where the designer chose, not by accident of where a player
 [lockdown-players]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJtYXAiLCJvcCI6InBsYXllZCIsImEiOiJMb2NrZG93biIsImIiOiIifV19LCJhIjpbXSwiYiI6W10sInAiOltdLCJvIjowLCJzIjpbIm1hdGNoZXMiLC0xXSwibSI6IkxvY2tkb3duIiwiZCI6ImFsbCIsImsiOiIxMTAiLCJmIjp7fX0
 [both-maps]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJtYXAiLCJvcCI6InBsYXllZCIsImEiOiJMb2NrZG93biIsImIiOiIifSx7ImZpZWxkIjoibWFwIiwib3AiOiJwbGF5ZWQiLCJhIjoiQW1icm9zZVZhbGxleSIsImIiOiIifV19LCJhIjpbXSwiYiI6W10sInAiOltdLCJvIjowLCJzIjpbIm1hdGNoZXMiLC0xXSwibSI6IkxvY2tkb3duIiwiZCI6ImFsbCIsImsiOiIxMTAiLCJmIjp7fX0
 [storm]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJieVN0b3JtIiwib3AiOiJnZSIsImEiOiIxIiwiYiI6IiJ9XX0sImEiOltdLCJiIjpbXSwicCI6W10sIm8iOjAsInMiOlsibWF0Y2hlcyIsLTFdLCJtIjoiTG9ja2Rvd24iLCJkIjoiYWxsIiwiayI6IjExMCIsImYiOnt9fQ
-[spawn6-ambrose]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W119LCJhIjpbIjAwMTljNTgyIiwiMDUzY2FlMGUiLCIwNjBhNTE3MyIsIjBlNWZiMWU3IiwiMjRiZDIxMGQiLCIyODAzZjRiMiIsIjQ0YjJmMWM3IiwiNGYxYTRjZTEiLCI1Nzg3ZGU3NSIsIjY2Y2ExYTY1IiwiNzM2MTYwODQiLCI4OGI4N2ZlOSIsIjk0ZDA0MmNiIiwiOTlhMDBiZjkiLCJhMWQzNjBjMCIsImE2NTJiMzUwIiwiYTY1NDNhNDciLCJiMWFjYmUwMSIsImIzMzQwY2M1IiwiYjViNWI2YmUiLCJiYmUzNTU1NCIsImM0MjczZGEwIiwiYzg0NTg4NTUiLCJjZmEwM2U5ZiIsImQ3ZTMzOWE5IiwiZTdhYzAxMzgiXSwiYiI6W10sInAiOltdLCJvIjoxLCJzIjpbIm1hdGNoZXMiLC0xXSwibSI6IkFtYnJvc2VWYWxsZXkiLCJkIjoiYWxsIiwiayI6IjExMCIsImYiOnt9fQ
-[spawns-lockdown]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W119LCJhIjpbIjBlMDcwMjcxIiwiMmRlZTJmNTkiLCI2ODhjYjJlNCIsIjc4ZjA0ZTAzIiwiODZiMDE5YjkiLCI4ZDAxMTI4NCIsImEzODc1ZmE5IiwiYjMzNDBjYzUiLCJiNjljYTlkNiIsImI3MTQ0MzI2IiwiZmJmNmFiYWYiXSwiYiI6W10sInAiOltdLCJvIjoxLCJzIjpbIm1hdGNoZXMiLC0xXSwibSI6IkxvY2tkb3duIiwiZCI6ImFsbCIsImsiOiIxMTAiLCJmIjp7fX0
-[m-a6-1]: https://afterlilablack.afteraryan.com/matches/8e942dbd-50e4-45b4-850f-d74de6224341/live-map?p=0
-[m-a6-2]: https://afterlilablack.afteraryan.com/matches/341635f7-f13a-4f88-80e9-f5ca6375c65b/live-map?p=0
-[m-a6-3]: https://afterlilablack.afteraryan.com/matches/9b982ee6-e84b-4133-93f6-16725fca348f/live-map?p=0
-[m-l6-1]: https://afterlilablack.afteraryan.com/matches/6284f5e8-99dd-4ffe-b1d1-62c39e996d14/live-map?p=0
-[m-l6-2]: https://afterlilablack.afteraryan.com/matches/64354063-f8cc-4035-8013-713a2a7c10fe/live-map?p=0
-[m-l8-1]: https://afterlilablack.afteraryan.com/matches/23d55098-ceb8-4ead-b430-8185dff2ae34/live-map?p=0
-[m-l8-2]: https://afterlilablack.afteraryan.com/matches/641ef02f-8e07-425e-8c47-6f420c5be14b/live-map?p=0
-[m-c-1]: https://afterlilablack.afteraryan.com/matches/8e19ad14-1896-4c66-af41-2e07a513c673/live-map?p=0
-[m-c-2]: https://afterlilablack.afteraryan.com/matches/101e9757-9f62-4457-abbd-b84bc04319f4/live-map?p=0
-[m-c-3]: https://afterlilablack.afteraryan.com/matches/6673fc79-015c-4607-aeeb-4328d8fbbfb6/live-map?p=0
 [map]: https://afterlilablack.afteraryan.com/map
 [heat-loot]: https://afterlilablack.afteraryan.com/heatmaps/loot-pickups
