@@ -474,3 +474,24 @@ does not tell us who the other side was.
 
 Either way, this dataset contains no kill between two recorded humans. The honest label
 is "killed a human and died in the same moment".
+
+---
+
+# Aryan Insights
+## 3 Human like bots
+Human in every way that shows up at the start:
+- They log human events and they loot. They have Position rows, and 82% of their files contain loot. No other bot ID ever loots.
+- They spawn exactly where humans spawn. That's 0.1 units from a human spawn point. Humans land 0.2 from each other. Normal bots spawn about
+  16 units away from any human spawn.
+- Their speed pattern is human. Humans and human-like bots have the same bursts of fast movement (top 10% of speed about 5.5). Normal bots
+  move at a steadier, faster pace with lower peaks.
+
+Not human at the end:
+- Their file just stops, usually with no death. 13 of 14 AmbroseValley files end without one, about a minute before the match ends.
+- They don't stop where humans leave. Humans who survive all end at fixed spots (0.6 units from each other), which look like extraction
+  points. Human-like bots end about 42 units from the nearest such spot.
+- They stay shorter and fight less. Under 3 minutes in the match on average, and fewer kills.
+
+So it acts like a player who drops in, loots for a few minutes and then disappears. Either a real person on a non-UUID account (testing, or a
+guest) who quits early, or an AI built to play like a person that gets removed partway through. The data can't tell these apart. I'm also
+inferring the extraction points only from where surviving humans stop. The data has no extraction event.
