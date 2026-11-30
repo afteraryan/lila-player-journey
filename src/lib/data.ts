@@ -301,14 +301,11 @@ export function clockPHT(ms: number): string {
   const d = pht(ms);
   return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
 }
-/** "Tue 10 Feb, 08:01" */
-export const startLabel = (m: Match) => `${dayLabel(m.day)}, ${clockPHT(m.start)}`;
 /** seconds to "4:05" */
 export function mmss(s: number): string {
   s = Math.max(0, Math.floor(s));
   return `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
-export const fmtN = (n: number) => n.toLocaleString("en-US");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** a local day as YYYY-MM-DD to "10 Feb", or "Tue 10 Feb" with the weekday; works for any date in the data */
 export function isoDay(iso: string, weekday = false): string {

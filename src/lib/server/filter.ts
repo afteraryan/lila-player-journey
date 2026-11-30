@@ -164,7 +164,3 @@ export function inRect(alias: "e" | "p", r: { u0: number; v0: number; u1: number
     : sql`p.u between ${lu}::real and ${hu}::real and p.v between ${lv}::real and ${hv}::real
           and round(p.u * 10000) between ${U0}::int and ${U1}::int and round(p.v * 10000) between ${V0}::int and ${V1}::int`;
 }
-
-export function badIf(cond: boolean, message: string) {
-  if (cond) throw new BadRequest(message);
-}

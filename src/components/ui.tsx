@@ -54,13 +54,13 @@ export function LayerIcon({ id, size }: { id: LayerId; size: number }) {
     // a spawn area is drawn as a see-through disc: solid edge for humans, dashed for bots
     const c = id === "areaB" ? COLOR.bot : COLOR.human;
     return (
-      <svg viewBox="0 0 24 24" width={size} height={size} className="mk" style={{ flexShrink: 0 }} aria-hidden="true">
+      <svg viewBox="0 0 24 24" width={size} height={size} className="mk" aria-hidden="true">
         <circle cx="12" cy="12" r="8.5" fill={c} fillOpacity={0.3} stroke={c} strokeWidth={1.6} strokeDasharray={id === "areaB" ? "3.4 2.4" : undefined} />
       </svg>
     );
   }
   const who = id === "storm" || id === "routeH" || id === "routeB" ? undefined : id.endsWith("B") ? "b" : "h";
-  return <Glyph k={LAYER_GLYPH[id]} who={who} size={size} className="mk" style={{ flexShrink: 0 }} />;
+  return <Glyph k={LAYER_GLYPH[id]} who={who} size={size} className="mk" />;
 }
 
 export function Field({

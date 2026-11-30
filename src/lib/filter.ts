@@ -53,8 +53,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SHORT = /^[0-9a-f]{8}$/;
 const RANGE = /^(\d{1,6})-(\d{0,6})$/;
 
-export const FILTER_KEYS = ["map", "match", "days", "humans", "bots", "dur", "excl"] as const;
-
 export function emptyFilter(map: string): Filter {
   return { map, match: null, days: null, humans: OPEN, bots: OPEN, dur: OPEN, excl: [] };
 }

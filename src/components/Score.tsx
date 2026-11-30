@@ -7,7 +7,7 @@ import { FULL_MATCH_FILES, scorePct } from "@/lib/data";
  * Shows a box under its children while the pointer is on them. The box is fixed to the window,
  * so a table card with its own scrolling does not cut it off.
  */
-export function Tip({ tip, children, className }: { tip: ReactNode; children: ReactNode; className?: string }) {
+export function Tip({ tip, children }: { tip: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
   const show = () => {
@@ -17,7 +17,7 @@ export function Tip({ tip, children, className }: { tip: ReactNode; children: Re
     setAt({ x: Math.max(12, Math.min(r.left, window.innerWidth - W - 12)), y: r.bottom + 8 });
   };
   return (
-    <span ref={ref} className={`tipwrap${className ? " " + className : ""}`} onPointerEnter={show} onPointerLeave={() => setAt(null)} onFocus={show} onBlur={() => setAt(null)}>
+    <span ref={ref} className="tipwrap" onPointerEnter={show} onPointerLeave={() => setAt(null)} onFocus={show} onBlur={() => setAt(null)}>
       {children}
       {at ? (
         <span className="tipbox" role="tooltip" style={{ left: at.x, top: at.y }}>
