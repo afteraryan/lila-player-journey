@@ -17,7 +17,6 @@ This document reads the 5 days of LILA BLACK telemetry (10 to 14 Feb 2026) for o
 
 - **New players** are players seen for the first time in these five days. They add up to the 245 players of this document.
 - **Day N players still playing** follows the new players of Day N and counts how many of them played on each later day.
-- **Three player counts are used below, for this reason.** Totals and shares use all 245. "Did they come back?" uses the 237 first seen on Day 1 to Day 4, because the 8 new players of Day 5 have no later day to come back on. Part 2 uses the 196 first seen on Day 1 to Day 3, so every player had at least three days to show up.
 - Day 5 is a partial day in LILA's delivery, so its numbers are low for that reason too.
 
 ## Read this first
@@ -38,7 +37,7 @@ This document reads the 5 days of LILA BLACK telemetry (10 to 14 Feb 2026) for o
 | Seen on two days | 38 | 15.5% |
 | Seen on three or more days | 10 | 4.1% |
 
-Back the day after the first day: 15.6% (37 of 237, range 11.5% to 20.8%). Two days after: 8.2%. Three days after: 3.8%.
+Back the day after the first day: 15.6% (37 of the 237 new players of Day 1 to Day 4, range 11.5% to 20.8%). Two days after: 8.2%. Three days after: 3.8%.
 
 There are two different leaks, and they need different fixes:
 
@@ -49,7 +48,7 @@ There are two different leaks, and they need different fixes:
 
 ### Fast loot in the first match
 
-Players who pick up their first item within a minute of their first match are much more likely to play a second match. All 237 players first seen on 10 to 13 Feb are counted, including the 23 who looted nothing in their first match.
+Players who pick up their first item within a minute of their first match are much more likely to play a second match. The numbers below cover the 237 new players of Day 1 to Day 4, including the 23 who looted nothing in their first match.
 
 Looted or not:
 
@@ -114,7 +113,7 @@ Lockdown is the second map most players try, and it gives the least back. The re
 
 ## Part 2. From an average player to a top-tier player
 
-To compare fairly, this part uses only players first seen on 10 to 12 Feb, who all had three or more days to show up.
+This part covers the 196 new players of Day 1 to Day 3.
 
 | Tier | Players | Matches (median) | Maps played | Tried Lockdown | Tried Grand Rift |
 |---|---|---|---|---|---|
