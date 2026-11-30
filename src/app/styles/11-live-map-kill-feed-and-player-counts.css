@@ -1,4 +1,4 @@
-/* ---------- live map: kill feed and the two player cards ---------- */
+/* ---------- live map: the kill feed, and the kill and loot counts in the player chooser (.pscore) ---------- */
 .feed {
   position: absolute;
   top: 12px;
