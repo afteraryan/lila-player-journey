@@ -23,7 +23,7 @@ First match of the 237 players first seen on 10 to 13 Feb:
 | Within 60 seconds | 132 | 89 (67.4%) |
 | After 60 seconds, or never | 105 | 46 (43.8%) |
 
-The gap is far outside chance (p = 0.0003). Dying does not explain it: 94 of 162 who died played again, against 41 of 75 who did not.
+The gap is too large to be luck. Dying does not explain it: 94 of 162 who died played again, against 41 of 75 who did not.
 
 All 554 Ambrose Valley matches, by spawn point:
 
@@ -37,10 +37,10 @@ All 554 Ambrose Valley matches, by spawn point:
 | 6 | 258, 704 | 71 | 41 (57.7%) | 9 units |
 | 1 | 725, 540 | 86 | 49 (57.0%) | 86 units |
 
-- The spread across spawns is far outside chance (p = 0.0006).
+- The spread across spawns is too large to be luck.
 - Spawn 1 is slow because loot is far: its nearest busy loot spot is the furthest of any spawn.
 - Spawn 6 is slow because players die first: loot is 9 units away, but 27 of its 71 players are dead within 3 minutes.
-- Limit: this is about a second match. It does not show for coming back on another day (29 of 132 against 19 of 105).
+- Limit: this is about a second match. For coming back on another day the gap is small enough to be luck (29 of 132 against 19 of 105).
 
 A busy loot spot is a 15 by 15 unit square where humans picked up 20 or more items. Spawns 7 and 8 are 20 units apart and counted together.
 
@@ -74,7 +74,7 @@ The spawn is the one thing a player does not choose, and it decides their first 
 | Matches ended by the storm | 17 (3.1%) | 17 (10.0%) |
 | Players who played the map a second time | 112 of 217 (51.6%) | 25 of 79 (31.6%) |
 
-- Both the no-loot gap and the storm gap are far outside chance (p below 0.001).
+- Both the no-loot gap and the storm gap are too large to be luck.
 - It is not shorter matches: Lockdown matches are longer.
 - It is not only early deaths: among players alive past minute 3, 9 of 137 found nothing on Lockdown, against 4 of 466.
 - It is not weaker players: the 55 players who played both maps have a median of 20 items a match on Ambrose Valley and 11 on Lockdown.
@@ -108,10 +108,10 @@ Players dead within 3 minutes of starting:
 | Ambrose Valley | 6 | 258, 704 | 27 of 71 (38.0%) | 61 of 483 (12.6%) |
 | Lockdown | 6 and 8 | 387, 424 and 274, 318 | 16 of 30 (53.3%) | 17 of 140 (12.1%) |
 
-- Both gaps are far outside chance (p below 0.00001).
+- Both gaps are too large to be luck.
 - Ambrose Valley spawn 6 is firm: 57 different players, and the same on every full day (8 of 20, 7 of 22, 6 of 15, 6 of 12). The Lockdown spawns rest on 12 and 13 players, so read them as a strong lead.
 - An early death costs the match: a median of 2 items looted, against 13 for players who die later.
-- The Lockdown compound: after minute 3, one square of 50 by 50 units holds 12 of the map's 47 combat deaths, by 9 different players. The time spent there predicts 3.2 (p = 0.004).
+- The Lockdown compound: after minute 3, one square of 50 by 50 units holds 12 of the map's 47 combat deaths, by 9 different players. The time players spend there predicts 3.2, and 12 is too many to be luck.
 - Limit: dying early does not make players leave. 67 of 129 played again within 30 minutes, against 333 of 650 after any other match. This is about fairness, not retention.
 
 ### What to do about it
