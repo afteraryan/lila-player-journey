@@ -453,7 +453,10 @@ export default function MapPage() {
   const apiMeta = useQuery("/api/meta", getMeta);
   const v = apiMeta.data ? versionOf(apiMeta.data) : null;
   const scope = useView((s) => s.scope);
-  const on = useView((s) => s.on);
+  const ist = useInfView();
+  // the spawn areas are inferred data: they show only while the Inferred switch is on, and the two rows keep their own choice
+  const onStore = useView((s) => s.on);
+  const on = useMemo(() => (ist.all ? onStore : { ...onStore, areaH: false, areaB: false }), [ist.all, onStore]);
   const router = useRouter();
   const info = meta?.mapById[scope.map];
   const mapMeta = apiMeta.data?.maps.find((m) => m.id === scope.map);
@@ -494,7 +497,6 @@ export default function MapPage() {
   const [tile, setTile] = useState<{ u0: number; v0: number; u1: number; v1: number } | null>(null);
 
   const caps = testCaps();
-  const ist = useInfView();
   const map = meta && v != null ? scope.map : null;
   const filter = useMemo(() => filterFor(scope, meta), [scope, meta]);
   const chosenList = useMemo(() => (info ? chosen(info, scope) : null), [info, scope]);
@@ -1425,6 +1427,9 @@ export default function MapPage() {
           {category("Routes")}
           <InferredPanel
             st={ist}
+            lead={group("Inferred").map((l) => (
+              <CheckRow key={l.id} checked={onStore[l.id]} onChange={(val) => setLayer(l.id, val)} icon={l.id} name={l.name} count={counts?.[l.id] ?? null} busy={busy(l.id)} onWarm={() => warmLayer(l.id)} />
+            ))}
             counts={counts}
             busy={infOn && infL.loading}
             error={infOn ? infL.error : null}

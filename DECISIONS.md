@@ -4,6 +4,10 @@ Notes for writing ARCHITECTURE.md later. Each entry says what was decided, when,
 
 ---
 
+30 Nov 2026 (Aryan): the Human and Bot spawn areas rows moved from the "Spawn" group into the "Inferred" group of the Map side panel, because spawn areas are worked out by grouping first positions and the game does not log them. Only the panel changed: their look, hover cards, counts and default state are as before, their on or off choice still lives in the layer store, and the Inferred master switch now also hides them without losing that choice.
+
+---
+
 ## Topic: the viewer reads only from the database (decided 29 Nov 2026)
 
 ### The question
