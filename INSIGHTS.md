@@ -115,6 +115,8 @@ Players dead within 3 minutes of starting, by spawn area:
 | Lockdown | H6 and H8: 16 of 30 (53.3%) | 17 of 140 (12.1%) |
 
 - Both gaps are far outside chance (p below 0.00001).
+- Ambrose Valley H6 is the firm one: 57 different players started there, and it shows on every full day (8 of 20, 7 of 22, 6 of 15, 6 of 12). The two Lockdown areas point the same way on every day but rest on 12 and 13 players, so read them as a strong lead.
+- The two maps fail differently. From Ambrose Valley H6 players die a median of 147 units from the spawn, 91 seconds in. From Lockdown H6 and H8 they die about 30 units from the spawn: they are killed where they start.
 - Everyone who started there paid for it, not only the ones who died early. Median items looted: 6 against 16 on Ambrose Valley, 5 against 13.5 on Lockdown. Matches with no loot at all: 11 of 71 against 15 of 483, and 11 of 30 against 16 of 140.
 
 What an early death costs, over all 781 human matches:
@@ -141,9 +143,9 @@ Limit: dying early does not make players leave. 67 of 129 played again within 30
 
 - Metrics this would affect: share of players dead within 3 minutes at each spawn area (now 38.0% at Ambrose Valley H6 and 53.3% at Lockdown H6 and H8, against about 12% elsewhere), matches with no loot, and deaths per visit at the Lockdown compound (now 12 in 37).
 - Actions:
-  - Ambrose Valley H6 and Lockdown H6 and H8: move the spawn, add cover on the way out of it, or keep bots away from it for the first minute.
+  - Ambrose Valley H6: players die about 150 units out, on the way to the central compounds. Add cover along that route, or move the spawn.
+  - Lockdown H6 and H8: players die about 30 units from where they start. Move these spawns, or keep bots away from them for the first minute.
   - Lockdown compound: add a second way out and break the sight lines into it, or move the bots that hold it.
-  - After each change, read the same numbers again. The pipeline recounts the spawn areas every time new data is loaded.
 
 ### Why a level designer should care
 

@@ -62,7 +62,8 @@ def load():
     h = h.merge(loot.groupby(key)["t"].min().rename("first_loot_t").reset_index(), on=key, how="left")
     h["first_loot_s"] = h["first_loot_t"] - h["first_t"]
     h["fast_loot"] = h["first_loot_s"] <= FAST_LOOT_SECONDS
-    deaths = e[e["kind"].isin(C.DEATH_EVENTS)].groupby(key)["t"].min().rename("death_t").reset_index()
+    deaths = e[e["kind"].isin(C.DEATH_EVENTS)].sort_values("t").groupby(key).head(1)[key + ["t", "x", "z"]]
+    deaths = deaths.rename(columns={"t": "death_t", "x": "death_x", "z": "death_z"})
     h = h.merge(deaths, on=key, how="left")
     h["storm_death"] = h["outcome"] == "killed_by_storm"
 
@@ -181,6 +182,12 @@ def insight_3(h: pd.DataFrame, clean, cfg) -> None:
         m = h[h["map_id"] == map_id]
         bad = m[m["spawn"].isin(worst)]
         rest = m[~m["spawn"].isin(worst)]
+        for area in worst:
+            g = m[m["spawn"] == area]
+            e = g[(g["death_t"] - g["first_t"]) <= 180]
+            per_day = ", ".join(f"{int(((d['death_t'] - d['first_t']) <= 180).sum())} of {len(d)}" for _, d in g.groupby("day"))
+            print(f"    {area}: {g['user_id'].nunique()} different players; early deaths per day: {per_day}")
+            print(f"    {area}: early deaths at a median of {(e['death_t'] - e['first_t']).median():.0f} s, {np.hypot(e['death_x'] - e['x'], e['death_z'] - e['z']).median():.0f} units from the spawn")
         print(f"    started there: median items {bad['items'].median():g} against {rest['items'].median():g}; no loot {share(int((bad['items'] == 0).sum()), len(bad))} against {share(int((rest['items'] == 0).sum()), len(rest))}")
 
     early = (h["death_t"] - h["first_t"]) <= 180
