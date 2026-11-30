@@ -6,6 +6,22 @@ This document reads the 5 days of LILA BLACK telemetry (10 to 14 Feb 2026) for o
 - The dashboard's numbers: `python -m scripts.retention_datasets --out <folder>`
 - Every table quoted below: `python -m scripts.retention_checks`
 
+## The five days at a glance
+
+| Day | Date | Players that day | New players | Seen on an earlier day | Day 1 players still playing |
+|---|---|---|---|---|---|
+| Day 1 | 10 Feb | 72 | 72 | 0 | 72 of 72 (100%) |
+| Day 2 | 11 Feb | 98 | 84 | 14 | 14 of 72 (19.4%) |
+| Day 3 | 12 Feb | 59 | 40 | 19 | 8 of 72 (11.1%) |
+| Day 4 | 13 Feb | 61 | 41 | 20 | 4 of 72 (5.6%) |
+| Day 5 | 14 Feb | 16 | 8 | 8 | 2 of 72 (2.8%) |
+| Total | | | 245 | | |
+
+- **New players** are players seen for the first time in these five days. They add up to the 245 players of this document.
+- **Day 1 players still playing** follows the 72 players of 10 Feb and counts how many of them played on each later day.
+- **Three player counts are used below, for this reason.** Totals and shares use all 245. "Did they come back?" uses the 237 first seen on Day 1 to Day 4, because the 8 new players of Day 5 have no later day to come back on. Part 2 uses the 196 first seen on Day 1 to Day 3, so every player had at least three days to show up.
+- Day 5 is a partial day in LILA's delivery, so its numbers are low for that reason too.
+
 ## Read this first
 
 - **Who is counted.** 245 human players (UUID ids) in 781 matches. Bots are left out.
