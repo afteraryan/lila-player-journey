@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalQuery, emptyFilter, exclId, filterPairs, FilterError, isMatchLevel, OPEN, parseFilter, type Filter } from "@/lib/filter";
+import { canonicalQuery, emptyFilter, exclId, filterPairs, FilterError, isMatchLevel, OPEN, parseFilter, parsePick, pickText, plainQuery, type Filter } from "@/lib/filter";
 
 const MATCH_A = "e325a53a-1111-4222-8333-444455556666";
 const MATCH_B = "29be90a4-aaaa-4bbb-8ccc-ddddeeeeffff";
@@ -143,5 +143,51 @@ describe("exclId", () => {
 
   it("lowercases the id", () => {
     expect(exclId(MATCH_A.toUpperCase(), [MATCH_A.toUpperCase()])).toBe("e325a53a");
+  });
+});
+
+describe("parsePick", () => {
+  it("reads match id and journey pairs, lowercased, sorted and without repeats", () => {
+    expect(parsePick(`E325A53A.3,${MATCH_B}.0,e325a53a.3,e325a53a.10`)).toEqual([
+      { id: MATCH_B, j: 0 },
+      { id: "e325a53a", j: 10 },
+      { id: "e325a53a", j: 3 },
+    ]);
+  });
+
+  it("rejects an entry without a journey number or with a match id of the wrong length", () => {
+    expect(() => parsePick("e325a53a")).toThrow(FilterError);
+    expect(() => parsePick("e325a5.1")).toThrow(FilterError);
+    expect(() => parsePick("e325a53a.x")).toThrow(FilterError);
+  });
+});
+
+describe("pickText", () => {
+  it("writes each journey as its excluded-style match id and j, sorted and without repeats", () => {
+    const twin = "29be90a4-9999-4999-8999-999999999999";
+    const ids = [MATCH_A, MATCH_B, twin];
+    const text = pickText(
+      [
+        { matchId: MATCH_B, j: 2 },
+        { matchId: MATCH_A, j: 5 },
+        { matchId: MATCH_A, j: 5 },
+      ],
+      ids,
+    );
+    expect(text).toBe(`${MATCH_B}.2,e325a53a.5`);
+  });
+
+  it("gives the same text in any order, and parsePick reads it back unchanged", () => {
+    const ids = [MATCH_A, MATCH_B];
+    const a = pickText([{ matchId: MATCH_A, j: 1 }, { matchId: MATCH_B, j: 7 }], ids);
+    const b = pickText([{ matchId: MATCH_B, j: 7 }, { matchId: MATCH_A, j: 1 }], ids);
+    expect(a).toBe(b);
+    expect(parsePick(a).map((x) => `${x.id}.${x.j}`).join(",")).toBe(a);
+  });
+});
+
+describe("plainQuery", () => {
+  it("writes a route's own parameters alphabetically, without empty ones, then v", () => {
+    expect(plainQuery({ offset: null, limit: 20000, user: "b,a" }, "3.local")).toBe("limit=20000&user=b,a&v=3.local");
   });
 });

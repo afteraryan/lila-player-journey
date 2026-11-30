@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { routeUrl } from "@/lib/api";
-import { canonicalQuery, emptyFilter, parseFilter, type Filter } from "@/lib/filter";
-import { canonicalOf, dayLevel, readFilter } from "@/lib/server/filter";
+import { canonicalQuery, emptyFilter, FilterError, parseFilter, pickText, PICK_GET_MAX, PICK_MAX, type Filter } from "@/lib/filter";
+import { canonicalOf, dayLevel, pickParam, readFilter } from "@/lib/server/filter";
+import { BadRequest } from "@/lib/server/http";
 
 /**
  * The website builds a URL with canonicalQuery; the server reads it back with readFilter and answers
@@ -62,5 +63,37 @@ describe("dayLevel", () => {
   it("is false for a match-level filter or a legacy date range", () => {
     expect(dayLevel(read("map=Lockdown&humans=2-"))).toBe(false);
     expect(dayLevel(read("map=Lockdown&to=2026-02-12"))).toBe(false);
+  });
+});
+
+describe("pickParam", () => {
+  /** n journeys of n different made-up matches, written as the website writes them */
+  const picks = (n: number) => Array.from({ length: n }, (_, i) => `${i.toString(16).padStart(8, "0")}.0`).join(",");
+  const read = (pick: string, post = false) => pickParam(new URLSearchParams({ pick }), post);
+
+  it("is null when nothing is picked", () => {
+    expect(pickParam(new URLSearchParams("map=Lockdown"), false)).toBeNull();
+    expect(read("")).toBeNull();
+  });
+
+  it("gives back the same text the website built with pickText", () => {
+    const ids = [MATCH, "29be90a4-aaaa-4bbb-8ccc-ddddeeeeffff"];
+    const text = pickText([{ matchId: ids[1], j: 4 }, { matchId: MATCH, j: 0 }, { matchId: MATCH, j: 12 }], ids);
+    expect(read(text)?.text).toBe(text);
+    expect(read(text)).toMatchObject({ ids: ["29be90a4", "e325a53a", "e325a53a"], js: [4, 0, 12] });
+  });
+
+  it(`takes up to ${PICK_GET_MAX} journeys in a GET and asks for a POST above that`, () => {
+    expect(read(picks(PICK_GET_MAX))?.ids).toHaveLength(PICK_GET_MAX);
+    expect(() => read(picks(PICK_GET_MAX + 1))).toThrow(BadRequest);
+  });
+
+  it(`takes up to ${PICK_MAX} journeys in a POST and no more`, () => {
+    expect(read(picks(PICK_MAX), true)?.ids).toHaveLength(PICK_MAX);
+    expect(() => read(picks(PICK_MAX + 1), true)).toThrow(BadRequest);
+  });
+
+  it("rejects a badly written entry", () => {
+    expect(() => read("e325a53a")).toThrow(FilterError);
   });
 });

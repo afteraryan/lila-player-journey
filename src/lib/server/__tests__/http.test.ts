@@ -88,6 +88,13 @@ describe("route caching headers", () => {
   });
 });
 
+describe("json", () => {
+  it("sends the canonical query back on a GET answer only, never on a POST answer", () => {
+    expect(http.json({}, { canonical: "map=Lockdown" }).headers.get("X-Canonical-Query")).toBe("map=Lockdown");
+    expect(http.json({}, { canonical: "map=Lockdown", post: true }).headers.get("X-Canonical-Query")).toBeNull();
+  });
+});
+
 describe("requestParams", () => {
   const ids = (n: number) => Array.from({ length: n }, (_, i) => i.toString(16).padStart(8, "0")).join(",");
 

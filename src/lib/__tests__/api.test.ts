@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScopeLike } from "@/lib/api";
-import { emptyFilter, GET_EXCL_MAX, type Filter } from "@/lib/filter";
+import { emptyFilter, GET_EXCL_MAX, PICK_GET_MAX, type Filter } from "@/lib/filter";
 
 /**
  * The tab's memory of answers (src/lib/api.ts): one request per URL, failures forgotten, bounded to 600
@@ -188,6 +188,21 @@ describe("askRoute", () => {
     expect(body).toEqual({ map: "Lockdown", excl: f.excl, layers: "kills", cap: "5000" });
 
     expect(api.peek(api.routeUrl("heatmap", f, { layers: "kills", cap: 5000 }, "3.local"))).toEqual({ total: 1 });
+  });
+});
+
+describe("askRoute with picked journeys", () => {
+  const pick = (n: number) => Array.from({ length: n }, (_, i) => `${i.toString(16).padStart(8, "0")}.0`).join(",");
+
+  it(`asks with a GET up to ${PICK_GET_MAX} picked journeys and POSTs above that`, async () => {
+    const fetch = stubFetch(() => Response.json({}));
+    const f = emptyFilter("Lockdown");
+    await api.askRoute("journeys", f, { pick: pick(PICK_GET_MAX) }, "3.local");
+    await api.askRoute("journeys", f, { pick: pick(PICK_GET_MAX + 1) }, "3.local");
+    const [getCall, postCall] = fetch.mock.calls;
+    expect(getCall[0]).toBe(api.routeUrl("journeys", f, { pick: pick(PICK_GET_MAX) }, "3.local"));
+    expect(postCall[0]).toBe("/api/journeys");
+    expect(JSON.parse(String(postCall[1]?.body))).toEqual({ map: "Lockdown", pick: pick(PICK_GET_MAX + 1) });
   });
 });
 
