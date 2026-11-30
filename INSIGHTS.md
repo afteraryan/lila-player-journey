@@ -42,7 +42,9 @@ All 554 Ambrose Valley matches, by spawn point:
 
 ### Recommended actions
 
-- Metrics this would affect: first matches with an item in the first 60 seconds (now 132 of 237), and new players who play a second match (now 135 of 237).
+- Metrics this would affect:
+  - Players who pick up an item in their first 60 seconds (current: 55.7%)
+  - New players who play a second match (current: 57.0%)
 - Actions:
   - Spawn 1: place loot within 60 seconds' walk of it.
   - Spawn 6: move it, or add cover between it and the loot.
@@ -78,7 +80,10 @@ The spawn is the one thing a player does not choose, and it decides their first 
 
 ### Recommended actions
 
-- Metrics this would affect: Lockdown matches with no loot (now 15.9%), items per minute (now 1.74), storm deaths (now 10.0% of matches).
+- Metrics this would affect:
+  - Lockdown matches with no loot (current: 15.9%)
+  - Items picked up per minute on Lockdown (current: 1.74)
+  - Lockdown matches ended by the storm (current: 10.0%)
 - Actions:
   - Raise loot density on Lockdown towards the Ambrose Valley rate, starting where players walk and pick up nothing.
   - Shorten the routes out of the areas where the 17 storm deaths sit.
@@ -113,7 +118,10 @@ Players dead within 3 minutes of starting:
 
 ### Recommended actions
 
-- Metrics this would affect: players dead within 3 minutes at each spawn (now 38.0% and 53.3%, against about 12% elsewhere), and deaths per visit at the compound (now 12 in 37).
+- Metrics this would affect:
+  - Players dead within 3 minutes at Ambrose Valley spawn 6 (current: 38.0%)
+  - Players dead within 3 minutes at Lockdown spawns 6 and 8 (current: 53.3%)
+  - Visits to the Lockdown compound that end in a death (current: 32.4%)
 - Actions:
   - Ambrose Valley spawn 6: players die about 150 units out, on the way to the central compounds. Add cover along that route, or move the spawn.
   - Lockdown spawns 6 and 8: players die about 30 units from where they start. Move these spawns, or keep bots away from them at the start.
