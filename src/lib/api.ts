@@ -15,7 +15,7 @@
  *
  * No React here; the hooks are in src/components/useApi.ts.
  */
-import { canonicalQuery, emptyFilter, exclId, GET_EXCL_MAX, filterPairs, type Filter } from "./filter";
+import { canonicalQuery, emptyFilter, exclId, GET_EXCL_MAX, filterPairs, PICK_GET_MAX, type Filter } from "./filter";
 
 /** an answer that was not 200: status 0 means the request did not reach the server */
 export class ApiError extends Error {
@@ -171,18 +171,26 @@ export function routeUrl(route: string, filter: Filter, extra: Record<string, st
 }
 
 /**
- * Ask a filtered route. A GET in the canonical form, or, above GET_EXCL_MAX unticked matches,
- * a POST of the same parameters as JSON (not cached by Vercel, still kept in memory here).
+ * POST `body` (the parameters as JSON) to `path`, kept in memory under `key` (the GET URL the same
+ * question would have). For lists too long for a URL; not cached by Vercel or the browser.
+ */
+export function postJson<T>(key: string, path: string, body: Record<string, unknown>): Promise<T> {
+  return remember(key, () => send<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
+}
+
+/**
+ * Ask a filtered route. A GET in the canonical form, or, above GET_EXCL_MAX unticked matches or
+ * PICK_GET_MAX picked journeys (`pick` in extra), a POST of the same parameters as JSON (not cached
+ * by Vercel, still kept in memory here).
  */
 export function askRoute<T>(route: string, filter: Filter, extra: Record<string, string | number | null | undefined>, version: string | number): Promise<T> {
   const url = routeUrl(route, filter, extra, version);
-  if (filter.excl.length <= GET_EXCL_MAX) return getJson<T>(url);
-  return remember(url, () => {
-    const body: Record<string, string | string[]> = {};
-    for (const [k, v] of filterPairs(filter)) body[k] = k === "excl" ? v.split(",") : v;
-    for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== null && v !== "") body[k] = String(v);
-    return send<T>(`/api/${route}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  });
+  const picks = typeof extra.pick === "string" && extra.pick ? extra.pick.split(",").length : 0;
+  if (filter.excl.length <= GET_EXCL_MAX && picks <= PICK_GET_MAX) return getJson<T>(url);
+  const body: Record<string, string | string[]> = {};
+  for (const [k, v] of filterPairs(filter)) body[k] = k === "excl" ? v.split(",") : v;
+  for (const [k, v] of Object.entries(extra)) if (v !== undefined && v !== null && v !== "") body[k] = String(v);
+  return postJson<T>(url, `/api/${route}`, body);
 }
 
 /* ---------- the answers the website reads ---------- */

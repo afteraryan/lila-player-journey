@@ -10,12 +10,12 @@ import { filterOf, getMeta, versionOf } from "@/lib/api";
 import type { Filter } from "@/lib/filter";
 import type { Meta } from "@/lib/data";
 import type { Area, MapView } from "@/lib/mapview";
-import { chosen, DURMAX, NMAX, useView, type Scope } from "@/lib/store";
+import { chosen, DURMAX, NMAX, setPanel, useView, type Scope } from "@/lib/store";
 import { Glyph } from "./Glyph";
 import { LoadError, LoadPill, NumChip, RefreshBar } from "./Loading";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
-import { useMeta } from "./ui";
+import { useMeta, PanelEdge } from "./ui";
 import { useQuery } from "./useApi";
 
 /** the hover grid: cells are about this wide on screen, so they get finer as the map is zoomed in */
@@ -42,6 +42,7 @@ function filterFor(scope: Scope, meta: Meta | null, version: string | null): Fil
 }
 
 export default function HeatPage() {
+  const panelShown = useView((s) => s.panels.heat);
   const params = useParams<{ layer: string }>();
   const def = HEAT_LAYERS.find((l) => l.slug === params.layer) || HEAT_LAYERS[0];
   const slug = def.slug;
@@ -244,7 +245,8 @@ export default function HeatPage() {
   const empty = shownGrid && !refreshing && !shownGrid.total;
   return (
     <main className="split">
-      <div className="panel">
+      <div className={`panel${panelShown ? "" : " hidden"}`}>
+        <PanelEdge {...(panelShown ? { left: { title: "Hide the panel", go: () => setPanel("heat", false) } } : { right: { title: "Show the panel", go: () => setPanel("heat", true) } })} />
         <h3>Heatmaps</h3>
         <MapCard meta={meta} onPrefetch={warmScope} />
         <nav className="pick panel-scroll" aria-label="Heatmap">

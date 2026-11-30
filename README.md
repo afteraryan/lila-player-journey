@@ -18,7 +18,7 @@ parquet files  ->  ingest script  ->  Postgres  ->  API routes  ->  website
 1. **Ingest script** (`pipeline/`). Reads the raw files, fixes the quirks in the data, checks the result and loads it into the database. It runs once per delivery of data, not on every visit.
 2. **Database** (Postgres on Neon). Holds matches, player journeys, movement samples, events, heatmaps that are already counted (per day and per match), spawn areas and the inferred layer.
 3. **API** (`src/app/api/`). The browser never downloads the dataset. It asks small questions (one map, one date range, one match) and gets small answers.
-4. **Website** (`src/app/`, `src/components/`). Draws the minimap, paths, markers, heatmaps and playback. It asks for the slice a view needs: the Map page asks for each layer only while that layer is on, a heatmap is one grid of counts, a match page asks for its one match. When an answer for a whole map is complete, filters are applied in the browser with no further request; when an answer was cut short by a cap, the server is asked again with the filter (see `DECISIONS.md` and `docs/API.md`).
+4. **Website** (`src/app/`, `src/components/`). Draws the minimap, paths, markers, heatmaps and playback. It asks for the slice a view needs: the Map page asks for each layer only while that layer is on, a heatmap is one grid of counts, a match page asks for its one match, the Users page asks for the users table and every human journey once, then only the ticked users' journeys on the map shown. When an answer for a whole map is complete, filters are applied in the browser with no further request; when an answer was cut short by a cap, the server is asked again with the filter (see `DECISIONS.md` and `docs/API.md`).
 
 ## Tech stack
 
@@ -113,6 +113,9 @@ The full contract (parameters and answer shapes) is in `docs/API.md`. In short: 
 | `/api/spawns?map=` | Spawn areas. |
 | `/api/inferences?map=&types=` | The inferred layer: rules, exit zones and items with evidence. |
 | `/api/counts?map=` | Per match, the count of every Map page layer, so the layer counts follow the filters with no request. |
+| `/api/users` | The users table: one row per human user over every map (matches, days, kills, loot, how their journeys ended, time in matches, matches per map). |
+| `/api/users/journeys` | Every human journey, oldest first: user, match, map, how it ended, seconds, kills, loot. |
+| `pick=` on paths, journeys, events | Only the chosen journeys (`e325a53a.0,...`), for drawing a user's journeys from many matches in the Map page's shapes. |
 
 ## The inferred layer is kept apart from LILA's data
 

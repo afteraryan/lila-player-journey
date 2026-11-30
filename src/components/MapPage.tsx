@@ -30,14 +30,14 @@ import {
   type EvCell,
   type Route,
 } from "@/lib/mapdata";
-import { chosen, clearWantedPlayer, DURMAX, EVENT_LAYERS, LAYERS, layerOf, NMAX, setLayer, setLayers, useView, wantedPlayer, type LayerId, type Scope } from "@/lib/store";
+import { chosen, clearWantedPlayer, DURMAX, EVENT_LAYERS, LAYERS, layerOf, NMAX, setLayer, setLayers, setPanel, useView, wantedPlayer, type LayerId, type Scope } from "@/lib/store";
 import { INF_MARKERS, infShown, infSprite, untrackedNote, useInfView, type Inferred, type InfMarker, type Item } from "@/lib/inferred";
 import { drawMarks, drawZoneLabels, drawZones, InferredPanel, InferredTip, itemsOfJourney, itemTip, useInfParts, zoneAt, zoneTip, type InfTip } from "./Inferred";
 import { LoadError, LoadPill, NumChip, RefreshBar } from "./Loading";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
 import PlayerCard, { cardHeight, PlayerCardWaiting, type Step } from "./PlayerCard";
-import { CheckRow, LayerIcon, useMetaQuery } from "./ui";
+import { CheckRow, LayerIcon, useMetaQuery, PanelEdge } from "./ui";
 import { useQuery } from "./useApi";
 import { useEventLayer, useRouteLayer, useWide, warm, warmPaths, type EventLayer, type EventSpec } from "./useMapLayers";
 
@@ -448,6 +448,7 @@ function useBoxed(area: Area | null, parts: Parts | null, info: MapInfo | undefi
 }
 
 export default function MapPage() {
+  const panelShown = useView((s) => s.panels.map);
   const metaQ = useMetaQuery();
   const meta = metaQ.data ?? null;
   const apiMeta = useQuery("/api/meta", getMeta);
@@ -1417,7 +1418,8 @@ export default function MapPage() {
 
   return (
     <main className="split">
-      <div className="panel">
+      <div className={`panel${panelShown ? "" : " hidden"}`}>
+        <PanelEdge {...(panelShown ? { left: { title: "Hide the panel", go: () => setPanel("map", false) } } : { right: { title: "Show the panel", go: () => setPanel("map", true) } })} />
         <h3>Map</h3>
         <MapCard meta={meta} />
         <div className={`panel-scroll${card ? " layers-off" : ""}`} title={card ? "Clear the selected player to change the layers" : undefined}>

@@ -2,7 +2,7 @@
 
 import { ChevronLeftIcon, ChevronRightIcon, XMarkIcon } from "@heroicons/react/20/solid";
 import { ClockIcon } from "@heroicons/react/16/solid";
-import { useMemo, type CSSProperties } from "react";
+import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { clockPHT, dayLabel, mmss, shortId, shortPlayer, type Ev, type Journey, type Match } from "@/lib/data";
 import { COLOR, type GlyphKey } from "@/lib/markers";
 import { Glyph, ViewIcon } from "./Glyph";
@@ -83,10 +83,34 @@ export interface Step {
   total: number;
   go: (d: 1 | -1) => void;
   loading?: boolean;
+  /** what is stepped through, for the buttons' names ("user", "journey"); unset: the players of a drawn box */
+  what?: string;
+  /** a small picture before the numbers, telling two steppers apart */
+  icon?: ReactNode;
 }
 /** "3/10" between two chevrons in the card's right tab; a spinner in place of the numbers while the list loads */
 function Stepper({ step }: { step?: Step }) {
   if (!step) return null;
+  if (step.what) {
+    const w = step.what;
+    return (
+      <>
+        <span className="jc-step" role="group" aria-label={`${w[0].toUpperCase()}${w.slice(1)}s`}>
+          {step.icon}
+          <button onClick={() => step.go(-1)} aria-label={`Previous ${w}`} title={`Previous ${w}`}>
+            <ChevronLeftIcon />
+          </button>
+          <span title={step.index < 0 ? `Not one of the ${step.total}` : `${w[0].toUpperCase()}${w.slice(1)} ${step.index + 1} of ${step.total}`}>
+            {step.index < 0 ? "–" : step.index + 1}/{step.total}
+          </span>
+          <button onClick={() => step.go(1)} aria-label={`Next ${w}`} title={`Next ${w}`}>
+            <ChevronRightIcon />
+          </button>
+        </span>
+        <i className="jc-dv" />
+      </>
+    );
+  }
   return (
     <>
       <span className="jc-step" role="group" aria-label="Players in the selected area">
@@ -160,9 +184,13 @@ export default function PlayerCard({
   onLive,
   onClose,
   step,
+  steps,
+  mark,
+  below,
   waiting,
   tallest,
   noteFor,
+  endNote,
 }: {
   j: Journey;
   events: Ev[];
@@ -180,6 +208,12 @@ export default function PlayerCard({
    * player is not one of them), how many there are, and the way to the next (1) or the one before (-1).
    */
   step?: Step;
+  /** several steppers side by side (the Users page: its users, then the user's journeys) */
+  steps?: Step[];
+  /** a small marker beside the id (the Users page: which group the user is in) */
+  mark?: ReactNode;
+  /** a stepper on its own row under the tabs, above the day and time (the Users page: the user's journeys) */
+  below?: Step;
   /** the next player's match is loading: this card stays, dimmed, until it arrives */
   waiting?: boolean;
   /**
@@ -190,6 +224,8 @@ export default function PlayerCard({
   tallest?: number;
   /** set while the inferred layer is on: a short note for a kill or death whose other side has no file */
   noteFor?: (e: Ev) => string | null;
+  /** a short note on the "Last seen" row: how the journey was inferred to end (the Users page) */
+  endNote?: string | null;
 }) {
   const blocks = useMemo(() => byMinute(j, events), [j, events]);
   const kills = events.reduce((n, e) => n + (e.g === "kill" ? e.n : 0), 0);
@@ -228,15 +264,22 @@ export default function PlayerCard({
           <button className="jc-live" onClick={onLive} aria-label="Open this match in Live Map" title="Open in Live Map">
             <ViewIcon k="time" />
           </button>
+          {mark}
         </div>
         <div className="jc-tab r">
           <Stepper step={step} />
+          {steps?.map((st, i) => <Stepper key={i} step={st} />)}
           <button className="jc-x" onClick={onClose} aria-label="Clear the selected player" title="Clear the selected player (Esc)">
             <XMarkIcon />
           </button>
         </div>
       </div>
       <div className={`jc-body${waiting ? " dimmed" : ""}`}>
+        {below ? (
+          <div className="jc-jrow">
+            <Stepper step={below} />
+          </div>
+        ) : null}
         <div className="jc-head">
           <span className="jc-cal" title={dayLabel(match.day)}>
             <b>{month.toUpperCase()}</b>
@@ -271,10 +314,10 @@ export default function PlayerCard({
               <div>
                 {b.rows.map((r, i) => {
                   // an inferred note, only for a fight whose other side the data does not know
-                  const note = r.ev && noteFor && (r.k === "kill" || r.k === "death") && !peerOf(r.ev) ? noteFor(r.ev) : null;
+                  const note = r.k === "last" && endNote ? endNote : r.ev && noteFor && (r.k === "kill" || r.k === "death") && !peerOf(r.ev) ? noteFor(r.ev) : null;
                   return (
                   <div className="jc-row" key={i}>
-                    <button className="jc-hit" onClick={onShowRoute} aria-label={`${NAME[r.k]}${r.n > 1 ? `, ${r.n} times` : ""} at ${mmss(r.t)}. ${note ? `${note} ` : ""}Show the whole route`} title={note ? `${NAME[r.k]}. ${note} (inferred)` : NAME[r.k]} />
+                    <button className="jc-hit" onClick={onShowRoute} aria-label={`${NAME[r.k]}${r.n > 1 ? `, ${r.n} times` : ""} at ${mmss(r.t)}. ${note ? `${note} ` : ""}Show the whole route`} title={note ? `${NAME[r.k]}. ${note}${r.k === "last" ? "" : " (inferred)"}` : NAME[r.k]} />
                     {r.k === "loot" ? (
                       <span className="jc-loots">
                         {Array.from({ length: r.n }, (_, n) => (

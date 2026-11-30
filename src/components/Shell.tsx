@@ -19,6 +19,7 @@ const NAV = [
     ],
   },
   { label: "Match data", items: [{ href: "/matches", name: "Matches", icon: "time" as const }] },
+  { label: "Player data", items: [{ href: "/users", name: "Users", icon: "users" as const }] },
 ];
 
 function RailLinks({ path }: { path: string }) {
