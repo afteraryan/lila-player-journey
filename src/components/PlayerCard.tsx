@@ -26,6 +26,20 @@ const BAR: [Kind, string][] = [
   ["loot", COLOR.loot],
 ];
 const BAR_QUIET = "rgb(255 255 255 / 0.3)";
+/** the note on the "Last seen" row (the Users page: how the journey was inferred to end); two short lines at most, so the row keeps its 28 px */
+const END_NOTE: CSSProperties = {
+  flex: "0 1 auto",
+  maxWidth: 150,
+  overflow: "hidden",
+  display: "-webkit-box",
+  WebkitLineClamp: 2,
+  WebkitBoxOrient: "vertical",
+  fontSize: 10.5,
+  lineHeight: "12px",
+  fontStyle: "italic",
+  color: "var(--txt3)",
+  pointerEvents: "none",
+};
 
 /** what the list needs of a journey: when it starts and ends and whether it died */
 type Span = Pick<Journey, "firstT" | "lastT" | "died">;
@@ -346,6 +360,7 @@ export default function PlayerCard({
                         {r.ev.otherHuman ? "Untracked human" : "Untracked bot"}
                       </span>
                     ) : null}
+                    {note && r.k === "last" ? <span style={END_NOTE}>{note}</span> : null}
                     <time>{mmss(r.t)}</time>
                   </div>
                   );
