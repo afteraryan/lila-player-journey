@@ -13,7 +13,7 @@ This document reads the 5 days of LILA BLACK telemetry (10 to 14 Feb 2026) for o
 - **Links, not causes.** Everything here is "players who did X also did Y". Only an experiment can show that changing X changes Y. That is why this document ends in experiments.
 - **Five days.** A player's first day is the first day they appear in these five days. Some were already playing before 10 Feb. 14 Feb is a partial day (16 players), so late return rates are understated.
 - **No extraction event.** A match without a death is "not killed": the player extracted or quit, the data cannot say which.
-- **Terms.** "Played again" means the player has a second match at any later time. "Replay" means another match of the same player starts within 30 minutes. A "sitting" is a run of matches with gaps of 30 minutes or less. "First loot" is the first `Loot` event of a match (picking up an item, not killing a bot).
+- **Terms.** "Played again" means the player has a second match at any later time. "Replay" means another match of the same player starts within 30 minutes. A "sitting" is a run of matches with gaps of 30 minutes or less.
 
 ## The shape of the problem
 
@@ -33,18 +33,18 @@ There are two different leaks, and they need different fixes:
 
 ## Part 1. Reducing churn
 
-### The loot finding, checked with the players who never looted
+### Fast loot in the first match
 
-An earlier version of this claim compared the time to first loot only among players who looted something. That left out the 23 players who looted nothing in their first match. If those players came back more than the others, the claim would fall. They do not.
+Players who pick up their first item within a minute of their first match are much more likely to play a second match. All 237 players first seen on 10 to 13 Feb are counted, including the 23 who looted nothing in their first match.
 
-First match, players first seen 10 to 13 Feb (237 players):
+Looted or not:
 
 | First match | Played again | Back on another day |
 |---|---|---|
 | Looted nothing | 47.8% (11 of 23, range 29 to 67) | 21.7% (5 of 23, range 10 to 42) |
 | Looted something | 57.9% (124 of 214, range 51 to 64) | 20.1% (43 of 214, range 15 to 26) |
 
-Now with the non-looters counted as "not fast":
+By how fast the first loot came, with the players who never looted in the slow group:
 
 | First loot in the first match | Played again | Back on another day |
 |---|---|---|
@@ -175,11 +175,11 @@ These gaps limit every reading above. Closing them is the highest-confidence ite
 - **Whether the player chose the map** or was placed on it. Every map comparison depends on this.
 - **Carried loot lost on death.** To test the guess behind A5.
 - **Queue and menu events.** To see players who opened the game and did not start a match.
-- **Other humans.** At most 3 fights between humans are logged, against 2,223 bot kills (see the quirks below). Most matches have one recorded human. If matches are meant to have several humans, the files are incomplete. If not, these players are playing a bot game, and that is worth knowing by itself.
+- **Other humans.** At most 3 fights between humans are logged, against 2,223 bot kills (see the open questions below). Most matches have one recorded human. If matches are meant to have several humans, the files are incomplete. If not, these players are playing a bot game, and that is worth knowing by itself.
 
-## Quirks found on the way, to dig into later
+## Open questions about the data
 
-These were found while checking the numbers above. None is resolved. Each one says what was seen, what it could mean, and what would settle it.
+None of these is resolved. Each one says what was seen, what it could mean, and what would settle it.
 
 ### 1. Every human-on-human kill is logged as a kill and a death in the same file
 
@@ -199,21 +199,16 @@ These were found while checking the numbers above. None is resolved. Each one sa
 
 ### 3. A human victim could be labelled as a bot
 
-- **Seen.** Nothing that shows it. It is the only way human-on-human fights could be more common than quirk 1 says.
+- **Seen.** Nothing that shows it. It is the only way human-on-human fights could be more common than question 1 says.
 - **Would settle it.** A match where both sides of a kill have files, or the match roster from the server.
 
 ### 4. No team information
 
-- **Seen.** No team or squad field, and no row that links two players. LILA's README does not mention teams. A web search on 30 Nov 2026 found no official description of the game's rules.
+- **Seen.** No team or squad field, and no row that links two players. LILA's README does not mention teams, and no official public description of the game's rules was found.
 - **Effect.** Squad play would change how the findings read (a player may come back because friends do). It cannot be tested here.
 - **Would settle it.** A team id per journey, or the rules from LILA.
 
-### 5. Players who never looted were missing from the first version of the loot finding
-
-- **Seen.** "Time to first loot" exists only for players who looted. 23 of 237 first matches have no loot.
-- **Fixed in this document.** They are counted as "not within 60 seconds" in Part 1, and shown as their own row.
-
-### 6. Raw and cleaned counts differ slightly
+### 5. Raw and cleaned counts differ slightly
 
 - **Seen.** Raw human files hold 2,227 `BotKill`, 402 `BotKilled` and 12,751 `Loot` rows. After cleaning: 2,223, 400 and 12,714.
 - **Why.** A few files hold their whole content twice, and the pipeline drops the second copy (`drop_content_written_twice` in `pipeline/transform.py`). This document uses the cleaned counts.
