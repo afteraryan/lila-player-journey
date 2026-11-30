@@ -60,10 +60,6 @@ export function ViewIcon({ k, style, className }: { k: "routes" | "heat" | "time
     </svg>
   );
 }
-export const viewIcon = (k: "routes" | "heat" | "time") =>
-  function ViewIconOf({ style, className }: { style?: CSSProperties; className?: string }) {
-    return <ViewIcon k={k} style={style} className={className} />;
-  };
 
 /** the calendar icon of the first viewer */
 export function CalendarIcon() {
