@@ -1,0 +1,341 @@
+/* ---------- side panel (Map, Heatmaps) ---------- */
+.panel {
+  width: 288px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  background: var(--g1);
+  border-right: 0.8px solid var(--line);
+  min-height: 0;
+}
+.panel h3,
+.h3 {
+  font-size: 16px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.mapcard {
+  width: 100%;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: 10px;
+  background: var(--g2);
+  box-shadow: var(--ring);
+  text-align: left;
+  flex-shrink: 0;
+  transition: background 0.15s ease-out;
+}
+.mapcard:hover {
+  background: oklch(24% 0 0);
+}
+.mapcard .thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  background: rgb(13, 13, 13);
+  overflow: hidden;
+}
+.thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mapcard .names {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.t14 {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--txt);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t12 {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.03px;
+  color: var(--txt2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mapcard > svg {
+  width: 16px;
+  height: 16px;
+  color: var(--txt3);
+  margin-right: 4px;
+}
+.panel-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0 -4px;
+  padding: 0 4px;
+  scrollbar-width: none;
+}
+.fs legend,
+.fs-head h2 {
+  padding: 0 12px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.03px;
+  color: var(--gray11);
+}
+.fs legend {
+  margin-bottom: 4px;
+}
+.fs.sub legend {
+  font-weight: 400;
+}
+/* a category heading with a checkbox that turns the whole category on or off */
+.cathead {
+  height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  color: var(--txt);
+  cursor: pointer;
+  user-select: none;
+}
+.cathead input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.cathead .cb {
+  position: relative;
+}
+.cathead input:checked + .cb,
+.cathead.some .cb {
+  background: var(--blue9);
+  box-shadow: none;
+}
+.cathead input:checked + .cb svg {
+  display: block;
+}
+.cathead.some .cb::after {
+  content: "";
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: #fff;
+}
+.cathead input:focus-visible + .cb {
+  outline: 2px solid var(--blue10);
+  outline-offset: 2px;
+}
+.fs.sub {
+  margin: 0 4px;
+}
+.fs-head {
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 0 0;
+}
+.minibtn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.03px;
+  color: var(--txt2);
+  transition: background 0.15s ease-out;
+}
+.minibtn:hover:not(:disabled) {
+  background: var(--w7);
+}
+.minibtn.fill {
+  background: var(--w7);
+}
+.minibtn.fill:hover:not(:disabled) {
+  background: var(--w10);
+}
+.minibtn:disabled {
+  opacity: 0.5;
+}
+.field {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 8px;
+  box-shadow: var(--ring);
+  background: var(--g2);
+  cursor: text;
+}
+.panel .field,
+.modal .field {
+  background: transparent;
+}
+.field:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--blue10),
+    0 0 0 1px var(--blue10);
+}
+.field svg {
+  width: 16px;
+  height: 16px;
+  color: var(--txt3);
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+.field input::placeholder {
+  color: var(--txt3);
+}
+.row {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease-out;
+  user-select: none;
+}
+.row:hover {
+  background: var(--w7);
+}
+.row input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.cb {
+  width: 20px;
+  height: 20px;
+  border-radius: 8px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(0 0 0 / 0.25);
+  box-shadow: inset 0 0 0 1px var(--w23);
+}
+.cb svg {
+  width: 16px;
+  height: 16px;
+  color: #fff;
+  display: none;
+}
+.row input:checked + .cb {
+  background: var(--blue9);
+  box-shadow: none;
+}
+.row input:checked + .cb svg {
+  display: block;
+}
+.row input:focus-visible + .cb {
+  outline: 2px solid var(--blue10);
+  outline-offset: 2px;
+}
+.row .mk {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+}
+.row .name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row .num {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.03px;
+  color: var(--gray11);
+  font-variant-numeric: tabular-nums;
+}
+.empty-note {
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--txt2);
+}
+
+/* single-choice list (Heatmaps panel, match Maps tab) */
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.pick-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pick-item {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--txt2);
+  text-align: left;
+  transition: background 0.15s ease-out;
+}
+.pick-item svg {
+  width: 16px;
+  height: 16px;
+}
+.pick-item span {
+  flex: 1;
+}
+.pick-item:hover {
+  background: var(--w7);
+}
+.pick-item.on {
+  background: var(--sel-bg);
+  color: var(--sel-tx);
+}
+.pick.tight .pick-item {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-weight: 500;
+}
+.pick.tight .group-label {
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+}
+

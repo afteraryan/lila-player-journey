@@ -1,0 +1,105 @@
+/* Colours, sizes and spacing measured from app.rundown.gg (Radix Themes dark, Inter). */
+:root {
+  --g1: oklch(17.76% 0 0);
+  --g2: oklch(21.34% 0 0);
+  --line: oklch(28.5% 0 0);
+  --line2: oklch(31.32% 0 0);
+  --txt: oklch(94.91% 0 0);
+  --txt2: rgb(255 255 255 / 0.686);
+  --txt3: rgb(255 255 255 / 0.447);
+  --gray11: oklch(76.99% 0 0);
+  --gray9: oklch(58.29% 0 0);
+  --w3: rgb(255 255 255 / 0.035);
+  --w7: rgb(255 255 255 / 0.071);
+  --w10: rgb(255 255 255 / 0.106);
+  --w13: rgb(255 255 255 / 0.133);
+  --w17: rgb(255 255 255 / 0.173);
+  --w23: rgb(255 255 255 / 0.231);
+  --blue9: oklch(49.79% 0.2114 262.73);
+  --blue10: oklch(54% 0.2114 262.73);
+  --sel-bg: oklch(55.41% 0.2428 262.16 / 0.251);
+  --sel-tx: oklch(77.02% 0.1174 260.06);
+  --red9: oklch(62.56% 0.1933 23.01);
+  --red-bg: oklch(63.68% 0.2491 21.91 / 0.1765);
+  --green9: oklch(64.06% 0.1329 157.71);
+  --green-bg: oklch(88.09% 0.2106 155.47 / 0.1176);
+  --green-tx: oklch(88.58% 0.1913 157.03 / 0.83);
+  --purple9: oklch(55.56% 0.183 305.84);
+  --purple-bg: oklch(68.93% 0.2129 308.75 / 0.2);
+  --amber11: oklch(86.17% 0.1729 89.03);
+  --amber-bg: oklch(72.81% 0.1802 55.01 / 0.1333);
+  --ring: inset 0 0 0 1px var(--w13), 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --pop: 0 0 0 1px var(--w17), 0 12px 60px 0 rgb(0 0 0 / 0.3), 0 12px 32px -16px rgb(0 0 0 / 0.5);
+  --float: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --header-h: 56px;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+body {
+  background: var(--g1);
+  color: var(--txt);
+  font-family: var(--font-inter), Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 24px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+input {
+  font: inherit;
+  color: inherit;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+fieldset,
+legend {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+:focus-visible {
+  outline: 2px solid var(--blue10);
+  outline-offset: 2px;
+}
+svg {
+  flex-shrink: 0;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
