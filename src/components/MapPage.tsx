@@ -1,23 +1,16 @@
 "use client";
 
-import { CheckIcon } from "@heroicons/react/16/solid";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { filterOf, getJson, getMatch, getMeta, matchUrl, peek, prefetchMatch, routeUrl, versionOf, type ApiMatch } from "@/lib/api";
-import { emptyFilter, type Filter } from "@/lib/filter";
-import { clockPHT, dayLabel, matchDataOf, mmss, shortId, spawnAreasOf, type ApiSpawns, type Ev, type Group, type Journey, type MapInfo, type Meta, type SpawnArea } from "@/lib/data";
-import { around, Boxes, groupPoints, iconBox, place, spread, type Placed } from "@/lib/cluster";
+import { getJson, getMatch, getMeta, matchUrl, peek, prefetchMatch, routeUrl, versionOf, type ApiMatch } from "@/lib/api";
+import { emptyFilter } from "@/lib/filter";
+import { spawnAreasOf, type ApiSpawns, type Ev, type Journey, type SpawnArea } from "@/lib/data";
+import { around, Boxes, groupPoints, iconBox, place, spread } from "@/lib/cluster";
 import { COLOR, LCOL, MARK_FAR, markSize, sprite, trueSize, VIEW_MID, VIEW_NEAR, whoOf } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
 import {
-  boxListOf,
-  cellsOf,
   countsOf,
-  endsOf,
-  eventsOf,
   inferredOf,
-  matchInferredOf,
-  routesOf,
   sumCounts,
   testCaps,
   tileRect,
@@ -25,427 +18,50 @@ import {
   type ApiCounts,
   type ApiInferences,
   type ApiJourneys,
-  type ApiPaths,
   type End,
   type EvCell,
   type Route,
 } from "@/lib/mapdata";
-import { chosen, clearWantedPlayer, DURMAX, EVENT_LAYERS, LAYERS, layerOf, NMAX, setLayer, setLayers, setPanel, useView, wantedPlayer, type LayerId, type Scope } from "@/lib/store";
+import { chosen, clearWantedPlayer, EVENT_LAYERS, LAYERS, layerOf, setPanel, useView, wantedPlayer, type LayerId } from "@/lib/store";
 import { INF_MARKERS, infShown, infSprite, untrackedNote, useInfView, type Inferred, type InfMarker, type Item } from "@/lib/inferred";
-import { drawMarks, drawZoneLabels, drawZones, InferredPanel, InferredTip, itemsOfJourney, itemTip, useInfParts, zoneAt, zoneTip, type InfTip } from "./Inferred";
-import { LoadError, LoadPill, NumChip, RefreshBar } from "./Loading";
+import { drawMarks, drawZoneLabels, drawZones, itemsOfJourney, itemTip, useInfParts, zoneAt, zoneTip } from "./Inferred";
+import { LoadError, RefreshBar } from "./Loading";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
 import PlayerCard, { cardHeight, PlayerCardWaiting, type Step } from "./PlayerCard";
-import { CheckRow, LayerIcon, useMetaQuery, PanelEdge } from "./ui";
+import { LayerIcon, useMetaQuery, PanelEdge } from "./ui";
 import { useQuery } from "./useApi";
-import { useEventLayer, useRouteLayer, useWide, warm, warmPaths, type EventLayer, type EventSpec } from "./useMapLayers";
-
-const EVENT_IDS = EVENT_LAYERS.map((l) => l.id);
-type EventId = (typeof EVENT_IDS)[number];
-const GROUPS = ["Kills", "Deaths", "Loot"] as const;
-const DRAW_ORDER: LayerId[] = ["lootB", "lootH", "deathB", "deathH", "killB", "killH", "storm"];
-/** what each event layer asks /api/events for: one group, and who logged the rows */
-const SPEC: Record<EventId, EventSpec> = {
-  killH: { groups: "kill", actor: "human" },
-  killB: { groups: "kill", actor: "bot" },
-  deathH: { groups: "death", actor: "human" },
-  deathB: { groups: "death", actor: "bot" },
-  storm: { groups: "storm", actor: "all" },
-  lootH: { groups: "loot", actor: "human" },
-  lootB: { groups: "loot", actor: "bot" },
-};
-/** the group and the edge colour of an event layer's icon */
-const GLYPH_OF: Record<EventId, [Group, "h" | "b" | undefined]> = {
-  killH: ["kill", "h"],
-  killB: ["kill", "b"],
-  deathH: ["death", "h"],
-  deathB: ["death", "b"],
-  storm: ["storm", undefined],
-  lootH: ["loot", "h"],
-  lootB: ["loot", "b"],
-};
-/** the layers a drawn box can select players by (spawn areas are map-wide and select nobody) */
-const BOX_LAYERS: LayerId[] = ["spawnH", "spawnB", "killH", "killB", "deathH", "deathB", "storm", "lootH", "lootB", "lastH", "lastB", "routeH", "routeB"];
-// Kills, deaths and loot are grouped so a busy place is one icon with a count. The map has three
-// views and the grouping changes only between them:
-//   far  (below VIEW_MID):        everything within WIDE_RADIUS pixels is one group
-//   mid  (VIEW_MID to VIEW_NEAR): only events within CLOSE_RADIUS pixels of each other are grouped.
-//        From FINE_ZOOM on, halfway through the mid view, the groups are split once more into smaller
-//        ones (FINE_RADIUS), so the step to single markers at VIEW_NEAR is not a sudden one.
-//   near (VIEW_NEAR and up):      nothing is grouped, every event has its own marker
-// The groups of a view are worked out once, at the zoom where the view begins. Inside the view they
-// stay the same and only spread apart as the map is zoomed.
-// A layer whose answer was cut short comes as counts per cell from the server; those are grouped the
-// same way at every zoom, until a closer look brings its single events.
-const WIDE_RADIUS = 52;
-/** how long a map layer takes to fade in or out when its box is ticked */
-const LAYER_FADE_MS = 180;
-const CLOSE_RADIUS = 46;
-const FINE_ZOOM = 3;
-const FINE_RADIUS = 30;
-/** a grouped icon is drawn larger than a single marker, so a group is told apart at a glance */
-const groupSize = (size: number, wide: boolean) => (wide ? Math.max(26, size * 1.3) : Math.max(18, size * 1.4));
-/** groups of different event types often share a spot, so each type leans a little its own way */
-const LEAN: Record<string, [number, number]> = { kill: [-8, -5], death: [8, -5], loot: [0, 9] };
-/** one grouped icon; x and y are pixels from the map's top left corner */
-interface GroupIcon extends Placed {
-  id: EventId;
-  n: number;
-  one: Ev | null;
-  /** the count badge: its box and text, when the group holds more than one event */
-  badge: { x: number; y: number; w: number; t: string } | null;
-}
-/** a layer old content of which is dimmed while a new answer loads */
-const DIM = 0.45;
-
-/** A thing on the map that can be pointed at: an event, a spawn, a last position or a spawn area. */
-interface Hit {
-  u: number;
-  v: number;
-  title: string;
-  /** the match and the second to open on a click; a spawn area has none */
-  m?: number;
-  t?: number;
-  j?: number;
-  note?: string;
-  /** a group of several events: a click zooms in on it */
-  group?: boolean;
-  /** a route line: it has no moment of its own */
-  route?: boolean;
-  /** an inferred thing: its sentence, how sure we are and the numbers behind it */
-  inf?: InfTip;
-}
-
-/** one player of one match: journey numbers repeat between matches, so both are needed */
-interface Who {
-  m: number;
-  j: number;
-}
-const sameWho = (a: Who | null, b: Who | null) => (a && b ? a.m === b.m && a.j === b.j : a === b);
-const keyOf = (w: Who) => `${w.m}:${w.j}`;
-/**
- * While a player is selected, everything else is painted on a layer of its own and that layer is put
- * on the map this faint. Fading it as one picture keeps a pile of icons as faint as a single one.
- */
-const FADE = 0.2;
-// How strongly the players a box selected are shown while they are not the active one (1 is full strength).
-/** their icons: loot, kills, deaths, spawn and last position */
-const BOX_ICONS = 0.34;
-/** their routes: the same strength however many players the box holds */
-const BOX_PATHS = 0.22;
-/** how near the mouse must be to a route line to point at it, in pixels */
-const ROUTE_REACH = 6;
-/** width of the selected player's card with its gap to the edge, in pixels (see .jcard in globals.css) */
-const CARD_W = 384;
-/** how long the mouse rests on a player before their match starts loading, in ms */
-const HOVER_PREFETCH_MS = 150;
-
-/** anything with a route: a route of the map, or a journey of a match */
-type Lined = { segs: number[][]; times: number[][]; firstT: number };
-
-/**
- * The players a drawn box selects: everyone with something shown on the map inside it. What counts
- * follows the layers that are switched on: an event of a shown layer, a spawn or last position if
- * those are shown, and the route itself if routes are shown. With only "Bot spawns" on, a box around
- * three bot spawns selects those three bots.
- * Their routes are drawn brighter than the rest and the card steps through them.
- */
-interface Boxed {
-  /** in the order of their first thing in the box: earliest match first, then by the time in the match; null while it is worked out */
-  list: (Who & { t: number })[] | null;
-  keys: Set<string>;
-  routes: Route[];
-  ends: End[];
-  pathH: Path2D;
-  pathB: Path2D;
-  /** everything they did in their matches, loot first so kills and deaths are drawn on top of it */
-  events: Ev[];
-}
-/** drawing order of events: loot at the bottom, kills on top */
-const RANK = { loot: 0, death: 1, storm: 1, kill: 2 };
-/** when a route first comes into the box, in seconds into the match; null if it never does */
-function routeEnters(j: Lined, a: Area): number | null {
-  for (let s = 0; s < j.segs.length; s++) {
-    const g = j.segs[s],
-      ts = j.times[s] || [];
-    for (let i = 0; i < g.length; i += 2) {
-      const at = ts[i / 2] ?? j.firstT;
-      if (inArea(a, g[i], g[i + 1])) return at;
-      // two samples on either side of the box: does the line between them cross it?
-      if (i >= 2 && crosses(g[i - 2], g[i - 1], g[i], g[i + 1], a)) return ts[i / 2 - 1] ?? at;
-    }
-  }
-  return null;
-}
-/** does the line from (x0, y0) to (x1, y1) pass through the box (Liang and Barsky's clipping test) */
-function crosses(x0: number, y0: number, x1: number, y1: number, a: Area): boolean {
-  let t0 = 0,
-    t1 = 1;
-  const dx = x1 - x0,
-    dy = y1 - y0;
-  for (const [p, q] of [
-    [-dx, x0 - a.u0],
-    [dx, a.u1 - x0],
-    [-dy, y0 - a.v0],
-    [dy, a.v1 - y0],
-  ]) {
-    if (p === 0) {
-      if (q < 0) return false;
-      continue;
-    }
-    const r = q / p;
-    if (p < 0) {
-      if (r > t1) return false;
-      if (r > t0) t0 = r;
-    } else {
-      if (r < t0) return false;
-      if (r < t1) t1 = r;
-    }
-  }
-  return true;
-}
-
-/** the box around everything of a player that is drawn: the route, the events, the spawn and the end point */
-function reachOf(j: Journey, events: Ev[]): [number, number, number, number] {
-  const box = boxOf(j);
-  for (const [u, v] of [[j.fu, j.fv], [j.endU, j.endV], ...events.map((e) => [e.u, e.v])]) {
-    box[0] = Math.min(box[0], u);
-    box[1] = Math.min(box[1], v);
-    box[2] = Math.max(box[2], u);
-    box[3] = Math.max(box[3], v);
-  }
-  return box;
-}
-
-/** squared distance from a point to the nearest part of a journey's route, in map units */
-function routeDist2(j: { segs: number[][] }, u: number, v: number): number {
-  let best = Infinity;
-  for (const s of j.segs) {
-    if (s.length === 2) best = Math.min(best, (s[0] - u) ** 2 + (s[1] - v) ** 2);
-    for (let i = 2; i < s.length; i += 2) {
-      const ax = s[i - 2],
-        ay = s[i - 1],
-        dx = s[i] - ax,
-        dy = s[i + 1] - ay;
-      const len = dx * dx + dy * dy;
-      const t = len ? Math.min(1, Math.max(0, ((u - ax) * dx + (v - ay) * dy) / len)) : 0;
-      const d = (ax + dx * t - u) ** 2 + (ay + dy * t - v) ** 2;
-      if (d < best) best = d;
-    }
-  }
-  return best;
-}
-/** the box around every position of a journey: [u0, v0, u1, v1] */
-function boxOf(j: { segs: number[][] }): [number, number, number, number] {
-  let u0 = Infinity,
-    v0 = Infinity,
-    u1 = -Infinity,
-    v1 = -Infinity;
-  for (const s of j.segs)
-    for (let i = 0; i < s.length; i += 2) {
-      if (s[i] < u0) u0 = s[i];
-      if (s[i] > u1) u1 = s[i];
-      if (s[i + 1] < v0) v0 = s[i + 1];
-      if (s[i + 1] > v1) v1 = s[i + 1];
-    }
-  return [u0, v0, u1, v1];
-}
-const WHAT: Record<LayerId, string> = {
-  spawnH: "Human spawn (first position logged)",
-  spawnB: "Bot spawn (first position logged)",
-  areaH: "Human spawn area",
-  areaB: "Bot spawn area",
-  lastH: "Human last seen, no death logged",
-  lastB: "Bot last seen, no death logged",
-  routeH: "Human route",
-  routeB: "Bot route",
-  killH: "Kill by a human",
-  killB: "Kill by a bot",
-  deathH: "Human death",
-  deathB: "Bot death",
-  storm: "Death in the storm",
-  lootH: "Loot picked up by a human",
-  lootB: "Loot picked up by a bot",
-};
-
-/** "kills by humans", "loot by bots": the layer's name inside a sentence */
-const NAME_OF = Object.fromEntries(LAYERS.map((l) => [l.id, l.name.charAt(0).toLowerCase() + l.name.slice(1)])) as Record<LayerId, string>;
-
-function routePath(js: { segs: number[][] }[]) {
-  const p = new Path2D();
-  for (const j of js)
-    for (const s of j.segs) {
-      p.moveTo(s[0], s[1]);
-      for (let i = 2; i < s.length; i += 2) p.lineTo(s[i], s[i + 1]);
-    }
-  return p;
-}
-
-/* ---------- answers turned into what is drawn, once per answer ---------- */
-
-const made = new WeakMap<object, unknown>();
-/** the shape made from an answer, made once and kept for as long as the answer is */
-function once<T>(key: object, make: () => T): T {
-  let v = made.get(key) as T | undefined;
-  if (v === undefined) {
-    v = make();
-    made.set(key, v);
-  }
-  return v;
-}
-/** events split by map layer */
-function byLayer(events: Ev[]): Record<EventId, Ev[]> {
-  const out = Object.fromEntries(EVENT_IDS.map((id) => [id, [] as Ev[]])) as Record<EventId, Ev[]>;
-  for (const e of events) out[layerOf(e) as EventId].push(e);
-  return out;
-}
-/** one match from /api/matches/<id> as the Map page uses it: journeys (with the ones of a single sample), events, ends, routes and inferred items */
-function mapMatch(a: ApiMatch, k: number) {
-  return once(a, () => {
-    const md = matchDataOf(a, k, true);
-    const samples = new Map(a.journeys.map((j) => [j.j, j.samples]));
-    const ends: End[] = md.journeys.map((j) => ({ m: k, j: j.j, bot: j.bot, died: j.died, firstT: j.firstT, lastT: j.lastT, fu: j.fu, fv: j.fv, endU: j.endU, endV: j.endV, samples: samples.get(j.j) ?? 0 }));
-    const routes: Route[] = md.journeys.filter((j) => j.segs.length).map((j) => ({ m: k, j: j.j, bot: j.bot, segs: j.segs, times: j.times, firstT: j.firstT }));
-    return { ...md, ends, routes, inf: matchInferredOf(a.match.map, a.match.id, k, a.inferred, null) };
-  });
-}
-type MapMatch = ReturnType<typeof mapMatch>;
-
-/**
- * The API filter for a scope, once it can be made (the same rule as the Heatmaps page): null while the
- * match tables are not known, or when the scope leaves no match.
- */
-function filterFor(scope: Scope, meta: Meta | null): Filter | null {
-  const info = meta?.mapById[scope.map];
-  if (!info) return null;
-  if (!scope.match && !scope.days.some(Boolean)) return null;
-  if (!chosen(info, scope).length) return null;
-  return filterOf(
-    scope,
-    info.matches.map((m) => m.id),
-    NMAX,
-    DURMAX,
-  );
-}
-
-/** what is drawn for the chosen matches, layer by layer */
-interface Parts {
-  /** single events per event layer */
-  ev: Record<EventId, Ev[]>;
-  /** a layer cut short: the server's counts per cell, drawn as groups */
-  cells: Record<EventId, EvCell[] | null>;
-  endsH: End[];
-  endsB: End[];
-  lastH: End[];
-  lastB: End[];
-  routesH: Route[];
-  routesB: Route[];
-  pathH: Path2D;
-  pathB: Path2D;
-  boxes: Map<Route, [number, number, number, number]>;
-  routeByKey: Map<string, Route>;
-  /** the layer's drawn data is all there is for the chosen matches (so a box can be worked out here) */
-  complete: Record<LayerId, boolean>;
-  /** something of the layer has arrived */
-  ready: Record<LayerId, boolean>;
-}
-
-/** what the browser keeps of the chosen matches: the map's answer filtered here, or one match's own answer */
-interface Keep {
-  meta: Meta | null;
-  ok: Uint8Array | null;
-  /** every match of the map is chosen: nothing to filter */
-  all: boolean;
-  /** one match on its own: its own answer is used when the map's is not here */
-  solo: boolean;
-  md: MapMatch | null;
-}
-const keepOf = (k: Keep) => <T extends { m: number }>(list: T[]) => (k.all || !k.ok ? list : list.filter((x) => k.ok![x.m]));
-/** one event layer, ready to draw */
-interface EvPart {
-  ev: Ev[];
-  cells: EvCell[] | null;
-  complete: boolean;
-  ready: boolean;
-}
-function useEvPart(L: EventLayer, id: EventId, k: Keep): EvPart {
-  const { whole, cut, rect } = L;
-  const { meta, ok, all, solo, md } = k;
-  return useMemo(() => {
-    const none: EvPart = { ev: [], cells: null, complete: false, ready: false };
-    if (!meta) return none;
-    if (whole) return { ev: keepOf({ meta, ok, all, solo, md })(once(whole, () => eventsOf(meta, whole))), cells: null, complete: true, ready: true };
-    if (solo) return md ? { ev: once(md.events, () => byLayer(md.events))[id], cells: null, complete: true, ready: true } : none;
-    const a = rect ?? cut;
-    if (!a) return none;
-    if (a.complete) return { ev: once(a, () => eventsOf(meta, a)), cells: null, complete: a === cut, ready: true };
-    return { ev: [], cells: once(a, () => cellsOf(a)), complete: false, ready: true };
-  }, [whole, cut, rect, id, meta, ok, all, solo, md]);
-}
-/** spawns and last positions of one actor, ready to draw */
-function useEndsPart(whole: ApiJourneys | undefined, cut: ApiJourneys | undefined, bot: boolean, k: Keep): { list: End[]; complete: boolean; ready: boolean } {
-  const { meta, ok, all, solo, md } = k;
-  return useMemo(() => {
-    if (!meta) return { list: [], complete: false, ready: false };
-    if (whole) return { list: keepOf({ meta, ok, all, solo, md })(once(whole, () => endsOf(meta, whole))), complete: true, ready: true };
-    if (solo) return md ? { list: md.ends.filter((e) => e.bot === bot), complete: true, ready: true } : { list: [], complete: false, ready: false };
-    if (cut) return { list: once(cut, () => endsOf(meta, cut)), complete: cut.complete, ready: true };
-    return { list: [], complete: false, ready: false };
-  }, [whole, cut, bot, meta, ok, all, solo, md]);
-}
-/** the routes of one actor, ready to draw */
-function useRoutesPart(whole: ApiPaths[] | undefined, wholeDone: boolean, cut: ApiPaths[] | undefined, bot: boolean, k: Keep): { list: Route[]; complete: boolean; ready: boolean } {
-  const { meta, ok, all, solo, md } = k;
-  return useMemo(() => {
-    if (!meta) return { list: [], complete: false, ready: false };
-    if (whole) return { list: keepOf({ meta, ok, all, solo, md })(whole.flatMap((p) => once(p, () => routesOf(meta, p)))), complete: wholeDone, ready: true };
-    if (solo) return md ? { list: md.routes.filter((r) => r.bot === bot), complete: true, ready: true } : { list: [], complete: false, ready: false };
-    if (cut) return { list: cut.flatMap((p) => once(p, () => routesOf(meta, p))), complete: false, ready: true };
-    return { list: [], complete: false, ready: false };
-  }, [whole, wholeDone, cut, bot, meta, ok, all, solo, md]);
-}
-
-/** the players a drawn box selects, worked out here or from the server's list, with their whole journeys as the backdrop */
-function useBoxed(area: Area | null, parts: Parts | null, info: MapInfo | undefined, boxHere: boolean, served: ApiBox | undefined, meta: Meta | null, on: Record<LayerId, boolean>): Boxed | null {
-  return useMemo(() => {
-    if (!area || !parts || !info) return null;
-    let list: (Who & { t: number })[] | null = null;
-    if (boxHere) {
-      const first = new Map<string, Who & { t: number }>();
-      const seen = (m: number, j: number, t: number) => {
-        const key = `${m}:${j}`;
-        const old = first.get(key);
-        if (!old || t < old.t) first.set(key, { m, j, t });
-      };
-      for (const id of EVENT_IDS) if (on[id]) for (const e of parts.ev[id]) if (inArea(area, e.u, e.v)) seen(e.m, e.j, e.t);
-      for (const e of [...parts.endsH, ...parts.endsB]) {
-        if ((e.bot ? on.spawnB : on.spawnH) && inArea(area, e.fu, e.fv)) seen(e.m, e.j, e.firstT);
-        if (!e.died && (e.bot ? on.lastB : on.lastH) && inArea(area, e.endU, e.endV)) seen(e.m, e.j, e.lastT);
-      }
-      for (const r of [...parts.routesH, ...parts.routesB])
-        if (r.bot ? on.routeB : on.routeH) {
-          const t = routeEnters(r, area);
-          if (t != null) seen(r.m, r.j, t);
-        }
-      const start = (m: number) => info.matches[m]?.start ?? 0;
-      // a player whose route is not in the data (a single position) cannot be shown or stepped to
-      list = [...first.values()].filter((w) => parts.routeByKey.has(keyOf(w))).sort((x, y) => start(x.m) - start(y.m) || x.m - y.m || x.t - y.t || x.j - y.j);
-    } else if (served && meta) list = boxListOf(meta, served);
-    const keys = new Set((list || []).map(keyOf));
-    const routes = [...parts.routesH, ...parts.routesB].filter((r) => keys.has(keyOf(r)));
-    const events = EVENT_IDS.flatMap((id) => parts.ev[id].filter((e) => keys.has(keyOf(e)))).sort((x, y) => RANK[x.g] - RANK[y.g]);
-    return {
-      list,
-      keys,
-      routes,
-      ends: [...parts.endsH, ...parts.endsB].filter((e) => keys.has(keyOf(e))),
-      pathH: routePath(routes.filter((r) => !r.bot)),
-      pathB: routePath(routes.filter((r) => r.bot)),
-      events,
-    };
-  }, [area, parts, info, boxHere, served, meta, on]);
-}
+import { useEventLayer, useRouteLayer, useWide, warm, warmPaths, type EventLayer } from "./useMapLayers";
+import {
+  BOX_ICONS,
+  BOX_LAYERS,
+  BOX_PATHS,
+  CARD_W,
+  CLOSE_RADIUS,
+  DIM,
+  DRAW_ORDER,
+  EVENT_IDS,
+  FADE,
+  FINE_RADIUS,
+  FINE_ZOOM,
+  GLYPH_OF,
+  groupSize,
+  HOVER_PREFETCH_MS,
+  LAYER_FADE_MS,
+  LEAN,
+  RANK,
+  ROUTE_REACH,
+  SPEC,
+  WIDE_RADIUS,
+  type EventId,
+} from "./map/constants";
+import { boxOf, reachOf, routeDist2, routePath } from "./map/geometry";
+import { NAME_OF, WHAT } from "./map/labels";
+import { LayerPanel } from "./map/LayerPanel";
+import { MapHoverTip } from "./map/MapHoverTip";
+import { MapStatus } from "./map/MapStatus";
+import { filterFor, mapMatch, once, useBoxed, useEndsPart, useEvPart, useRoutesPart, type EvPart, type MapMatch, type Parts } from "./map/parts";
+import { keyOf, sameWho, type GroupIcon, type Hit, type Lined, type Who } from "./map/types";
 
 export default function MapPage() {
   const panelShown = useView((s) => s.panels.map);
@@ -1100,7 +716,7 @@ export default function MapPage() {
     };
     const infHit = (it: Item): Hit => ({ u: it.u, v: it.v, title: inf?.rules[it.type]?.name ?? it.type, m: it.m, t: it.t, j: it.j, inf: itemTip(it) });
     const selInf = sel ? itemsOfJourney(sel.inf, ist, sel.j) : [];
-    const endHit = (e: End, last: boolean): Hit =>
+    const endHit = (e: Pick<End, "m" | "j" | "bot" | "fu" | "fv" | "endU" | "endV" | "firstT" | "lastT">, last: boolean): Hit =>
       last ? { u: e.endU, v: e.endV, title: WHAT[e.bot ? "lastB" : "lastH"], m: e.m, t: e.lastT, j: e.j } : { u: e.fu, v: e.fv, title: WHAT[e.bot ? "spawnB" : "spawnH"], m: e.m, t: e.firstT, j: e.j };
     const near = (u: number, v: number): Hit | null => {
       let best: Hit | null = null,
@@ -1118,8 +734,8 @@ export default function MapPage() {
       if (sel) {
         const j = sel.j;
         for (const e of sel.events) tryAt(e.u, e.v, () => evHit(layerOf(e), e));
-        tryAt(j.fu, j.fv, () => endHit(j as unknown as End, false));
-        if (!j.died) tryAt(j.endU, j.endV, () => endHit(j as unknown as End, true));
+        tryAt(j.fu, j.fv, () => endHit(j, false));
+        if (!j.died) tryAt(j.endU, j.endV, () => endHit(j, true));
         for (const it of selInf) tryAt(it.u, it.v, () => infHit(it));
         if (best) return best;
       }
@@ -1317,46 +933,6 @@ export default function MapPage() {
     else if (id === "areaH" || id === "areaB") warm("spawns", map, {}, v);
     else warm("journeys", map, { actor: id.endsWith("H") ? "human" : "bot", cap: jcap }, v);
   };
-  const group = (g: string) => LAYERS.filter((l) => l.group === g);
-  /** one category: its heading with the checkbox for all of it, then its layers */
-  const category = (g: string) => (
-    <fieldset className="fs" key={g} aria-label={g} disabled={!!card}>
-      {catHead(g, group(g))}
-      {group(g).map((l) => (
-        <CheckRow
-          key={l.id}
-          checked={on[l.id]}
-          onChange={(val) => setLayer(l.id, val)}
-          icon={l.id}
-          name={l.name}
-          count={counts?.[l.id] ?? null}
-          busy={busy(l.id)}
-          onWarm={() => warmLayer(l.id)}
-        />
-      ))}
-    </fieldset>
-  );
-  /** the heading of a category with one checkbox for all of its layers: ticked when all are on, a dash when some are */
-  const catHead = (name: string, list: readonly { id: LayerId }[]) => {
-    const ids = list.map((l) => l.id);
-    const allOn = ids.every((id) => on[id]),
-      some = !allOn && ids.some((id) => on[id]);
-    return (
-      <label className={`cathead${some ? " some" : ""}`} title={allOn ? `Hide all of ${name}` : `Show all of ${name}`}>
-        <input
-          type="checkbox"
-          checked={allOn}
-          aria-checked={some ? "mixed" : allOn}
-          aria-label={`All of ${name}`}
-          onChange={() => setLayers(ids, !allOn)}
-        />
-        <span className="cb">
-          <CheckIcon />
-        </span>
-        <span>{name}</span>
-      </label>
-    );
-  };
 
   /* ---------- loading, cut short and errors ---------- */
 
@@ -1422,44 +998,14 @@ export default function MapPage() {
         <PanelEdge {...(panelShown ? { left: { title: "Hide the panel", go: () => setPanel("map", false) } } : { right: { title: "Show the panel", go: () => setPanel("map", true) } })} />
         <h3>Map</h3>
         <MapCard meta={meta} />
-        <div className={`panel-scroll${card ? " layers-off" : ""}`} title={card ? "Clear the selected player to change the layers" : undefined}>
-          {category("Spawn")}
-          {GROUPS.map((g) => category(g))}
-          {category("Last seen")}
-          {category("Routes")}
-          <InferredPanel
-            st={ist}
-            lead={group("Inferred").map((l) => (
-              <CheckRow key={l.id} checked={onStore[l.id]} onChange={(val) => setLayer(l.id, val)} icon={l.id} name={l.name} count={counts?.[l.id] ?? null} busy={busy(l.id)} onWarm={() => warmLayer(l.id)} wrap />
-            ))}
-            counts={counts}
-            busy={infOn && infL.loading}
-            error={infOn ? infL.error : null}
-            onRetry={infL.retry}
-            disabled={!!card}
-          />
-        </div>
+        <LayerPanel on={on} onStore={onStore} counts={counts} busy={busy} warmLayer={warmLayer} card={card} ist={ist} infOn={infOn} infL={infL} />
       </div>
       <div className="stage" aria-busy={others.length > 0 || routeProgress.length > 0}>
         <canvas ref={canvasRef} aria-label="Map" />
         <RefreshBar on={refreshing} label="Loading the map layers for the new filter" />
         {!meta && !metaQ.error ? <div className="stage-msg">Loading the map data</div> : null}
         {fails.length ? <LoadError what={fails[0].what} error={fails[0].error} onRetry={retryAll} boxed /> : null}
-        {tip ? (
-          <div
-            className="maptip"
-            style={
-              tip.h.inf
-                ? // the inferred card is wide and tall: kept inside the map, and below the point near the top
-                  { left: Math.min(Math.max(tip.x, 166), (mv?.w ?? 1e5) - 166), top: tip.y, transform: tip.y < 300 ? "translate(-50%, 18px)" : undefined }
-                : { left: tip.x, top: tip.y }
-            }
-          >
-            <p className="t14">{tip.h.title}</p>
-            {tip.h.inf ? <InferredTip d={tip.h.inf} /> : null}
-            <p className="t12">{tipMatch ? `Match ${shortId(tipMatch.id)}${tip.h.route ? "" : ` at ${mmss(tip.h.t ?? 0)}`} · ${dayLabel(tipMatch.day)} ${clockPHT(tipMatch.start)}` : tip.h.note}</p>
-          </div>
-        ) : null}
+        {tip ? <MapHoverTip tip={tip} tipMatch={tipMatch} mv={mv} /> : null}
         {card ? (
           <PlayerCard
             j={card.j}
@@ -1480,21 +1026,7 @@ export default function MapPage() {
         ) : null}
         <MapTools mv={mv} firstCol="Event" valueCol="Count" rowsFor={rowsFor} onArea={onArea} />
         <ZoomButtons mv={mv} />
-        <div className="stagestatus">
-          {routeProgress.length ? (
-            <LoadPill>
-              {routeProgress.every((p) => p.expected)
-                ? `Loading routes, ${routeProgress.reduce((n, p) => n + p.loaded, 0).toLocaleString("en-US")} of ${routeProgress.reduce((n, p) => n + p.expected, 0).toLocaleString("en-US")}`
-                : "Loading routes"}
-            </LoadPill>
-          ) : null}
-          {others.length ? <LoadPill>{others.length === 1 ? `Loading ${NAME_OF[others[0]]}` : `Loading ${others.length} layers`}</LoadPill> : null}
-          <p className="datanote">
-            Data from <b>{matches == null ? <NumChip w={20} /> : matches.toLocaleString("en-US")}</b> {matches === 1 ? "match" : "matches"}
-            {cutNotes.map((t) => ` · ${t}`).join("")}
-            {grouping ? " · Some markers are counts per place, zoom in to see each one" : ""}
-          </p>
-        </div>
+        <MapStatus routeProgress={routeProgress} others={others} matches={matches} cutNotes={cutNotes} grouping={grouping} />
       </div>
     </main>
   );
