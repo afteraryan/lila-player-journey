@@ -1,0 +1,100 @@
+/* ---------- top bar ---------- */
+.top {
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  background: var(--g1);
+  border-bottom: 0.8px solid var(--line);
+  position: relative;
+  z-index: 50;
+}
+.top-l,
+.top-r {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.iconbtn {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--txt2);
+  transition: background 0.15s ease-out;
+}
+.iconbtn:hover {
+  background: var(--w7);
+}
+.iconbtn svg {
+  width: 24px;
+  height: 24px;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 700;
+  letter-spacing: -0.45px;
+  color: var(--txt);
+  margin-left: 8px;
+}
+.logo svg {
+  width: 22px;
+  height: 22px;
+}
+.searchbtn {
+  width: 240px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 10px;
+  border-radius: 10px;
+  background: var(--w3);
+  border: 0.8px solid var(--w10);
+  color: var(--txt3);
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.searchbtn:hover {
+  background: var(--w7);
+}
+.searchbtn svg {
+  width: 16px;
+  height: 16px;
+}
+.searchbtn span {
+  flex: 1;
+}
+kbd {
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--txt);
+  background: var(--g2);
+  box-shadow:
+    inset 0 -0.5px 5px 0 var(--w7),
+    inset 0 0.5px 0 0 var(--txt2),
+    inset 0 2.5px 5px 0 var(--w3),
+    inset 0 -1px 0 0 rgb(0 0 0 / 0.9),
+    0 0 0 0.75px var(--w23),
+    0 0.8px 1.7px 0 rgb(0 0 0 / 0.95);
+}
+.searchbtn kbd {
+  height: 24px;
+}
+

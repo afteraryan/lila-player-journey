@@ -1,0 +1,269 @@
+/* ==========================================================================
+   Loading states (added 29 Nov 2026 with the move to the database API).
+   Used by src/components/Loading.tsx. One block, appended at the end.
+   ========================================================================== */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+/* a grey bar where text will be, with a slow light that passes over it */
+.skel {
+  display: inline-block;
+  flex-shrink: 0;
+  border-radius: 4px;
+  vertical-align: middle;
+  background: linear-gradient(90deg, var(--w7) 0%, var(--w7) 40%, var(--w13) 50%, var(--w7) 60%, var(--w7) 100%);
+  background-size: 300% 100%;
+  animation: skel-light 1.8s ease-in-out infinite;
+}
+.skel.round {
+  border-radius: 4px;
+}
+@keyframes skel-light {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.skelcell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 20px;
+  vertical-align: middle;
+}
+.skelcell.r {
+  justify-content: flex-end;
+}
+/* skeleton rows hold their space unseen for the first 0.15 s, then fade in */
+tbody tr.skelrow {
+  opacity: 0;
+  pointer-events: none;
+}
+tbody tr.skelrow.on {
+  opacity: 1;
+  transition: opacity 0.2s ease-out;
+}
+tbody tr.skelrow:hover {
+  background: none;
+}
+/* the old content of a panel while new data loads over it */
+.dimmed {
+  opacity: 0.55;
+  transition: opacity 0.2s ease-out;
+}
+/* a thin bar moving along the top edge of a panel */
+.refreshbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  overflow: hidden;
+  z-index: 7;
+  pointer-events: none;
+  background: oklch(54% 0.2114 262.73 / 0.18);
+}
+.refreshbar i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 32%;
+  border-radius: 1px;
+  background: linear-gradient(90deg, transparent, var(--blue10) 30%, var(--sel-tx) 50%, var(--blue10) 70%, transparent);
+  animation: refresh-run 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes refresh-run {
+  from {
+    left: -32%;
+  }
+  to {
+    left: 100%;
+  }
+}
+/* a number not known yet */
+.numchip {
+  display: inline-block;
+  height: 12px;
+  border-radius: 4px;
+  vertical-align: middle;
+  background: linear-gradient(90deg, var(--w10) 0%, var(--w10) 40%, var(--w17) 50%, var(--w10) 60%, var(--w10) 100%);
+  background-size: 300% 100%;
+  animation: skel-light 1.8s ease-in-out infinite;
+}
+/* the corner of the map: the loading pill sits beside the "Data from N matches" note */
+.stagestatus {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+.stagestatus .datanote {
+  position: static;
+}
+.loadpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  margin-bottom: 6px;
+  padding: 0 9px 0 7px;
+  border-radius: 11px;
+  background: var(--g1);
+  border: 0.8px solid var(--line2);
+  box-shadow: var(--float);
+  font-size: 11px;
+  line-height: 11px;
+  font-weight: 500;
+  color: var(--txt2);
+  white-space: nowrap;
+  animation: fade-in 0.16s ease-out;
+}
+.spin {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--w17);
+  border-top-color: var(--sel-tx);
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* a layer toggle whose markers are loading: the spinner sits where its count will be */
+.row .num .rowspin {
+  display: inline-block;
+  vertical-align: -1px;
+}
+/* the selected player's card while their match loads */
+.jcard.waiting .skelstack {
+  padding: 16px;
+}
+/* a failed load: what did not load, why, and Retry */
+.loaderr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--red-bg);
+  color: var(--txt);
+  text-align: left;
+  white-space: normal;
+}
+.loaderr > svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--red9);
+}
+.loaderr > div {
+  flex: 1;
+  min-width: 0;
+}
+.loaderr .t12 {
+  white-space: normal;
+}
+.loaderr .minibtn {
+  flex-shrink: 0;
+  color: var(--txt);
+}
+.loaderr.boxed {
+  max-width: 420px;
+  background: var(--g2);
+  border: 0.8px solid var(--w13);
+  box-shadow: var(--float);
+}
+.stage .loaderr.boxed {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: calc(100% - 32px);
+  z-index: 8;
+}
+td.errcell {
+  padding: 16px;
+}
+/* the Selected area card while its numbers load */
+.selcard li.wait .c2,
+.selcard li.wait .c3 {
+  display: flex;
+  justify-content: flex-end;
+}
+/* the match page before its match has arrived */
+.skelhead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.skelhead > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.skelstack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+.skelline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 20px;
+}
+.livewrap .stage.card.waiting {
+  min-height: 420px;
+}
+.playbar.waiting {
+  pointer-events: none;
+}
+.missing {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 64px 16px;
+  text-align: center;
+}
+.missing h1 {
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+}
+.missing p {
+  max-width: 460px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--txt2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel,
+  .numchip {
+    animation: none;
+    background: var(--w10);
+  }
+  .refreshbar i {
+    animation: none;
+    left: 0;
+    width: 100%;
+    opacity: 0.6;
+  }
+  .spin {
+    animation: none;
+    border-color: var(--sel-tx);
+  }
+}

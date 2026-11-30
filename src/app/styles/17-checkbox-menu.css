@@ -1,0 +1,24 @@
+/* a menu of checkboxes (the map filter on the Matches page): stays open while boxes are ticked */
+.menu.multi {
+  width: 240px;
+  padding: 6px;
+}
+.menu.multi .row {
+  position: relative;
+  height: 36px;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 8px;
+}
+.menu.multi .row img {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  object-fit: cover;
+}
+.menu.multi .sep {
+  height: 0.8px;
+  margin: 4px 2px;
+  background: var(--w13);
+}
+
