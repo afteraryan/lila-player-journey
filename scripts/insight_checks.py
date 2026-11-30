@@ -1,9 +1,11 @@
-"""Prints every number quoted in INSIGHTS.md, from the raw zip.
+"""Prints every number quoted in INSIGHTS.md.
 
     pip install scipy          # only for the chance checks (p values)
     python -m scripts.insight_checks
 
-It cleans LILA's zip with the repo's own pipeline (no database involved).
+The numbers come from the cleaned data: this runs the repo's own pipeline
+(pipeline/extract.py and transform.py, the same code that fills the database)
+on LILA's zip in memory, so it needs no database connection.
 Humans only (UUID user ids). A player's matches are ordered by start time.
 Days are local dates (UTC+8), as on the website.
 """
@@ -20,11 +22,12 @@ from pipeline.spawns import build_spawn_areas
 from pipeline.transform import transform
 
 try:
-    from scipy.stats import chi2_contingency, fisher_exact
+    from scipy.stats import binomtest, chi2_contingency, fisher_exact
 except ImportError:  # the counts still print without scipy
-    chi2_contingency = fisher_exact = None
+    binomtest = chi2_contingency = fisher_exact = None
 
 FAST_LOOT_SECONDS = 60
+SQUARE = 50  # world units, for the deaths-against-time-spent check
 LOOT_SPOT_UNITS = 15
 LOOT_SPOT_ITEMS = 20
 SPAWN_MATCH_UNITS = 40  # a journey belongs to the nearest human spawn area within this distance
@@ -42,8 +45,8 @@ def p_two(a: int, b: int, c: int, d: int) -> str:
     return f"p = {fisher_exact([[a, b - a], [c, d - c]])[1]:.4g}"
 
 
-def load() -> pd.DataFrame:
-    """One row per human journey, with what the insights need."""
+def load():
+    """One row per human journey with what the insights need, plus the clean tables."""
     cfg = load_config()
     clean = transform(read_source(REPO_DIR / "data" / "raw" / "player_data.zip"), cfg)
     key = ["match_id", "j"]
@@ -94,7 +97,7 @@ def load() -> pd.DataFrame:
     h.attrs["loot_spot_distance"] = near
     # H7 and H8 on Ambrose Valley are 20 units apart: counted as one start
     h.loc[(h["map_id"] == "AmbroseValley") & h["spawn"].isin(["H7", "H8"]), "spawn"] = "H7+H8"
-    return h
+    return h, clean, cfg
 
 
 def insight_1(h: pd.DataFrame) -> None:
@@ -164,11 +167,65 @@ def insight_2(h: pd.DataFrame) -> None:
     print(f"  players whose own average is lower on Lockdown: {share(int((per['Lockdown'] < per['AmbroseValley']).sum()), len(per))}")
 
 
+def insight_3(h: pd.DataFrame, clean, cfg) -> None:
+    print("\n== Insight 3: a few places do most of the early and unfair killing")
+    areas = build_spawn_areas(clean, cfg)
+    areas = areas[areas["actor"] == "human"]
+    for map_id, worst in (("AmbroseValley", ["H6"]), ("Lockdown", ["H6", "H8"])):
+        a = areas[areas["map_id"] == map_id]
+        for _, r in a[a["starts"] >= 10].sort_values("died_first_3_min", ascending=False).iterrows():
+            print(f"  {MAPS[map_id]} {r['area_id']}: dead within 3 minutes {share(int(r['died_first_3_min']), int(r['starts']))}")
+        x, y = a[a["area_id"].isin(worst)], a[~a["area_id"].isin(worst)]
+        k1, n1, k2, n2 = int(x["died_first_3_min"].sum()), int(x["starts"].sum()), int(y["died_first_3_min"].sum()), int(y["starts"].sum())
+        print(f"  {MAPS[map_id]} {' and '.join(worst)}: {share(k1, n1)}; the other spawn areas: {share(k2, n2)}   {p_two(k1, n1, k2, n2)}")
+        m = h[h["map_id"] == map_id]
+        bad = m[m["spawn"].isin(worst)]
+        rest = m[~m["spawn"].isin(worst)]
+        print(f"    started there: median items {bad['items'].median():g} against {rest['items'].median():g}; no loot {share(int((bad['items'] == 0).sum()), len(bad))} against {share(int((rest['items'] == 0).sum()), len(rest))}")
+
+    early = (h["death_t"] - h["first_t"]) <= 180
+    died_later = h["death_t"].notna() & ~early
+    alive = h["death_t"].isna()
+    print("what an early death costs, all human matches:")
+    for name, m in (("died in the first 3 minutes", early), ("died later", died_later), ("not killed", alive)):
+        x = h[m]
+        print(f"  {name}: {len(x)} matches, median items {x['items'].median():.0f}, no loot {int((x['items'] == 0).sum())}, median length {x['minutes'].median():.1f} min")
+    end = h["start"] + pd.to_timedelta(h["minutes"] * 60, unit="s")
+    gap = (h.groupby("user_id")["start"].shift(-1) - end).dt.total_seconds()
+    seen = end < end.max() - pd.Timedelta(minutes=30)  # the last 30 minutes of the data cannot show a replay
+    replay = gap <= 1800
+    print(f"  played again within 30 minutes: after an early death {share(int((replay & early & seen).sum()), int((early & seen).sum()))}; after any other match {share(int((replay & ~early & seen).sum()), int((~early & seen).sum()))}")
+    first = h["match_no"] == 1
+    print(f"  first matches ending in an early death: {share(int((early & first).sum()), int(first.sum()))}; matches 11 and later: {share(int((early & (h['match_no'] >= 11)).sum()), int((h['match_no'] >= 11).sum()))}")
+
+    # deaths against time spent, per SQUARE-unit square, after the first 3 minutes
+    key = ["match_id", "j"]
+    for map_id in ("Lockdown", "AmbroseValley"):
+        j = h[h["map_id"] == map_id][key + ["first_t", "user_id"]]
+        pos = clean.positions.merge(j, on=key)
+        pos = pos[pos["t"] - pos["first_t"] > 180]
+        ev = clean.events.merge(j, on=key)
+        dead = ev[ev["kind"].isin(["BotKilled", "Killed"]) & (ev["t"] - ev["first_t"] > 180)]
+        cell = lambda f: (f["x"] // SQUARE * SQUARE + SQUARE / 2).astype(int).astype(str) + ", " + (f["z"] // SQUARE * SQUARE + SQUARE / 2).astype(int).astype(str)
+        pos, dead = pos.assign(cell=cell(pos)), dead.assign(cell=cell(dead))
+        t = pd.DataFrame({"samples": pos.groupby("cell").size(), "runs": pos.groupby("cell").apply(lambda g: len(g[key].drop_duplicates()))})
+        t = t.join(dead.groupby("cell")["n"].sum().rename("deaths")).join(dead.groupby("cell")["user_id"].nunique().rename("players")).fillna(0)
+        total = int(t["deaths"].sum())
+        t["expected"] = total * t["samples"] / t["samples"].sum()
+        t = t[t["runs"] >= 10]
+        top = t.sort_values("deaths", ascending=False).iloc[0]
+        line = f"  {MAPS[map_id]}: {total} combat deaths after minute 3; square at world {top.name}: {int(top['deaths'])} deaths by {int(top['players'])} players in {int(top['runs'])} visits, {top['expected']:.1f} expected from time spent"
+        if binomtest is not None:
+            line += f", p = {min(1, binomtest(int(top['deaths']), total, top['samples'] / (total * top['samples'] / top['expected']), alternative='greater').pvalue * len(t)):.3g} after correcting for {len(t)} squares"
+        print(line)
+
+
 def main() -> None:
-    h = load()
+    h, clean, cfg = load()
     print(f"{h['user_id'].nunique()} human players, {len(h)} human matches\n")
     insight_1(h)
     insight_2(h)
+    insight_3(h, clean, cfg)
 
 
 if __name__ == "__main__":

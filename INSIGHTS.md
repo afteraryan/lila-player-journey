@@ -1,15 +1,20 @@
 # Insights
 
-Three things learned about LILA BLACK by using the tool. Each one has what was seen, the evidence, what to do about it, and why a level designer should care. The working notes behind them are in `RAW_INSIGHTS.md`. The numbers in Insights 1 and 2 are printed by `python -m scripts.insight_checks`.
+Three things learned about LILA BLACK by using the tool. Each one has what caught my eye, the numbers that back it up, what to do about it, and why a level designer should care.
+
+- Data: 245 human players, 781 human matches, 3 maps, 10 to 14 Feb 2026. Bots are left out.
+- Every number here comes from the cleaned data and is printed by `python -m scripts.insight_checks`.
+- These are links in the data, not causes. Each insight ends in a change that would test it.
+- Working notes: `RAW_INSIGHTS.md`.
 
 ## Insight 1: Players who find their first item within a minute play a second match, and on Ambrose Valley that depends on where they spawn
 
-### What was seen in the tool
+### What caught my eye
 
 - On the Users page, 106 of the 245 players have exactly one match.
 - On the Map page for Ambrose Valley, with "Human spawn areas" and "Loot by humans" switched on, the spawn areas do not sit equally close to loot. H1 (east, minimap pixel 725, 540) is the furthest from a busy loot spot. H6 (south-west, pixel 258, 704) has loot right beside it, and it is also the area where most players die early.
 
-### Evidence
+### Backing it up
 
 A player's first match, for the 237 players first seen on 10 to 13 Feb:
 
@@ -56,12 +61,12 @@ The spawn is the one thing the player does not choose, and it decides their firs
 
 ## Insight 2: Lockdown gives players the least loot, and it is the map, not the players
 
-### What was seen in the tool
+### What caught my eye
 
 - On the Map page, "Loot by humans" holds 2,047 pickups for Lockdown's 170 matches, against 9,791 for Ambrose Valley's 554.
 - On the Map page for Lockdown, "Storm deaths" shows 17 markers. Ambrose Valley also shows 17, from more than three times as many matches.
 
-### Evidence
+### Backing it up
 
 | | Ambrose Valley | Lockdown | Grand Rift |
 |---|---|---|---|
@@ -93,15 +98,53 @@ Limits: Grand Rift has too few matches to judge. Counted player by player, 32 of
 
 Lockdown is the second most played map, and it pays players about two thirds of what Ambrose Valley pays per minute. The same players, in longer matches, come away with less, and one match in six ends with nothing at all. Loot rate is the steadiest sign in this data of a player starting another match, so a map that gives less is a map players leave.
 
-## Insight 3: (write the finding as one plain sentence)
+## Insight 3: Two spawn areas and one compound do the unfair killing
 
-### What was seen in the tool
+### What caught my eye
 
-### Evidence
+- On the Map page with "Human spawn areas" and "Human deaths" switched on, the death markers crowd around a few spawn areas and leave the others almost clear: H6 on Ambrose Valley (minimap pixel 258, 704), and H6 and H8 on Lockdown (pixels 387, 424 and 274, 318). The tool's spawn data (`/api/spawns`) counts, for each area, how many of its players died in the first 3 minutes.
+- With "Human deaths" switched on for Lockdown, the markers pile up on the compound east of the centre (around world 125, -25, minimap pixel 640, 538).
+
+### Backing it up
+
+Players dead within 3 minutes of starting, by spawn area:
+
+| | Worst spawn areas | Every other spawn area on the map |
+|---|---|---|
+| Ambrose Valley | H6: 27 of 71 (38.0%) | 61 of 483 (12.6%) |
+| Lockdown | H6 and H8: 16 of 30 (53.3%) | 17 of 140 (12.1%) |
+
+- Both gaps are far outside chance (p below 0.00001).
+- Everyone who started there paid for it, not only the ones who died early. Median items looted: 6 against 16 on Ambrose Valley, 5 against 13.5 on Lockdown. Matches with no loot at all: 11 of 71 against 15 of 483, and 11 of 30 against 16 of 140.
+
+What an early death costs, over all 781 human matches:
+
+| | Died in the first 3 minutes | Died later | Not killed |
+|---|---|---|---|
+| Matches | 129 | 313 | 339 |
+| Median items looted | 2 | 13 | 22 |
+| Matches with no loot | 43 | 11 | 3 |
+| Median match length | 2.1 min | 6.3 min | 8.5 min |
+
+- New players are hit more: 45 of 245 first matches end in an early death, against 14 of 122 for a player's 11th match or later.
+
+The compound on Lockdown, counting only deaths after minute 3 so that spawn deaths are left out:
+
+- One square of 50 by 50 world units holds 12 of Lockdown's 47 combat deaths.
+- The time players spend there predicts 3.2 deaths. 12 is far outside chance (p = 0.004 after correcting for the 82 squares tested).
+- The 12 deaths are 9 different players in 37 visits, so it is not one unlucky person.
+- No square on Ambrose Valley stands out this way.
+
+Limit: dying early does not make players leave. 67 of 129 played again within 30 minutes after an early death, against 333 of 650 after any other match. So this is about fairness and wasted matches, not about retention.
 
 ### What to do about it
 
-- Metrics this would affect:
+- Metrics this would affect: share of players dead within 3 minutes at each spawn area (now 38.0% at Ambrose Valley H6 and 53.3% at Lockdown H6 and H8, against about 12% elsewhere), matches with no loot, and deaths per visit at the Lockdown compound (now 12 in 37).
 - Actions:
+  - Ambrose Valley H6 and Lockdown H6 and H8: move the spawn, add cover on the way out of it, or keep bots away from it for the first minute.
+  - Lockdown compound: add a second way out and break the sight lines into it, or move the bots that hold it.
+  - After each change, read the same numbers again. The pipeline recounts the spawn areas every time new data is loaded.
 
 ### Why a level designer should care
+
+A map should be hard in the places the designer chose, not by accident of where a player starts. Today a player placed at one of three spawn areas is three to four times as likely to be dead inside 3 minutes as a player placed anywhere else on the same map, and leaves with a third of the loot. These are exact places with exact numbers, so each can be changed and measured again.
