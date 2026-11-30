@@ -175,4 +175,45 @@ These gaps limit every reading above. Closing them is the highest-confidence ite
 - **Whether the player chose the map** or was placed on it. Every map comparison depends on this.
 - **Carried loot lost on death.** To test the guess behind A5.
 - **Queue and menu events.** To see players who opened the game and did not start a match.
-- **Other humans.** Only 3 kills of a human by a human are logged, against 2,223 bot kills. Most matches have one recorded human. If matches are meant to have several humans, the files are incomplete. If not, these players are playing a bot game, and that is worth knowing by itself.
+- **Other humans.** At most 3 fights between humans are logged, against 2,223 bot kills (see the quirks below). Most matches have one recorded human. If matches are meant to have several humans, the files are incomplete. If not, these players are playing a bot game, and that is worth knowing by itself.
+
+## Quirks found on the way, to dig into later
+
+These were found while checking the numbers above. None is resolved. Each one says what was seen, what it could mean, and what would settle it.
+
+### 1. Every human-on-human kill is logged as a kill and a death in the same file
+
+- **Seen.** The whole delivery holds 3 `Kill` rows and 3 `Killed` rows (counted from the raw files, all 781 human and 461 bot files). They are three pairs: each pair is in one player's file, in the same second, at the same position. The three players are three different users (`b2365f20`, `7778267b`, `00f02e70`) in three different matches (`042774ea` on Ambrose Valley, `711c9a67` on Grand Rift, `c4a250c9` on Ambrose Valley). Each match has one recorded human, so the other human is untracked.
+- **Also seen.** In all three, the tracked player's journey ends at that second: no movement and no events after it. So the death is real each time.
+- **Could mean.** (a) A trade: both humans killed each other in the same second. Three out of three, with no one-sided kill anywhere, makes this unlikely. (b) A logging error: when a human kills a human, the game writes both rows into the victim's file. Then the `Kill` row belongs to the untracked human.
+- **Effect.** Tracked humans killed by a human: 3. Tracked humans who killed a human: at most 3, possibly 0. The position on both rows is the tracked player's own, so it does not show where the other human stood.
+- **Would settle it.** LILA saying how `Kill` and `Killed` are written, or one match with both humans' files.
+- The tool already shows these as "killed and died in the same moment" in the Inferred group.
+
+### 2. Most victims and killers have no file
+
+- **Seen.** 2,119 of the 2,223 bot kills by humans are in matches with no bot file at all (556 of the 581 matches that have a bot kill). 779 of 796 matches have exactly one recorded human, while LILA's README says a match typically has several humans and bots.
+- **Could mean.** The delivery is a sample of the files, or these matches really are one human against bots that are not logged.
+- **Effect.** A kill's other side can almost never be cross-checked. Whether the victim was a bot or a human is known only from the event name (`BotKill` or `Kill`), which is the game's own label.
+- **Would settle it.** LILA saying how files are chosen for a delivery, and the real number of humans and bots per match.
+
+### 3. A human victim could be labelled as a bot
+
+- **Seen.** Nothing that shows it. It is the only way human-on-human fights could be more common than quirk 1 says.
+- **Would settle it.** A match where both sides of a kill have files, or the match roster from the server.
+
+### 4. No team information
+
+- **Seen.** No team or squad field, and no row that links two players. LILA's README does not mention teams. A web search on 30 Nov 2026 found no official description of the game's rules.
+- **Effect.** Squad play would change how the findings read (a player may come back because friends do). It cannot be tested here.
+- **Would settle it.** A team id per journey, or the rules from LILA.
+
+### 5. Players who never looted were missing from the first version of the loot finding
+
+- **Seen.** "Time to first loot" exists only for players who looted. 23 of 237 first matches have no loot.
+- **Fixed in this document.** They are counted as "not within 60 seconds" in Part 1, and shown as their own row.
+
+### 6. Raw and cleaned counts differ slightly
+
+- **Seen.** Raw human files hold 2,227 `BotKill`, 402 `BotKilled` and 12,751 `Loot` rows. After cleaning: 2,223, 400 and 12,714.
+- **Why.** A few files hold their whole content twice, and the pipeline drops the second copy (`drop_content_written_twice` in `pipeline/transform.py`). This document uses the cleaned counts.
