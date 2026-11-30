@@ -273,11 +273,25 @@ Added 29 to 30 Nov 2026 (branch `viewer-on-database`): answers are kept in the b
 Added 30 Nov 2026 (branch `after-live-check-fixes`): fixes from a test of the live site after PR #24.
 
 - Done: `scripts/check_api.py` compares the cache lifetimes the browser gets (`max-age`, `stale-while-revalidate`, `no-store`) instead of the full header text, which Vercel shortens, and checks that a second request of the same versioned URL is a Vercel `HIT`. All 191 checks pass against the live site; against a local production build 190 pass and the Vercel check is skipped.
-- Done: the match Statistics tab no longer reads "Deaths 0" next to "Storm deaths 1, Share of deaths 100%". The numbers were right (the first card counts only deaths by a player or bot) and the labels were not; it was the same before PR #24. The cards now say "Killed by players or bots" and "Died in the storm", with "Share of all N deaths".
+- Done, then removed: the match Statistics tab no longer read "Deaths 0" next to "Storm deaths 1, Share of deaths 100%" (the labels were wrong, not the numbers). Later the same day the whole Statistics tab was removed, so these cards no longer exist (see the next entry).
 - Done: `/api/meta` is sent with `stale-while-revalidate=240` for the browser and its old lifetime for Vercel's network (`Vercel-CDN-Cache-Control`), so Chrome stops waiting for it on most page loads. Worst case staleness after an ingest or deploy about 5 minutes. DECISIONS.md, "Meta is checked in the background".
 - Done: the zoom buttons stay where they are when a player card opens, on the Map page and the Live Map; the card covers them (Aryan's decision, 30 Nov 2026).
 - Done: DECISIONS.md "Performance numbers" has the numbers measured on the live site after the merge, labelled apart from the local ones.
 - Pending: confirm the `/api/meta` headers on Vercel after the merge (commands in DECISIONS.md). Scenarios 3 to 12 were not measured on the live site.
+
+Added 30 Nov 2026 (branch `spawn-areas-in-inferred`): the Human and Bot spawn areas rows sit in the Inferred group of the Map side panel, not in Spawn, on Aryan's decision (spawn areas are inferred data). Not yet looked at in a browser.
+
+Added 30 Nov 2026 (branch `remove-match-statistics-and-leaderboard`): the Statistics and Leaderboard tabs of the match page are removed, on Aryan's decision.
+
+- Done: a match page has two tabs, Live Map and Maps. The Statistics and Leaderboard screens and all code only they used are deleted (components, the note about kills with no victim file, the leaderboard's loading rows, their CSS rules). Live Map and Maps are unchanged.
+- Done: old links `/matches/<id>/statistics` and `/matches/<id>/leaderboard` redirect to `/matches/<id>/live-map` (in `next.config.ts`, like `/matches/<id>`). Any other unknown tab still shows the Live Map, as before.
+- Done: the API is unchanged (`/api/matches/<id>` keeps every field).
+- Not checked yet: the match page in a browser (to be looked at on the pull request's Vercel preview).
+
+Added 30 Nov 2026 (branch `live-speed-numbers`): the start of a sleeping database, measured on the live site.
+
+- Done: 6 tries with `curl` after 6.5 quiet minutes each, cold request against 3 warm ones. In the 3 tries where the database was really asleep, the first API answer took 0.7 to 1.4 s longer; after that, requests were back to 0.2 to 0.5 s. Tries 4 and 5 were disturbed by our own deploy and a preview. Table and reading in DECISIONS.md, "Start of a sleeping database, measured on the live site".
+- Not done, on Aryan's decision: the run of all 12 scenarios on the live site and the browser cold load of /map. The earlier results already answer the question and the machine was short on memory. Scenarios 3 to 12 keep their local production build numbers only.
 
 ## Phase 3: timeline playback (built as the match page's Live Map)
 

@@ -153,42 +153,6 @@ svg {
   width: 22px;
   height: 22px;
 }
-.badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 2px 8px;
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 16px;
-  font-weight: 500;
-  letter-spacing: 0.03px;
-  background: var(--w7);
-  color: var(--txt2);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-.badge.amber {
-  background: var(--amber-bg);
-  color: var(--amber11);
-}
-.badge.blue {
-  background: var(--sel-bg);
-  color: var(--sel-tx);
-}
-.badge.green {
-  background: var(--green-bg);
-  color: var(--green-tx);
-}
-.badge.red {
-  background: var(--red-bg);
-  color: oklch(80% 0.12 23);
-}
-.badge.purple {
-  background: var(--purple-bg);
-  color: oklch(82% 0.11 306);
-}
 .searchbtn {
   width: 240px;
   height: 32px;
@@ -320,9 +284,6 @@ kbd {
 .rail-link.on {
   background: var(--w7);
   color: var(--txt);
-}
-.rail-link .badge {
-  margin-left: auto;
 }
 main.page {
   flex: 1;
@@ -630,7 +591,7 @@ main.split {
   color: var(--txt2);
 }
 
-/* single-choice list (Heatmaps panel, match Maps and Statistics tabs) */
+/* single-choice list (Heatmaps panel, match Maps tab) */
 .pick {
   display: flex;
   flex-direction: column;
@@ -832,6 +793,8 @@ main.split {
 .maptip {
   position: absolute;
   pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
   transform: translate(-50%, calc(-100% - 14px));
   padding: 6px 10px;
   border-radius: 8px;
@@ -1641,10 +1604,6 @@ tbody tr.link {
 tbody tr:hover {
   background: var(--w3);
 }
-tbody tr.sel,
-tbody tr.sel:hover {
-  background: oklch(55.41% 0.2428 262.16 / 0.3);
-}
 .r {
   text-align: right;
 }
@@ -1652,10 +1611,6 @@ td.strong,
 tbody th {
   color: var(--txt);
   font-weight: 500;
-}
-td.bold {
-  color: var(--txt);
-  font-weight: 700;
 }
 .started {
   display: inline-flex;
@@ -1797,10 +1752,6 @@ td.bold {
   height: calc(100vh - var(--header-h) - 32px);
   max-width: 1400px;
   margin: 0 auto;
-}
-.matchcol.flow {
-  height: auto;
-  min-height: calc(100vh - var(--header-h) - 32px);
 }
 .tabbody {
   flex: 1;
@@ -2261,7 +2212,7 @@ td.bold {
   pointer-events: none;
 }
 
-/* maps and statistics tabs */
+/* match Maps tab */
 .twocol {
   flex: 1;
   min-height: 0;
@@ -2271,9 +2222,6 @@ td.bold {
 .twocol > .pick {
   width: 256px;
   flex-shrink: 0;
-}
-.twocol.narrow > .pick {
-  width: 208px;
 }
 .mapside {
   flex: 1;
@@ -2301,123 +2249,6 @@ td.bold {
   width: 16px;
   height: 12px;
   border-radius: 2px;
-}
-.stats {
-  flex: 1;
-  min-width: 0;
-  padding-left: 12px;
-}
-.stats h2 {
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 600;
-}
-.stats > p {
-  font-size: 14px;
-  line-height: 20px;
-  color: var(--txt2);
-  margin-bottom: 16px;
-}
-.statgrid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-}
-.stat {
-  border-radius: 16px;
-  background: var(--g2);
-  box-shadow: var(--ring);
-  padding: 16px;
-  min-height: 148px;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.stat.w2 {
-  grid-column: span 2;
-}
-.stat.w4 {
-  grid-column: span 4;
-}
-.stat .lab {
-  font-size: 13px;
-  line-height: 16px;
-  font-weight: 500;
-  color: var(--txt2);
-}
-.stat .big {
-  margin-top: 14px;
-  font-size: 30px;
-  line-height: 36px;
-  font-weight: 700;
-  letter-spacing: -0.5px;
-}
-.stat .big small {
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--txt2);
-  margin-left: 6px;
-}
-.stat .foot {
-  margin-top: auto;
-  padding-top: 12px;
-  border-top: 0.8px solid var(--w10);
-  display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--txt2);
-}
-.stat .foot b {
-  color: var(--txt);
-  font-weight: 600;
-}
-.stat .bar {
-  display: flex;
-  height: 10px;
-  margin-top: 16px;
-  border-radius: 999px;
-  overflow: hidden;
-  background: var(--w10);
-}
-.stat .keyline {
-  display: flex;
-  gap: 12px;
-  margin-top: 10px;
-  font-size: 13px;
-  line-height: 16px;
-  color: var(--txt2);
-}
-.stat .keyline span {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.stat .keyline i {
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-}
-.stat svg.chart {
-  display: block;
-  width: calc(100% + 32px);
-  margin: 12px -16px -16px;
-  height: 96px;
-}
-.note {
-  display: flex;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--amber-bg);
-  color: var(--amber11);
-  font-size: 13px;
-  line-height: 18px;
-}
-.note svg {
-  width: 16px;
-  height: 16px;
-  margin-top: 1px;
 }
 .loading {
   padding: 48px;
@@ -3689,6 +3520,14 @@ button.cal-day.in.lo.hi:hover:not(:disabled) {
 }
 .jc-who:hover {
   background: var(--w17);
+}
+/* the same pill as a plain label (an untracked player has no route to show): no hover change, no click look */
+.jc-who.plain {
+  padding-left: 8px;
+  cursor: default;
+}
+.jc-who.plain:hover {
+  background: var(--w10);
 }
 /* the zoom buttons stay where they are when a player card opens; the card (z-index 6) covers them (DECISIONS.md, 30 Nov 2026) */
 /* ---------- the player card on the Live Map: the Map page's card with its own body ---------- */

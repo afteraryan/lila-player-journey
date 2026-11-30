@@ -101,6 +101,7 @@ export function CheckRow({
   count,
   busy,
   onWarm,
+  wrap,
 }: {
   checked: boolean;
   onChange: (v: boolean) => void;
@@ -112,6 +113,8 @@ export function CheckRow({
   busy?: boolean;
   /** the mouse rests on the row: start loading the layer early */
   onWarm?: () => void;
+  /** a long name wraps onto a second line instead of being cut off (the narrower Inferred box) */
+  wrap?: boolean;
 }) {
   return (
     <label className="row" title={name} onMouseEnter={onWarm} onFocus={onWarm}>
@@ -120,7 +123,9 @@ export function CheckRow({
         <Check16 />
       </span>
       {icon ? <LayerIcon id={icon} size={24} /> : null}
-      <span className="name">{name}</span>
+      <span className="name" style={wrap ? { whiteSpace: "normal", lineHeight: "17px" } : undefined}>
+        {name}
+      </span>
       <span className="num">
         {busy ? <i className="spin rowspin" role="img" aria-label={`Loading ${name}`} /> : count == null ? <NumChip w={24} /> : count.toLocaleString("en-US")}
       </span>

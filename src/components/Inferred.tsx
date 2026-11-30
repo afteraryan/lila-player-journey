@@ -5,7 +5,7 @@
  * are in src/lib/inferred.ts. Nothing here changes how LILA's own layers look.
  */
 import { CheckIcon } from "@heroicons/react/16/solid";
-import { useEffect, useMemo, type CSSProperties } from "react";
+import { useEffect, useMemo, type CSSProperties, type ReactNode } from "react";
 import type { Journey } from "@/lib/data";
 import {
   CONFIDENCE_WORDS,
@@ -31,34 +31,20 @@ import {
 } from "@/lib/inferred";
 import type { MapView } from "@/lib/mapview";
 import { LoadError, NumChip } from "./Loading";
+import { Tip } from "./Score";
 
 // Inline styles: this project's Turbopack rule turns every .css file into plain global CSS, so CSS
 // modules do not work here, and globals.css is shared with other open work.
 const S = {
   group: { position: "relative", margin: "0 4px", padding: "4px 0 6px", borderRadius: 12, border: "1px dashed rgb(255 169 77 / 0.45)" },
-  sub: { margin: "-6px 12px 4px 44px", fontSize: 12, lineHeight: "16px", color: "var(--txt3)" },
   rows: { border: 0, margin: 0, padding: 0, minWidth: 0 },
-  tip: { width: 300, whiteSpace: "normal", margin: "4px 0 2px" },
+  tip: { width: 300, whiteSpace: "normal", margin: "4px 0 2px", userSelect: "none", WebkitUserSelect: "none", pointerEvents: "none" },
   text: { fontSize: 13, lineHeight: "18px", color: "#fff" },
   conf: { marginTop: 6, fontSize: 12, lineHeight: "16px", color: INF_COLOR.exit },
   how: { marginTop: 6, fontSize: 12, lineHeight: "16px", color: "var(--txt2)" },
   ev: { display: "grid", gridTemplateColumns: "1fr auto", gap: "2px 12px", margin: "6px 0 0", fontSize: 11, lineHeight: "15px" },
   dt: { color: "var(--txt3)" },
   dd: { margin: 0, color: "var(--txt2)", textAlign: "right", fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" },
-  // two short lines at most, so the row keeps its height (28 px, which cardHeight in PlayerCard counts on)
-  note: {
-    flex: "0 1 auto",
-    maxWidth: 150,
-    overflow: "hidden",
-    display: "-webkit-box",
-    WebkitLineClamp: 2,
-    WebkitBoxOrient: "vertical",
-    fontSize: 10.5,
-    lineHeight: "12px",
-    fontStyle: "italic",
-    color: "var(--txt3)",
-    pointerEvents: "none",
-  },
 } satisfies Record<string, CSSProperties>;
 
 /** an exit zone's ring is the rule's own radius: a journey ending within 8 world units of the centre reached it */
@@ -229,11 +215,12 @@ export function InfIcon({ id, size = 24, color }: { id: InfLayerId; size?: numbe
 }
 
 /**
- * The "Inferred" group: a master switch for all of it, a line saying it is not LILA's data, and one row
+ * The "Inferred" group: a master switch for all of it, and one row
  * per layer. With the master switch off nothing inferred is drawn and the rows are greyed out.
  */
 export function InferredPanel({
   st,
+  lead,
   counts,
   busy,
   error,
@@ -241,6 +228,8 @@ export function InferredPanel({
   disabled,
 }: {
   st: InfState;
+  /** rows drawn first inside the group (the spawn areas), greyed out with the rest when the master switch is off */
+  lead?: ReactNode;
   /** every count for the chosen matches (/api/counts), null until it has arrived */
   counts: Record<string, number> | null;
   /** the inferred layer is loading: spinners where the counts of the layers that are on sit */
@@ -252,18 +241,24 @@ export function InferredPanel({
   const missing = !!error;
   return (
     <fieldset className="fs" style={S.group} aria-label="Inferred" disabled={disabled}>
-      <label className="cathead" title={st.all ? "Hide everything inferred" : "Show the inferred layers"}>
+      <label className="cathead">
         <input type="checkbox" checked={st.all} aria-label="All of Inferred" onChange={(e) => setInfAll(e.target.checked)} />
         <span className="cb">
           <CheckIcon />
         </span>
-        <span>Inferred</span>
+        <Tip tip="Worked out from the data, not logged by the game">
+          <span>Inferred</span>
+        </Tip>
       </label>
-      <p style={S.sub}>Worked out from the data, not logged by the game</p>
       {error ? (
         <div style={{ margin: "4px 8px 6px" }}>
           <LoadError what="The inferred layer" error={error} onRetry={onRetry} />
         </div>
+      ) : null}
+      {lead ? (
+        <fieldset style={{ ...S.rows, opacity: !st.all ? 0.4 : 1 }} disabled={!st.all}>
+          {lead}
+        </fieldset>
       ) : null}
       <fieldset style={{ ...S.rows, opacity: !st.all || missing ? 0.4 : 1 }} disabled={!st.all || missing}>
         {INF_LAYERS.map((l) => (
@@ -291,11 +286,6 @@ export function InferredPanel({
       </fieldset>
     </fieldset>
   );
-}
-
-/** the note in the player card for a fight whose other side has no file */
-export function UntrackedNote({ text }: { text: string }) {
-  return <span style={S.note}>{text}</span>;
 }
 
 /** the inferred items of one journey that are drawn on the map now */

@@ -6,7 +6,6 @@ import { useMemo, type CSSProperties, type ReactNode } from "react";
 import { clockPHT, dayLabel, mmss, shortId, shortPlayer, type Ev, type Journey, type Match } from "@/lib/data";
 import { COLOR, type GlyphKey } from "@/lib/markers";
 import { Glyph, ViewIcon } from "./Glyph";
-import { UntrackedNote } from "./Inferred";
 import { Bar } from "./Loading";
 
 /** what one row of the card shows: an event of the player, or where their route starts and ends */
@@ -342,7 +341,11 @@ export default function PlayerCard({
                         ) : null}
                       </span>
                     )}
-                    {note ? <UntrackedNote text={note} /> : null}
+                    {note && r.ev ? (
+                      <span className="jc-who plain" title={note}>
+                        {r.ev.otherHuman ? "Untracked human" : "Untracked bot"}
+                      </span>
+                    ) : null}
                     <time>{mmss(r.t)}</time>
                   </div>
                   );
