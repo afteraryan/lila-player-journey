@@ -213,6 +213,10 @@ Made by the agent building stage B2, within the rules above. After this stage no
 
 Before, the Map page moved the zoom buttons 396 px left and the Live Map 354 px left when a card was open; in a window about 1440 px wide they landed on the tool bar at the bottom centre. The two CSS rules that moved them are removed. The card has `z-index: 6` and the zoom buttons none, so the card covers them and a click there goes to the card. The Heatmaps page and its Selected area card are unchanged.
 
+### The match page has no Statistics or Leaderboard tab (decided 30 Nov 2026)
+
+**The decision (Aryan, 30 Nov 2026):** remove the Statistics and Leaderboard tabs completely, code included, not just hide them. A match page now has Live Map and Maps; old links to the two tabs redirect to the Live Map. The API keeps its fields.
+
 ### Delivery
 
 One pull request into main (Aryan). The production Neon database is reloaded once, with Aryan's approval of 29 Nov 2026: existing tables keep their shape and new ones are added, so the live site keeps working while the pull request is open.
