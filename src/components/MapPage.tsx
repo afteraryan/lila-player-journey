@@ -1,11 +1,10 @@
 "use client";
 
-import { CheckIcon } from "@heroicons/react/16/solid";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getJson, getMatch, getMeta, matchUrl, peek, prefetchMatch, routeUrl, versionOf, type ApiMatch } from "@/lib/api";
 import { emptyFilter } from "@/lib/filter";
-import { clockPHT, dayLabel, mmss, shortId, spawnAreasOf, type ApiSpawns, type Ev, type Journey, type SpawnArea } from "@/lib/data";
+import { spawnAreasOf, type ApiSpawns, type Ev, type Journey, type SpawnArea } from "@/lib/data";
 import { around, Boxes, groupPoints, iconBox, place, spread } from "@/lib/cluster";
 import { COLOR, LCOL, MARK_FAR, markSize, sprite, trueSize, VIEW_MID, VIEW_NEAR, whoOf } from "@/lib/markers";
 import type { Area, MapView } from "@/lib/mapview";
@@ -23,14 +22,14 @@ import {
   type EvCell,
   type Route,
 } from "@/lib/mapdata";
-import { chosen, clearWantedPlayer, EVENT_LAYERS, LAYERS, layerOf, setLayer, setLayers, setPanel, useView, wantedPlayer, type LayerId } from "@/lib/store";
+import { chosen, clearWantedPlayer, EVENT_LAYERS, LAYERS, layerOf, setPanel, useView, wantedPlayer, type LayerId } from "@/lib/store";
 import { INF_MARKERS, infShown, infSprite, untrackedNote, useInfView, type Inferred, type InfMarker, type Item } from "@/lib/inferred";
-import { drawMarks, drawZoneLabels, drawZones, InferredPanel, InferredTip, itemsOfJourney, itemTip, useInfParts, zoneAt, zoneTip } from "./Inferred";
-import { LoadError, LoadPill, NumChip, RefreshBar } from "./Loading";
+import { drawMarks, drawZoneLabels, drawZones, itemsOfJourney, itemTip, useInfParts, zoneAt, zoneTip } from "./Inferred";
+import { LoadError, RefreshBar } from "./Loading";
 import { MapCard } from "./MapPicker";
 import { areaShare, compact, inArea, MapTools, useMapView, ZoomButtons, type AreaRow } from "./Stage";
 import PlayerCard, { cardHeight, PlayerCardWaiting, type Step } from "./PlayerCard";
-import { CheckRow, LayerIcon, useMetaQuery, PanelEdge } from "./ui";
+import { LayerIcon, useMetaQuery, PanelEdge } from "./ui";
 import { useQuery } from "./useApi";
 import { useEventLayer, useRouteLayer, useWide, warm, warmPaths, type EventLayer } from "./useMapLayers";
 import {
@@ -47,7 +46,6 @@ import {
   FINE_ZOOM,
   GLYPH_OF,
   groupSize,
-  GROUPS,
   HOVER_PREFETCH_MS,
   LAYER_FADE_MS,
   LEAN,
@@ -59,6 +57,9 @@ import {
 } from "./map/constants";
 import { boxOf, reachOf, routeDist2, routePath } from "./map/geometry";
 import { NAME_OF, WHAT } from "./map/labels";
+import { LayerPanel } from "./map/LayerPanel";
+import { MapHoverTip } from "./map/MapHoverTip";
+import { MapStatus } from "./map/MapStatus";
 import { filterFor, mapMatch, once, useBoxed, useEndsPart, useEvPart, useRoutesPart, type EvPart, type MapMatch, type Parts } from "./map/parts";
 import { keyOf, sameWho, type GroupIcon, type Hit, type Lined, type Who } from "./map/types";
 
@@ -932,46 +933,6 @@ export default function MapPage() {
     else if (id === "areaH" || id === "areaB") warm("spawns", map, {}, v);
     else warm("journeys", map, { actor: id.endsWith("H") ? "human" : "bot", cap: jcap }, v);
   };
-  const group = (g: string) => LAYERS.filter((l) => l.group === g);
-  /** one category: its heading with the checkbox for all of it, then its layers */
-  const category = (g: string) => (
-    <fieldset className="fs" key={g} aria-label={g} disabled={!!card}>
-      {catHead(g, group(g))}
-      {group(g).map((l) => (
-        <CheckRow
-          key={l.id}
-          checked={on[l.id]}
-          onChange={(val) => setLayer(l.id, val)}
-          icon={l.id}
-          name={l.name}
-          count={counts?.[l.id] ?? null}
-          busy={busy(l.id)}
-          onWarm={() => warmLayer(l.id)}
-        />
-      ))}
-    </fieldset>
-  );
-  /** the heading of a category with one checkbox for all of its layers: ticked when all are on, a dash when some are */
-  const catHead = (name: string, list: readonly { id: LayerId }[]) => {
-    const ids = list.map((l) => l.id);
-    const allOn = ids.every((id) => on[id]),
-      some = !allOn && ids.some((id) => on[id]);
-    return (
-      <label className={`cathead${some ? " some" : ""}`} title={allOn ? `Hide all of ${name}` : `Show all of ${name}`}>
-        <input
-          type="checkbox"
-          checked={allOn}
-          aria-checked={some ? "mixed" : allOn}
-          aria-label={`All of ${name}`}
-          onChange={() => setLayers(ids, !allOn)}
-        />
-        <span className="cb">
-          <CheckIcon />
-        </span>
-        <span>{name}</span>
-      </label>
-    );
-  };
 
   /* ---------- loading, cut short and errors ---------- */
 
@@ -1037,44 +998,14 @@ export default function MapPage() {
         <PanelEdge {...(panelShown ? { left: { title: "Hide the panel", go: () => setPanel("map", false) } } : { right: { title: "Show the panel", go: () => setPanel("map", true) } })} />
         <h3>Map</h3>
         <MapCard meta={meta} />
-        <div className={`panel-scroll${card ? " layers-off" : ""}`} title={card ? "Clear the selected player to change the layers" : undefined}>
-          {category("Spawn")}
-          {GROUPS.map((g) => category(g))}
-          {category("Last seen")}
-          {category("Routes")}
-          <InferredPanel
-            st={ist}
-            lead={group("Inferred").map((l) => (
-              <CheckRow key={l.id} checked={onStore[l.id]} onChange={(val) => setLayer(l.id, val)} icon={l.id} name={l.name} count={counts?.[l.id] ?? null} busy={busy(l.id)} onWarm={() => warmLayer(l.id)} wrap />
-            ))}
-            counts={counts}
-            busy={infOn && infL.loading}
-            error={infOn ? infL.error : null}
-            onRetry={infL.retry}
-            disabled={!!card}
-          />
-        </div>
+        <LayerPanel on={on} onStore={onStore} counts={counts} busy={busy} warmLayer={warmLayer} card={card} ist={ist} infOn={infOn} infL={infL} />
       </div>
       <div className="stage" aria-busy={others.length > 0 || routeProgress.length > 0}>
         <canvas ref={canvasRef} aria-label="Map" />
         <RefreshBar on={refreshing} label="Loading the map layers for the new filter" />
         {!meta && !metaQ.error ? <div className="stage-msg">Loading the map data</div> : null}
         {fails.length ? <LoadError what={fails[0].what} error={fails[0].error} onRetry={retryAll} boxed /> : null}
-        {tip ? (
-          <div
-            className="maptip"
-            style={
-              tip.h.inf
-                ? // the inferred card is wide and tall: kept inside the map, and below the point near the top
-                  { left: Math.min(Math.max(tip.x, 166), (mv?.w ?? 1e5) - 166), top: tip.y, transform: tip.y < 300 ? "translate(-50%, 18px)" : undefined }
-                : { left: tip.x, top: tip.y }
-            }
-          >
-            <p className="t14">{tip.h.title}</p>
-            {tip.h.inf ? <InferredTip d={tip.h.inf} /> : null}
-            <p className="t12">{tipMatch ? `Match ${shortId(tipMatch.id)}${tip.h.route ? "" : ` at ${mmss(tip.h.t ?? 0)}`} · ${dayLabel(tipMatch.day)} ${clockPHT(tipMatch.start)}` : tip.h.note}</p>
-          </div>
-        ) : null}
+        {tip ? <MapHoverTip tip={tip} tipMatch={tipMatch} mv={mv} /> : null}
         {card ? (
           <PlayerCard
             j={card.j}
@@ -1095,21 +1026,7 @@ export default function MapPage() {
         ) : null}
         <MapTools mv={mv} firstCol="Event" valueCol="Count" rowsFor={rowsFor} onArea={onArea} />
         <ZoomButtons mv={mv} />
-        <div className="stagestatus">
-          {routeProgress.length ? (
-            <LoadPill>
-              {routeProgress.every((p) => p.expected)
-                ? `Loading routes, ${routeProgress.reduce((n, p) => n + p.loaded, 0).toLocaleString("en-US")} of ${routeProgress.reduce((n, p) => n + p.expected, 0).toLocaleString("en-US")}`
-                : "Loading routes"}
-            </LoadPill>
-          ) : null}
-          {others.length ? <LoadPill>{others.length === 1 ? `Loading ${NAME_OF[others[0]]}` : `Loading ${others.length} layers`}</LoadPill> : null}
-          <p className="datanote">
-            Data from <b>{matches == null ? <NumChip w={20} /> : matches.toLocaleString("en-US")}</b> {matches === 1 ? "match" : "matches"}
-            {cutNotes.map((t) => ` · ${t}`).join("")}
-            {grouping ? " · Some markers are counts per place, zoom in to see each one" : ""}
-          </p>
-        </div>
+        <MapStatus routeProgress={routeProgress} others={others} matches={matches} cutNotes={cutNotes} grouping={grouping} />
       </div>
     </main>
   );
