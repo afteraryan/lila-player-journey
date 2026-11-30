@@ -1,3 +1,5 @@
+/* ---------- live map: the timeline's hover tip, and rules for .tl-rows and the player chooser (.ppick)
+   that override 08-match-page.css ---------- */
 .tl-tip {
   position: absolute;
   bottom: calc(100% - 2px);

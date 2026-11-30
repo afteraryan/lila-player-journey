@@ -99,11 +99,6 @@ export function uuidParam(value: string): string {
   return value.toLowerCase();
 }
 
-/** "human" and "bot" filter on that actor, "all" applies no filter. */
-export function botFilter(actor: "human" | "bot" | "all"): boolean | null {
-  return actor === "all" ? null : actor === "bot";
-}
-
 /**
  * How long answers are kept (DECISIONS.md, "Answers are kept in the browser for a day").
  *

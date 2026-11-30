@@ -5,8 +5,8 @@ A web tool for level designers to see how players move, fight, loot and die on t
 Status: the data pipeline, database and API are done and live, and every page of the website reads from the API (since 29 Nov 2026). No data file is shipped with the website.
 
 - Live URL: https://afterlilablack.afteraryan.com
-- How it was designed and why: `ARCHITECTURE.md` (in progress)
-- What the data showed about the game: `INSIGHTS.md` (in progress)
+- How it was designed and why: `DECISIONS.md` (each decision with its reasons and the options that lost; the one-page `ARCHITECTURE.md` is not written yet)
+- What the data showed about the game: `INSIGHTS.md` (working notes, in progress)
 
 ## How it works
 
@@ -31,7 +31,7 @@ parquet files  ->  ingest script  ->  Postgres  ->  API routes  ->  website
 
 ## Setup
 
-You need Node 20 or newer, Python 3.11 or newer and a Postgres database.
+You need Node 20 or newer, Python 3.11 or newer (developed and tested in CI on 3.13) and a Postgres database.
 
 ```bash
 # 1. website and API
@@ -73,7 +73,7 @@ On Vercel both are set automatically by the Neon integration. `vercel env pull` 
 | `python -m pipeline.ingest --source <zip> --dry-run` | Clean and check the data without touching the database. |
 | `python -m pipeline.ingest --source <zip>` | Clean, check and load. Safe to run again: it replaces the days in the delivery. |
 | | The load also writes the per-match heat, spawn areas (`pipeline/spawns.py`) and the inferred layer (`pipeline/infer.py`), in the same transaction. |
-| `python -m pytest pipeline` | Tests for the coordinate conversion and for the cleaned sample. |
+| `python -m pytest pipeline` | Tests for the coordinate conversion, the cleaned sample, the inferred layer and the spawn areas. All but the coordinate tests need `data/raw/player_data.zip` and skip themselves without it. |
 | `python -m pipeline.infer --source <zip> [--out <folder>]` | Works out the inferred layer and prints a summary; with `--out`, also writes `inferred_<Map>.json` files there. The database load (`pipeline.ingest`) runs it by itself. |
 | `python -m scripts.check_api <base url>` | Compares every API answer with what the pipeline produced. |
 | `npm run dev`, `npm run build`, `npm run lint` | The usual Next.js commands. |
@@ -160,11 +160,11 @@ style, explain them on hover, or hide them all to show only LILA's data.
   the match and `u`, `v` are the minimap position times 10000, as the API serves every
   position. `evidence` holds the numbers behind the item and `text` says it in one
   sentence.
+- `counts`: totals per type, for a summary line.
 
 `infer.py` reads only the clean tables. The tests check that every item's `(match_id, j)`
 is a journey of the same map in the clean journeys with the same `user_id`, and that every
 outcome sits at the journey's last movement sample.
-- `counts`: totals per type, for a summary line.
 
 ### The types
 
@@ -188,23 +188,40 @@ areas are made by `pipeline/spawns.py` in the same load and served by `/api/spaw
 
 ```
 pipeline/
+  ingest.py       the one command that runs every step below and loads the database
   extract.py      read the raw parquet files from the zip
   transform.py    every data quirk is handled here, one function each
   validate.py     checks that stop the load if the data cannot be trusted
-  load.py         write to Postgres in one transaction
   infer.py        the inferred layer: exits, outcomes, falls, untracked opponents
-  schema.sql      the database tables
+  spawns.py       spawn areas, grouped from first positions
+  load.py         write to Postgres in one transaction
+  build_maps.py   web-sized copies of the minimap pictures
+  config.py       shared constants and the map configuration
   coords.py       game coordinates to minimap coordinates
   maps.json       scale and origin of each map
-  tests/          automated tests
+  schema.sql      the database tables
+  tests/          pytest tests (coordinates, the cleaned sample, the inferred layer, spawn areas)
 scripts/
-  check_api.py           end-to-end check of the live API
+  check_api.py    end-to-end check of a running site's API against the pipeline
+src/app/          the pages: map, heatmaps, matches (and each match's tabs), users
 src/app/api/      the API routes
-src/app/          the pages
+src/app/globals.css   imports the stylesheets in src/app/styles/ in a fixed order
+src/app/styles/   the site's CSS, one file per area, numbered in the order they must load
 src/components/   the pages' parts; useApi.ts and useMapLayers.ts ask the API
-src/lib/          shared code (the shared filter, the API client, map drawing, database access, request checks)
+  map/            parts of the Map page (layer panel, hover tip, status, geometry, layer data)
+  users/          parts of the Users page (table columns and rows, map toolbar, drawing, colours)
+  live/           parts of a match's Live Map (timeline, play controls, player picker, settings, drawing)
+  match/          parts of the match page (headline, tabs, Maps tab, player search)
+  picker/         parts of the map picker (date field, range rows)
+src/lib/          shared code (the shared filter, the API client, map drawing, the user query)
+src/lib/server/   server-only code (database access, request checks, cache headers)
+src/lib/__tests__/, src/lib/server/__tests__/   Vitest tests for the code beside them
 public/maps/      web-sized minimap pictures (the only files the website ships)
 docs/API.md       the API contract
 data/raw/         the zip LILA provided, untouched
+.github/workflows/ci.yml   the checks that run on every pull request
 PHASES.md         the build log: what was done in each phase and what was learned
+DECISIONS.md      what was decided, by whom, and why the other options lost
+INSIGHTS.md       what the data shows about the game (working notes)
+REVIEWS.md        reviews of the build against LILA's checklist
 ```

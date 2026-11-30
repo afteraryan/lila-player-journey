@@ -6,7 +6,7 @@ import { ALL_DAYS, daysText } from "@/lib/store";
 import { CalendarIcon } from "../Glyph";
 import { usePresence } from "../ui";
 
-/* ---------- date: a calendar with range picking, as in the first viewer ---------- */
+/* ---------- date: a calendar with range picking ---------- */
 
 const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const FIRST_DAY = 10; // the data runs from 10 to 14 February 2026; 1 February 2026 is a Sunday

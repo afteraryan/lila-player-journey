@@ -87,7 +87,6 @@ def test_human_like_bots(layer):
 def test_untracked_opponents(layer):
     checked = {k: sum(o["counts"]["combat_events_checked"][k] for o in layer.values()) for k in COMBAT_EVENTS}
     untracked = {k: sum(o["counts"]["combat_events_untracked"][k] for o in layer.values()) for k in COMBAT_EVENTS}
-    print("checked", checked, "untracked", untracked)
     # The analysis said about 2,205 of 2,232. 2,232 counts raw rows; the clean
     # tables drop 9 of them (the duplicate file and the files written twice).
     assert checked["BotKill"] == 2223

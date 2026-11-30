@@ -1,6 +1,6 @@
 /* The site's styles, split by area. The files are imported in this order on purpose:
    later rules override earlier ones (for example the calendar files 09, 12, 15 and 16,
-   and the fixes to .tl-rows and .ppick in 13), so keep the order when adding or moving rules.
+   and the .tl-rows and .ppick rules in 13, which override 08), so keep the order when adding or moving rules.
    Only comments may come before the @import lines. */
 @import "./styles/01-tokens-and-base.css";
 @import "./styles/02-top-bar.css";
@@ -12,9 +12,9 @@
 @import "./styles/08-match-page.css";
 @import "./styles/09-calendar.css";
 @import "./styles/10-map-and-matches.css";
-@import "./styles/11-live-map-feed-and-cards.css";
+@import "./styles/11-live-map-kill-feed-and-player-counts.css";
 @import "./styles/12-calendar-picked-day.css";
-@import "./styles/13-side-card-and-later-fixes.css";
+@import "./styles/13-live-map-timeline-tip-and-player-chooser.css";
 @import "./styles/14-data-score.css";
 @import "./styles/15-matches-page-calendar.css";
 @import "./styles/16-calendar-modern-look.css";

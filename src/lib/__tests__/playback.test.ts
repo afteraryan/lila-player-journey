@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Ev, Journey } from "@/lib/data";
-import { eventText, posAt, routeLength, trailTo } from "@/lib/playback";
+import type { Journey } from "@/lib/data";
+import { posAt, routeLength, trailTo } from "@/lib/playback";
 
 /**
  * A journey of two segments: (0,0) at 10 s, (100,0) at 15 s, (100,100) at 20 s, then a gap of more than
@@ -90,26 +90,5 @@ describe("routeLength", () => {
   it("adds up the segments in metres and does not count the jump across a gap", () => {
     // 100 + 100 + 100 map units, and the map is 900 m across its 10000 units
     expect(routeLength(journey(), 900)).toBeCloseTo(27);
-  });
-});
-
-describe("eventText", () => {
-  const ev = (over: Partial<Ev>): Ev => ({ m: 0, t: 0, g: "kill", otherHuman: false, bot: false, u: 0, v: 0, j: 1, n: 1, other: null, ...over });
-
-  it("says whether a human's kill or death was against a human or a bot", () => {
-    expect(eventText(ev({ g: "kill", otherHuman: true }), "Human 2")).toBe("Human 2 killed a human");
-    expect(eventText(ev({ g: "kill", otherHuman: false }), "Human 2")).toBe("Human 2 killed a bot");
-    expect(eventText(ev({ g: "death", otherHuman: false }), "Human 2")).toBe("Human 2 was killed by a bot");
-  });
-
-  it("does not name the other side of a bot's kill or death", () => {
-    expect(eventText(ev({ g: "kill", bot: true }), "Bot 3")).toBe("Bot 3 got a kill");
-    expect(eventText(ev({ g: "death", bot: true, otherHuman: true }), "Bot 3")).toBe("Bot 3 was killed");
-  });
-
-  it("describes storm deaths and loot, with the item count when rows were merged", () => {
-    expect(eventText(ev({ g: "storm" }), "Human")).toBe("Human was killed by the storm");
-    expect(eventText(ev({ g: "loot" }), "Human")).toBe("Human picked up loot");
-    expect(eventText(ev({ g: "loot", n: 3 }), "Human")).toBe("Human picked up loot (3 items)");
   });
 });

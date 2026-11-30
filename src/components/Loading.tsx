@@ -3,7 +3,7 @@
  * What the site shows while data is on its way (DECISIONS.md, "How loading is shown"):
  * skeleton rows for a table loading for the first time, a thin moving bar over a panel whose data is
  * being refreshed, a grey chip for a number not known yet, a pill on the map, and an error with Retry.
- * The styles are the "loading states" block at the end of globals.css.
+ * The styles are in src/app/styles/21-loading-states.css.
  */
 import type { CSSProperties, ReactNode } from "react";
 import { ExclamationTriangleIcon } from "@heroicons/react/20/solid";
@@ -29,7 +29,7 @@ export interface SkelCell {
  * Skeleton rows for a table body, in the shape of the real rows: same cells, same row height (the cells
  * keep the table's own padding), bars where the text will be. They appear only when the load takes longer
  * than `after` ms, so a fast answer does not flash them; until then the rows hold their space unseen.
- * Different widths per row (`vary`) keep it from looking like a stamp.
+ * The last bar of a cell (when wider than 30 px) changes width from row to row, so the rows do not look stamped.
  */
 export function SkeletonRows({ cells, rows = 10, after = 150, label = "Loading" }: { cells: SkelCell[]; rows?: number; after?: number; label?: string }) {
   const show = useShowAfter(true, after);

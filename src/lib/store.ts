@@ -1,7 +1,7 @@
 "use client";
 /**
  * What the person has chosen, shared by the Map and Heatmaps pages:
- * the map, the filters that pick matches (the same ones the first viewer had), and which map layers are on.
+ * the map, the filters that pick matches, and which map layers are on.
  */
 import { useSyncExternalStore } from "react";
 import { DAY_COUNT, dayShort, MAP_IDS, shortId, type Ev, type MapId, type MapInfo, type Match } from "./data";

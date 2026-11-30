@@ -7,7 +7,7 @@ import { segments } from "@/lib/server/journeys";
  * GET /api/box?map=AmbroseValley&u0=..&v0=..&u1=..&v1=..&layers=killH,deathH,routeH[&cap=5000][&filter...]
  * The players a box drawn on the Map page selects: everyone with something
  * of a switched-on layer inside the rectangle, the same rule the Map page
- * applies in the browser (MapPage.tsx playersIn). The page only needs this
+ * applies in the browser (useBoxed in src/components/map/parts.ts). The page only needs this
  * when its own data for the map was cut short.
  *
  * layers (the Map page's layer ids): killH killB deathH deathB storm lootH
@@ -35,7 +35,7 @@ const EVENT_LAYERS: Record<string, [string[], boolean | null]> = {
 const OTHER_LAYERS = ["spawnH", "spawnB", "lastH", "lastB", "routeH", "routeB"];
 const ALL_LAYERS = [...Object.keys(EVENT_LAYERS), ...OTHER_LAYERS];
 
-/** does the line from (x0, y0) to (x1, y1) pass through the box (Liang and Barsky), as MapPage.tsx crosses() */
+/** does the line from (x0, y0) to (x1, y1) pass through the box (Liang and Barsky), as crosses() in src/components/map/geometry.ts */
 function crosses(x0: number, y0: number, x1: number, y1: number, a: { u0: number; v0: number; u1: number; v1: number }): boolean {
   let t0 = 0;
   let t1 = 1;
@@ -63,7 +63,7 @@ function crosses(x0: number, y0: number, x1: number, y1: number, a: { u0: number
   return true;
 }
 
-/** when a route first comes into the box, as MapPage.tsx routeEnters() */
+/** when a route first comes into the box, as routeEnters() in src/components/map/geometry.ts */
 function routeEnters(segs: number[][], times: number[][], a: { u0: number; v0: number; u1: number; v1: number }): number | null {
   const inside = (u: number, v: number) => u >= a.u0 && u <= a.u1 && v >= a.v0 && v <= a.v1;
   for (let s = 0; s < segs.length; s++) {

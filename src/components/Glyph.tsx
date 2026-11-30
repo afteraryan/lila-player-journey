@@ -28,7 +28,7 @@ export function glyphIcon(k: GlyphKey) {
   };
 }
 
-/** the three view icons of the first viewer (routes, heatmap, timeline), and users in the same style */
+/** the view icons (routes, heatmap, timeline), and users in the same style */
 export function ViewIcon({ k, style, className }: { k: "routes" | "heat" | "time" | "users"; style?: CSSProperties; className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" style={style} className={className} aria-hidden="true">
@@ -66,7 +66,7 @@ export function ViewIcon({ k, style, className }: { k: "routes" | "heat" | "time
   );
 }
 
-/** the calendar icon of the first viewer */
+/** the calendar icon */
 export function CalendarIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">

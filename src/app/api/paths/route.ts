@@ -7,7 +7,7 @@ import { segments } from "@/lib/server/journeys";
  * GET /api/paths?map=AmbroseValley[&actor=human][&limit=500&offset=0][&cap=5000][&pick=e325a53a.0,...][&filter...]
  * The routes of many journeys, one page at a time, for drawing them over the
  * map. Each route is split into segments after a gap of more than 60 s, with
- * the time of every sample (the format of the old viewer files).
+ * the time of every sample (the shape the Map page and playback draw from).
  *
  * Journeys with a single movement sample have no line and are left out
  * (they are in /api/journeys). Journeys are in a fixed order (oldest match

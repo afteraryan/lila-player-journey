@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Loading states (added 29 Nov 2026 with the move to the database API).
-   Used by src/components/Loading.tsx. One block, appended at the end.
+   Loading states: skeletons, the refresh bar, grey number chips, the loading pill and errors.
+   Used by src/components/Loading.tsx.
    ========================================================================== */
 .sr-only {
   position: absolute;

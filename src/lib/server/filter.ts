@@ -112,7 +112,7 @@ export function pickedOnly(alias: "j" | "e", map: string, pick: Pick | null) {
   return alias === "j" ? sql`and (j.match_id, j.j) in (${picked})` : sql`and (e.match_id, e.j) in (${picked})`;
 }
 
-/** The group a raw event name belongs to, as numbered in the API (and the old viewer files). */
+/** The group a raw event name belongs to, as numbered in the API. */
 export const GROUPS = ["kill", "death", "storm", "loot"] as const;
 export const GROUP_KINDS: Record<(typeof GROUPS)[number], string[]> = {
   kill: ["Kill", "BotKill"],
@@ -163,8 +163,4 @@ export function inRect(alias: "e" | "p", r: { u0: number; v0: number; u1: number
           and round(e.u * 10000) between ${U0}::int and ${U1}::int and round(e.v * 10000) between ${V0}::int and ${V1}::int`
     : sql`p.u between ${lu}::real and ${hu}::real and p.v between ${lv}::real and ${hv}::real
           and round(p.u * 10000) between ${U0}::int and ${U1}::int and round(p.v * 10000) between ${V0}::int and ${V1}::int`;
-}
-
-export function badIf(cond: boolean, message: string) {
-  if (cond) throw new BadRequest(message);
 }

@@ -131,8 +131,8 @@ let metaP: Promise<Meta> | null = null;
 /**
  * The maps and every match of every map, from /api/meta and /api/matches (one request per map, about
  * 35 KB compressed in all). The match tables are metadata: the picker, the Matches page and the search
- * filter, sort and count them in the browser. The matches of a map come oldest first, so k is the same
- * index the old viewer files (deleted 29 Nov 2026) used, checked for all 796 matches on 29 Nov 2026.
+ * filter, sort and count them in the browser. The matches of a map come oldest first, and k is a match's
+ * index in that order.
  */
 export function loadMeta(): Promise<Meta> {
   if (!metaP) {
@@ -209,10 +209,10 @@ function endOf(died: 0 | 1 | 2, own: Ev[], lt: number, lu: number, lv: number) {
 }
 
 /**
- * One match for playback from /api/matches/<id>, in the shapes the old file loader made:
+ * One match for playback from /api/matches/<id>, in the shapes playback and the player cards use:
  * events in time order with kills and deaths paired, journeys named, humans first.
  * `m` is the match's index in its map's list (-1 if not known yet; playback does not use it).
- * Journeys with a single movement sample are left out, as the old files did: they have no route.
+ * Journeys with a single movement sample are left out unless `keepSingles`: they have no route.
  */
 export function matchDataOf(a: ApiMatch, m: number, keepSingles = false): MatchData {
   const c = Object.fromEntries(a.events.columns.map((n, i) => [n, i]));
@@ -301,14 +301,11 @@ export function clockPHT(ms: number): string {
   const d = pht(ms);
   return `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
 }
-/** "Tue 10 Feb, 08:01" */
-export const startLabel = (m: Match) => `${dayLabel(m.day)}, ${clockPHT(m.start)}`;
 /** seconds to "4:05" */
 export function mmss(s: number): string {
   s = Math.max(0, Math.floor(s));
   return `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
-export const fmtN = (n: number) => n.toLocaleString("en-US");
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** a local day as YYYY-MM-DD to "10 Feb", or "Tue 10 Feb" with the weekday; works for any date in the data */
 export function isoDay(iso: string, weekday = false): string {

@@ -17,7 +17,7 @@ import { BadRequest, json, oneOf, requestParams, route, type Row } from "@/lib/s
  *
  * cells is a flat list of triples: column, row, count, ... Column 0 is the
  * left edge and row 0 the top edge of the minimap; the grid is `grid` cells
- * per side. The legacy form layer=deaths&actor=human still works.
+ * per side. The single-layer form layer=deaths&actor=human is also accepted.
  */
 const NAMES = ["traffic", "samples", "kills", "deaths", "killed", "storm", "loot", "last_seen"] as const;
 const ACTORS = ["human", "bot"] as const;
@@ -25,7 +25,7 @@ const ACTORS = ["human", "bot"] as const;
 function layerSpecs(q: URLSearchParams): string[] {
   const given = q.get("layers");
   if (given === null || given === "") {
-    // the first API: one layer and an actor, humans by default
+    // the single-layer form: one layer and an actor, humans by default
     const layer = oneOf(q, "layer", NAMES, "traffic");
     const actor = oneOf(q, "actor", ["human", "bot", "all"] as const, "human");
     return [actor === "all" ? layer : `${layer}:${actor}`];

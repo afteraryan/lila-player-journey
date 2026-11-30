@@ -1,5 +1,5 @@
 /**
- * The project's own icon set, taken unchanged from the first viewer: solid shapes on a 24 grid,
+ * The project's own icon set: solid shapes on a 24 grid,
  * detail cut out as holes (evenodd), drawn bare in the event's colour with a thin black edge.
  * The same shapes are used on the map, in lists, in legends and on buttons.
  */

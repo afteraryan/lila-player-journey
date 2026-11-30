@@ -7,8 +7,7 @@ export const MAX_GAP_SECONDS = 60;
 
 /**
  * Splits a journey's samples into segments after every gap of more than
- * MAX_GAP_SECONDS, exactly as scripts/build_viewer_data.py (removed with the files on 29 Nov 2026) did for the old
- * viewer files: a segment is a flat [u, v, u, v, ...] list, and a segment
+ * MAX_GAP_SECONDS: a segment is a flat [u, v, u, v, ...] list, and a segment
  * with a single sample is dropped (a line needs two points). `times` holds,
  * per segment, the seconds into the match of each sample.
  */

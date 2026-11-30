@@ -10,8 +10,7 @@ import { capParam, json, oneOf, requestParams, route, type Row } from "@/lib/ser
  * first and last are the journey's first and last movement samples. end is
  * where the journey ends on the map: the death row if there is one (the first
  * storm death for died 2, the first Killed or BotKilled for died 1), else the
- * last sample. endT is the later of the death time and the last sample time,
- * as the old viewer had it.
+ * last sample. endT is the later of the death time and the last sample time.
  *
  * Oldest match first, then by journey number. Up to `cap` journeys;
  * `complete` says whether that was all of them.
