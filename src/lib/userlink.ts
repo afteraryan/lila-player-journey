@@ -1,6 +1,6 @@
 /**
  * A link to a view of the Users page: the filters, the sort, groups A and B, the selected users, the
- * map, All / First / Last and the marker toggles, packed into the part of the address after "#".
+ * map, All / First / Last, the marker toggles and the summary bar's figures, packed into the part of the address after "#".
  * That part is never sent to the server, so a link with many users in it has no length limit there.
  *
  * Users are written as the shortest start of their id that no other user shares (8 characters or
@@ -10,8 +10,9 @@
 import { MAP_IDS, type MapId } from "./data";
 import type { Grp, UsersView } from "./store";
 import { isGroup, sanitizeQuery } from "./userquery";
+import { cleanSummary } from "./usersummary";
 
-export type SharedView = Pick<UsersView, "query" | "groups" | "picked" | "only" | "sort" | "map" | "mode" | "marks">;
+export type SharedView = Pick<UsersView, "query" | "groups" | "picked" | "only" | "sort" | "map" | "mode" | "marks" | "summary">;
 
 /** the address part that carries a view: "#view=<text>" */
 export const VIEW_HASH = "#view=";
@@ -61,6 +62,8 @@ export function encodeView(v: SharedView, ids: string[]): string {
     m: v.map,
     d: v.mode,
     k: [v.marks.kill, v.marks.death, v.marks.loot].map((x) => (x ? 1 : 0)).join(""),
+    // the summary bar's figures, only the columns the person changed
+    f: v.summary,
   });
 }
 
@@ -105,5 +108,7 @@ export function decodeView(text: string, ids: string[]): SharedView | null {
     map: typeof o.m === "string" && (MAP_IDS as readonly string[]).includes(o.m) ? (o.m as MapId) : null,
     mode: o.d === "first" || o.d === "last" ? o.d : "all",
     marks: k.length === 3 ? { kill: k[0] === "1", death: k[1] === "1", loot: k[2] === "1" } : { kill: true, death: true, loot: false },
+    // a link from before the summary bar has no "f": every column takes its default
+    summary: cleanSummary(o.f),
   };
 }

@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from "react";
 import { DAY_COUNT, dayShort, MAP_IDS, shortId, type Ev, type MapId, type MapInfo, type Match } from "./data";
 import { emptyQuery, sanitizeQuery, type Query } from "./userquery";
+import { cleanSummary, type Fig } from "./usersummary";
 
 /** the top of the humans and bots sliders: 20 means "20 or more" */
 export const NMAX = 20;
@@ -121,6 +122,8 @@ export interface UsersView {
   widths: Record<string, number>;
   /** the order of the columns after User (the strip and every field), when the person moved one */
   order: string[];
+  /** the summary bar's figure per column, only for the columns the person changed ("none" is a choice; src/lib/usersummary.ts) */
+  summary: Record<string, Fig>;
 }
 const DEFAULT_USERS: UsersView = {
   groups: {},
@@ -134,6 +137,7 @@ const DEFAULT_USERS: UsersView = {
   panel: "split",
   widths: {},
   order: [],
+  summary: {},
 };
 /** the pages whose side panel can be hidden on its own (the Users page keeps its own, with three states) */
 export type PanelPage = "map" | "heat";
@@ -240,6 +244,7 @@ function usersFrom(x: unknown): UsersView {
       Object.entries(u.widths && typeof u.widths === "object" ? u.widths : {}).filter(([k, w]) => typeof k === "string" && k.length < 40 && typeof w === "number" && Number.isFinite(w) && w >= 20 && w <= 800),
     ),
     order: Array.isArray(u.order) ? u.order.filter((k): k is string => typeof k === "string" && k.length < 40).slice(0, 60) : [],
+    summary: cleanSummary(u.summary),
   };
 }
 /** show or hide the Map or Heatmaps side panel */
