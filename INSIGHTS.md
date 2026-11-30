@@ -3,7 +3,6 @@
 Three things learned about LILA BLACK by using the tool.
 
 - Data: 245 human players, 781 human matches, 3 maps, 10 to 14 Feb 2026. Bots are left out.
-- Every number here is printed by `python -m scripts.insight_checks`.
 
 **Spawn points are our assumption.** The data has no spawn event. We take a player's first recorded position as their spawn, and treat first positions within 25 world units of each other as one spawn point. Below, a spawn point is named by a number and its pixel on the 1024 by 1024 minimap. The tool draws them as "Human spawn areas" (Spawn 6 is H6 there).
 
