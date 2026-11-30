@@ -289,13 +289,6 @@
   bottom: auto;
   top: calc(100% + 6px);
 }
-.cal-hint {
-  margin-top: 8px;
-  padding: 0 4px;
-  font-size: 12px;
-  line-height: 16px;
-  color: var(--txt2);
-}
 button.cal-day.in {
   background: var(--sel-bg);
   color: var(--sel-tx);
@@ -306,20 +299,6 @@ button.cal-day.end {
 }
 button.cal-day.end small {
   color: rgb(255 255 255 / 0.8);
-}
-.whokey {
-  margin-top: 4px;
-  padding: 8px 12px;
-  font-size: 12px;
-  line-height: 20px;
-  color: var(--txt2);
-}
-.whokey i {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 8px;
-  border-radius: 999px;
 }
 
 /* heat: the card over the hovered grid cell */

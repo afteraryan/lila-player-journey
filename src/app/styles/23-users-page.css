@@ -466,9 +466,6 @@
   accent-color: oklch(55% 0.21 262.73);
   cursor: pointer;
 }
-.utable td.mono {
-  font-size: 12.5px;
-}
 .utable td.empty {
   color: var(--txt3);
 }

@@ -100,9 +100,6 @@
 .fs legend {
   margin-bottom: 4px;
 }
-.fs.sub legend {
-  font-weight: 400;
-}
 /* a category heading with a checkbox that turns the whole category on or off */
 .cathead {
   height: 36px;
@@ -144,9 +141,6 @@
 .cathead input:focus-visible + .cb {
   outline: 2px solid var(--blue10);
   outline-offset: 2px;
-}
-.fs.sub {
-  margin: 0 4px;
 }
 .fs-head {
   height: 24px;

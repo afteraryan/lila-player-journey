@@ -59,13 +59,6 @@ button.cal-day {
 button.cal-day:hover:not(:disabled) {
   background: var(--w13);
 }
-button.cal-day.on {
-  background: var(--blue9);
-  color: #fff;
-}
-button.cal-day.on small {
-  color: rgb(255 255 255 / 0.8);
-}
 button.cal-day:disabled {
   opacity: 0.4;
 }

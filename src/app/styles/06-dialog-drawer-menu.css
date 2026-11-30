@@ -46,67 +46,6 @@
   gap: 32px;
   padding: 16px 20px;
 }
-.modal-tabs {
-  width: 224px;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.modal-tabs button {
-  height: 40px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 20px;
-  border-radius: 10px;
-  font-size: 16px;
-  font-weight: 500;
-  color: var(--txt2);
-  transition: background 0.15s ease-out;
-}
-.modal-tabs button:hover {
-  background: var(--w7);
-}
-.modal-tabs button.on {
-  background: var(--w10);
-  color: var(--txt);
-}
-.modal-tabs svg {
-  width: 20px;
-  height: 20px;
-}
-.modal-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
-.modal-search {
-  display: flex;
-  gap: 8px;
-}
-.modal-search .field {
-  flex: 1;
-}
-.modal-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  margin: 0 -4px;
-  padding: 1px 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--w13) transparent;
-}
-.modal-list section {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 .sec-head {
   display: flex;
   align-items: center;
@@ -117,66 +56,6 @@
   font-size: 14px;
   line-height: 20px;
   font-weight: 500;
-}
-.grid3 {
-  display: grid;
-  grid-template-columns: repeat(3, 192px);
-  gap: 12px;
-}
-.tile {
-  position: relative;
-  width: 192px;
-  border-radius: 10px;
-  border: 0.8px solid var(--line);
-  overflow: hidden;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  transition: border-color 0.15s ease-out;
-}
-.tile:hover {
-  border-color: oklch(40% 0 0);
-}
-.tile.on {
-  border-color: oklch(45.06% 0.1328 262.58);
-  box-shadow: 0 0 0 1px oklch(45.06% 0.1328 262.58);
-}
-.tile .pic {
-  width: 190px;
-  height: 190px;
-  background: rgb(13, 13, 13);
-}
-.tile.wide .pic {
-  height: 107px;
-}
-.tile .pic img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.tile .cap {
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-}
-.tile .tick {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--blue9);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1);
-}
-.tile .tick svg {
-  width: 14px;
-  height: 14px;
-  color: #fff;
 }
 .modal-foot {
   height: 73px;
@@ -248,15 +127,6 @@
 }
 .btn.soft:hover:not(:disabled) {
   background: var(--w13);
-}
-.btn.sq {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  justify-content: center;
-  background: var(--w7);
-  box-shadow: none;
-  color: var(--txt2);
 }
 .select {
   position: relative;
