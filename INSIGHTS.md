@@ -8,12 +8,12 @@ Three things learned about LILA BLACK by using the tool.
 
 ## Insight 1: Players who find their first item within 60 seconds play a second match, and on Ambrose Valley that depends on where they spawn
 
-### What caught my eye
+### Observation
 
 - [106 of the 245 players][one-match] played exactly one match. [The other 139][second-match] played more.
 - On Ambrose Valley, some spawn points are much further from [where players pick up loot][heat-loot] than others.
 
-### Backing it up
+### Evidence
 
 First match of the 237 players first seen on 10 to 13 Feb ([both groups on the Users page][loot-groups]):
 
@@ -43,7 +43,7 @@ All 554 Ambrose Valley matches, by spawn point:
 
 A busy loot spot is a 15 by 15 unit square where humans picked up 20 or more items. Spawns 7 and 8 are 20 units apart and counted together.
 
-### What to do about it
+### Recommended actions
 
 - Metrics this would affect: first matches with an item in the first 60 seconds (now 132 of 237), and new players who play a second match (now 135 of 237).
 - Actions:
@@ -51,18 +51,18 @@ A busy loot spot is a 15 by 15 unit square where humans picked up 20 or more ite
   - Spawn 6: move it, or add cover between it and the loot.
   - Change one of the two first, and compare the second-match rate of players who start there.
 
-### Why a level designer should care
+### Why it matters for level design
 
 The spawn is the one thing a player does not choose, and it decides their first minute. 43% of players in this data never play a second match, and loot near spawns is the cheapest lever on that number.
 
 ## Insight 2: Lockdown gives players the least loot, and it is the map, not the players
 
-### What caught my eye
+### Observation
 
 - [Lockdown's 79 players][lockdown-players] picked up 2,047 items in 170 matches, against 9,791 in Ambrose Valley's 554.
 - The storm killed 17 players on each of the two maps, though Ambrose Valley has more than three times the matches ([everyone the storm killed][storm]).
 
-### Backing it up
+### Evidence
 
 | | Ambrose Valley | Lockdown |
 |---|---|---|
@@ -79,7 +79,7 @@ The spawn is the one thing a player does not choose, and it decides their first 
 - It is not weaker players: [the 55 players who played both maps][both-maps] have a median of 20 items a match on Ambrose Valley and 11 on Lockdown.
 - Limit: the data does not say whether a player chose the map. Grand Rift (57 matches) is too small to judge.
 
-### What to do about it
+### Recommended actions
 
 - Metrics this would affect: Lockdown matches with no loot (now 15.9%), items per minute (now 1.74), storm deaths (now 10.0% of matches).
 - Actions:
@@ -87,18 +87,18 @@ The spawn is the one thing a player does not choose, and it decides their first 
   - Shorten the routes out of the areas where the 17 storm deaths sit.
   - Keep Lockdown out of a new player's first matches until the loot is fixed. 43 of its 79 players had their first match there.
 
-### Why a level designer should care
+### Why it matters for level design
 
 Lockdown is the second most played map and pays players about two thirds of what Ambrose Valley pays per minute. One match in six there ends with nothing at all, and fewer players go back to it.
 
 ## Insight 3: Three spawn points and one compound do the unfair killing
 
-### What caught my eye
+### Observation
 
 - [On the map][map], early deaths crowd around a few spawn points and leave the others almost clear.
 - On Lockdown, deaths also pile up in the compound east of the centre (minimap pixel 640, 538).
 
-### Backing it up
+### Evidence
 
 Players dead within 3 minutes of starting:
 
@@ -114,7 +114,7 @@ Players dead within 3 minutes of starting:
 - Watch it happen. Ambrose Valley spawn 6: [the 26 players][spawn6-ambrose], matches [1][m-a6-1], [2][m-a6-2], [3][m-a6-3]. Lockdown spawns 6 and 8: [the 11 players][spawns-lockdown], matches [1][m-l6-1], [2][m-l6-2], [3][m-l8-1], [4][m-l8-2]. The compound: matches [1][m-c-1], [2][m-c-2], [3][m-c-3].
 - Limit: dying early does not make players leave. 67 of 129 played again within 30 minutes, against 333 of 650 after any other match. This is about fairness, not retention.
 
-### What to do about it
+### Recommended actions
 
 - Metrics this would affect: players dead within 3 minutes at each spawn (now 38.0% and 53.3%, against about 12% elsewhere), and deaths per visit at the compound (now 12 in 37).
 - Actions:
@@ -122,7 +122,7 @@ Players dead within 3 minutes of starting:
   - Lockdown spawns 6 and 8: players die about 30 units from where they start. Move these spawns, or keep bots away from them at the start.
   - Lockdown compound: add a second way out and break the sight lines into it.
 
-### Why a level designer should care
+### Why it matters for level design
 
 A map should be hard where the designer chose, not by accident of where a player starts. A player placed at one of these three spawns is three to four times as likely to be dead inside 3 minutes as a player placed anywhere else on the same map.
 
