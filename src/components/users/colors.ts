@@ -11,11 +11,10 @@ import type { UserJourney } from "@/lib/users";
  */
 export const GROUP_COLOR: Record<Grp, string> = { A: "#40f0d0", B: "#ff5fd2" };
 /**
- * One group of 8 users or fewer: each user gets their own colour, kept while they stay ticked. None is a
- * group's colour, none is white (a white box reads as unticked), none is the strip's green or red.
+ * Selected users that are in no group yet: one neutral colour for all of them, so a selection never
+ * looks like a group. A user takes a colour only when they are put in group A or B.
  */
-export const OWN_COLORS = ["#ff9a3c", "#c58cff", "#7d9bff", "#e8c37a", "#b8f2ff", "#ffd23f", "#c97b4a", "#9fe870"];
-export const OWN_MAX = OWN_COLORS.length;
+export const NEUTRAL = "#dfe3ee";
 
 /**
  * How a journey ended, five ways: a death in the colour of who ended it (a player in the human yellow, a

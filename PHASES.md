@@ -329,6 +329,7 @@ Added 30 Nov 2026: the Users page (`/users`), on the users API of the same day. 
 
 - Done: a table of human users with every field and a strip of their journeys, a query builder over every field (AND / OR, one level of groups), two groups A and B, and their journeys drawn on the map with All, First and Last and marker toggles. The Users, Map and Heatmaps side panels can each be hidden; the Users panel can also lay the whole table over the map.
 - Learned: the dev server's reload loop (above) came back after restarting `next dev`; deleting `.next/dev` again cleared it.
+- Done (branch `users-share-links-and-manual-groups`): selecting users is neutral (one light grey) and the A and B chips put the selected users in a group by hand, replacing the active group and the own colour per user, with "N selected", "No group" and "Only selected and grouped"; the journey card button in the map bar no longer looks disabled when the card is closed; the card's steppers, arrow keys and card button go only through journeys on the map shown, so the map no longer jumps; "Share view" copies a link to the view (filters, groups, selection, sort, map, All / First / Last, markers) in the address after "#".
 
 ## Phase 5: go live and write up (started: live on Vercel, documents not written yet)
 

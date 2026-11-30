@@ -101,18 +101,13 @@ export type UMode = "all" | "first" | "last";
 /** a column of the users table: "user", a field ("matches", "first", "byBot") or "map:<map id>" */
 export type USort = string;
 export interface UsersView {
-  /** the ticked users and their group; a user is in one group at most */
+  /** the users put in group A or B; a user is in one group at most */
   groups: Record<string, Grp>;
-  /**
-   * Each ticked user's colour slot, kept while they stay ticked: a new tick takes the first free slot,
-   * so unticking one user never changes another user's own colour.
-   */
-  slots: Record<string, number>;
-  /** the group a tick puts a user in */
-  active: Grp;
+  /** the selected users (the ticked rows): drawn in a neutral colour until they are put in a group */
+  picked: string[];
   /** the conditions that pick the rows of the table (src/lib/userquery.ts) */
   query: Query;
-  /** show only the ticked users in the table */
+  /** show only the selected and grouped users in the table */
   only: boolean;
   sort: { k: USort; dir: number };
   /** the map shown; null follows the map with the most journeys */
@@ -129,8 +124,7 @@ export interface UsersView {
 }
 const DEFAULT_USERS: UsersView = {
   groups: {},
-  slots: {},
-  active: "A",
+  picked: [],
   query: emptyQuery(),
   only: false,
   sort: { k: "matches", dir: -1 },
@@ -219,27 +213,8 @@ export function setLayers(ids: readonly LayerId[], v: boolean) {
 export function setUsers(patch: Partial<UsersView> | ((u: UsersView) => Partial<UsersView>)) {
   const p = typeof patch === "function" ? patch(state.users) : patch;
   const users = { ...state.users, ...p };
-  if (p.groups) users.slots = slotsFor(p.groups, state.users.slots);
   state = { ...state, users };
   emit();
-}
-/** the ticked users' colour slots: kept for those still ticked, the first free slot for a new one */
-function slotsFor(groups: Record<string, Grp>, old: Record<string, number>): Record<string, number> {
-  const slots: Record<string, number> = {};
-  const used = new Set<number>();
-  for (const id of Object.keys(groups))
-    if (Number.isInteger(old[id]) && !used.has(old[id])) {
-      slots[id] = old[id];
-      used.add(old[id]);
-    }
-  let free = 0;
-  for (const id of Object.keys(groups)) {
-    if (id in slots) continue;
-    while (used.has(free)) free++;
-    slots[id] = free;
-    used.add(free);
-  }
-  return slots;
 }
 /** the Users page's saved choices, made safe: anything missing or of the wrong shape takes its default */
 function usersFrom(x: unknown): UsersView {
@@ -252,8 +227,7 @@ function usersFrom(x: unknown): UsersView {
   const m = (u.marks && typeof u.marks === "object" ? u.marks : {}) as Partial<UsersView["marks"]>;
   return {
     groups,
-    slots: slotsFor(groups, u.slots && typeof u.slots === "object" ? u.slots : {}),
-    active: u.active === "B" ? "B" : "A",
+    picked: Array.isArray(u.picked) ? [...new Set(u.picked.filter((id): id is string => typeof id === "string" && id.length < 80))] : [],
     query: sanitizeQuery(u.query),
     only: bool(u.only, d.only),
     sort,

@@ -2,6 +2,7 @@
 
 import { Fragment, memo, type CSSProperties } from "react";
 import { shortId, type Meta } from "@/lib/data";
+import type { Grp } from "@/lib/store";
 import type { User, UserJourney } from "@/lib/users";
 import { END_COLOR, endOf } from "./colors";
 import { blockTitle, cellOf, DENSE, jkey, type Col } from "./columns";
@@ -14,6 +15,8 @@ import { blockTitle, cellOf, DENSE, jkey, type Col } from "./columns";
 export const UserRow = memo(function UserRow({
   u,
   js,
+  picked,
+  grp,
   color,
   drawn,
   cur,
@@ -23,6 +26,11 @@ export const UserRow = memo(function UserRow({
 }: {
   u: User;
   js: UserJourney[];
+  /** the user is selected: the tick box is checked */
+  picked: boolean;
+  /** the user's group, if they are in one */
+  grp: Grp | null;
+  /** the colour the map draws the user in: their group's, or the neutral one when only selected */
   color: string | null;
   drawn: Set<string> | null;
   /** the journey whose card is open, when it is this user's */
@@ -33,10 +41,12 @@ export const UserRow = memo(function UserRow({
   sticky: number | null;
 }) {
   const dense = js.length > DENSE;
+  // a grouped row shows its group even when not selected: a stronger tint and a bar at its start
+  const style = color ? ({ "--tint": `color-mix(in oklab, ${color} ${grp ? 12 : 7}%, transparent)`, ...(grp ? { "--grp": color } : null) } as CSSProperties) : undefined;
   return (
-    <tr data-u={u.id} className={`link${color ? " on" : ""}${cur ? " cur" : ""}`} style={color ? ({ "--tint": `color-mix(in oklab, ${color} 9%, transparent)` } as CSSProperties) : undefined}>
+    <tr data-u={u.id} className={`link${color ? " on" : ""}${grp ? " grp" : ""}${cur ? " cur" : ""}`} style={style} title={grp ? `Group ${grp}` : undefined}>
       <td className="ck s1">
-        <input type="checkbox" checked={!!color} readOnly aria-label={`Tick user ${shortId(u.id)}`} style={color ? { accentColor: color } : undefined} />
+        <input type="checkbox" checked={picked} readOnly aria-label={`Select user ${shortId(u.id)}`} style={picked && color ? { accentColor: color } : undefined} />
       </td>
       <td className="l s2" data-c="user">
         <span className="cv mono uid" data-open="" title={`${u.id} · open the journey card`}>
