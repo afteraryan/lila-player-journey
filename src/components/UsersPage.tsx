@@ -3,12 +3,12 @@
 import { useRouter } from "next/navigation";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { XMarkIcon } from "@heroicons/react/20/solid";
-import { dayDate, getMatch, getMeta, matchUrl, prefetchMatch, versionOf, type ApiMatch } from "@/lib/api";
-import { clockPHT, dayLabel, dayShort, MAP_IDS, matchDataOf, mmss, shortId, type Ev, type MapId, type Meta } from "@/lib/data";
+import { getMatch, getMeta, matchUrl, prefetchMatch, versionOf, type ApiMatch } from "@/lib/api";
+import { clockPHT, dayLabel, isoDay, MAP_IDS, matchDataOf, mmss, shortId, type Ev, type MapId, type Meta } from "@/lib/data";
 import { endsOf, eventsOf, routesOf, type ApiEvents, type ApiJourneys, type ApiPaths, type End, type Route } from "@/lib/mapdata";
 import { COLOR, edgeSprite, markSize } from "@/lib/markers";
 import type { MapView } from "@/lib/mapview";
-import { DAYS, setUsers, useView, type Grp, type UMode } from "@/lib/store";
+import { setUsers, useView, type Grp, type UMode } from "@/lib/store";
 import { passesQuery } from "@/lib/userquery";
 import { getAllUsers, getUserJourneys, pickedEvents, pickedJourneys, pickedPaths, pickFor, userJourneysKey, userJourneysOf, usersKey, usersOf, type Outcome, type User, type UserJourney } from "@/lib/users";
 import { Glyph } from "./Glyph";
@@ -44,8 +44,6 @@ const OUT_NAME: Record<Outcome, string> = {
 
 /* ---------- the table ---------- */
 
-const DAY_OF = new Map(DAYS.map((d) => [dayDate(d), d]));
-const dayIx = (date: string) => DAY_OF.get(date) ?? -1;
 const jkey = (j: { matchId: string; j: number }) => `${j.matchId}.${j.j}`;
 const avg = (u: User) => u.seconds / Math.max(1, u.matches);
 /** the outcome a column counts, and the user's count of it */
@@ -79,8 +77,8 @@ function columns(meta: Meta | null): Col[] {
     { k: "kills", head: "Kills", tip: "Kills over every match", w: 56, sort: (u) => u.kills, cell: (u) => u.kills },
     { k: "time", head: "Avg time", tip: "Average time in a match", w: 80, sort: avg, cell: (u) => mmss(avg(u)) },
     { k: "loot", head: "Loot", tip: "Loot over every match", w: 60, sort: (u) => u.loot, cell: (u) => u.loot },
-    { k: "first", head: "First seen", tip: "Day of the first match", w: 86, sort: (u) => u.firstDay, cell: (u) => dayShort(dayIx(u.firstDay)), up: true },
-    { k: "last", head: "Last seen", tip: "Day of the last match", w: 84, sort: (u) => u.lastDay, cell: (u) => dayShort(dayIx(u.lastDay)) },
+    { k: "first", head: "First seen", tip: "Day of the first match", w: 86, sort: (u) => u.firstDay, cell: (u) => isoDay(u.firstDay), up: true },
+    { k: "last", head: "Last seen", tip: "Day of the last match", w: 84, sort: (u) => u.lastDay, cell: (u) => isoDay(u.lastDay) },
     ...OUT_FIELD.map(([o, f]): Col => ({ k: f, head: outKey(o), tip: OUT_NAME[o], w: 42, sort: (u) => u[f], cell: (u) => n(u[f]) })),
     ...MAP_IDS.map(
       (id): Col => ({
@@ -108,7 +106,7 @@ const DENSE = 18;
 
 /** one block of the strip says when, where, how it ended and how long it lasted */
 function blockTitle(j: UserJourney, meta: Meta | null) {
-  return `${dayLabel(dayIx(j.day))} ${clockPHT(j.start)} · ${meta?.mapById[j.map]?.name ?? j.map} · ${OUT_NAME[j.outcome]} · ${mmss(j.seconds)}`;
+  return `${isoDay(j.day, true)} ${clockPHT(j.start)} · ${meta?.mapById[j.map]?.name ?? j.map} · ${OUT_NAME[j.outcome]} · ${mmss(j.seconds)}`;
 }
 
 /**
@@ -260,14 +258,33 @@ export default function UsersPage() {
   const count = { A: 0, B: 0 };
   for (const id of ticked) count[uv.groups[id]]++;
   const own = (count.A === 0) !== (count.B === 0) && ticked.length <= OWN_MAX;
+  // own colours follow each user's kept slot (src/lib/store.ts), so unticking one never recolours another;
+  // a slot past the list (after many ticks and unticks) takes the first colour no one else holds
   const colorOf = useMemo(() => {
-    const at = new Map(ticked.map((id, i) => [id, i]));
+    const own_: Record<string, string> = {};
+    if (own) {
+      const taken = new Set<number>();
+      const later: string[] = [];
+      for (const id of ticked) {
+        const k = uv.slots[id];
+        if (k != null && k < OWN_MAX && !taken.has(k)) {
+          own_[id] = OWN_COLORS[k];
+          taken.add(k);
+        } else later.push(id);
+      }
+      let k = 0;
+      for (const id of later) {
+        while (taken.has(k)) k++;
+        own_[id] = OWN_COLORS[k];
+        taken.add(k);
+      }
+    }
     return (id: string): string | null => {
       const g = uv.groups[id];
       if (!g) return null;
-      return own ? OWN_COLORS[at.get(id)!] : GROUP_COLOR[g];
+      return own ? own_[id] : GROUP_COLOR[g];
     };
-  }, [ticked, uv.groups, own]);
+  }, [ticked, uv.groups, uv.slots, own]);
 
   /* ---------- the table's rows ---------- */
 
@@ -322,7 +339,14 @@ export default function UsersPage() {
     };
   }, [measure, users]);
   const MARGIN = 12;
-  const first = Math.max(0, Math.floor(view.top / view.rowH) - MARGIN);
+  // a new query, "Only ticked" or sort starts at the top; the first row is also kept within the rows,
+  // so a scroll position from a longer list never shows an empty table
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollTop = 0;
+    measure();
+  }, [query, only, sort, measure]);
+  const first = Math.min(Math.max(0, Math.floor(view.top / view.rowH) - MARGIN), Math.max(0, rows.length - Math.ceil(view.h / view.rowH) - MARGIN));
   const last = Math.min(rows.length, Math.ceil((view.top + view.h) / view.rowH) + MARGIN);
 
   /** a tick puts the user in the active group; ticking them again takes them out */
@@ -502,11 +526,13 @@ export default function UsersPage() {
     for (const d of drawn) perColor.set(d.color, (perColor.get(d.color) ?? 0) + 1);
     const byCount = [...drawn].sort((a, b) => perColor.get(b.color)! - perColor.get(a.color)!);
     /** a journey pointed at in the strip that is not drawn points at its user instead */
-    const isHot = (d: Drawn, h: Hot) => (h.key && drawn.some((x) => x.key === h.key) ? d.key === h.key : d.uj.user === h.user);
+    const keys = new Set(drawn.map((d) => d.key));
+    /** a journey pointed at in the strip that is not drawn points at its user instead (worked out once per hover, not per journey) */
+    const isHot = (d: Drawn, h: Hot) => (h.key && keys.has(h.key) ? d.key === h.key : d.uj.user === h.user);
     const draw = (ctx: CanvasRenderingContext2D, m: MapView) => {
       if (!drawn.length && !sel) return;
       const h = hot.current;
-      const lit = h && drawn.some((d) => isHot(d, h)) ? h : null;
+      const lit = h && ((h.key && keys.has(h.key)) || drawn.some((d) => d.uj.user === h.user)) ? h : null;
       // fewer routes are drawn stronger; zooming in makes crowded routes stronger too
       const strength = (n: number) => (n <= 8 ? 0.95 : Math.min(0.85, Math.max(0.28, 14 / n) + m.zoom * 0.05));
       const alpha = (d: Drawn) => (lit ? (isHot(d, lit) ? 1 : DIMMED) : strength(perColor.get(d.color)!));
@@ -690,7 +716,6 @@ export default function UsersPage() {
   const fail = (what: string, q: { error: Error | null; retry: () => void }) => q.error && fails.push({ what, error: q.error, retry: q.retry });
   fail("The maps", apiMeta);
   fail("The matches", metaQ);
-  fail("The journeys", journeysQ);
   fail("The routes", pathsQ);
   fail("The spawns and ends", endsQ);
   fail("The kills and loot", evQ);
@@ -739,7 +764,7 @@ export default function UsersPage() {
           </span>
         </div>
         <div className="ubody">
-          <QueryBuilder q={uv.query} set={(query) => setUsers({ query })} meta={meta} fresh={fresh} onAdd={setFresh} />
+          <QueryBuilder q={uv.query} set={(query) => setUsers({ query })} meta={meta} days={apiMeta.data?.localDays ?? []} fresh={fresh} onAdd={setFresh} />
           <div className="ubar">
             <div className="seg" role="group" aria-label="Groups">
               {(["A", "B"] as const).map((g) => (
@@ -811,10 +836,10 @@ export default function UsersPage() {
                   </tr>
                 ) : null}
                 {(usersQ.loading || journeysQ.loading) && !usersQ.error && !journeysQ.error ? <SkeletonRows cells={skeleton} rows={14} label="Loading the users" /> : null}
-                {usersQ.error ? (
+                {usersQ.error || journeysQ.error ? (
                   <tr>
                     <td colSpan={3 + cols.length} className="errcell">
-                      <LoadError what="The users" error={usersQ.error} onRetry={usersQ.retry} />
+                      {usersQ.error ? <LoadError what="The users" error={usersQ.error} onRetry={usersQ.retry} /> : <LoadError what="The journeys" error={journeysQ.error!} onRetry={journeysQ.retry} />}
                     </td>
                   </tr>
                 ) : null}
@@ -901,7 +926,11 @@ export default function UsersPage() {
             ))}
           </div>
         ) : null}
-        <div className="stagestatus">{firstLoad ? <LoadPill>Loading journeys</LoadPill> : null}</div>
+        <div className="stagestatus">
+          {firstLoad ? <LoadPill>Loading journeys</LoadPill> : null}
+          {/* over the events cap the answer is counts per place, which this page does not draw */}
+          {evQ.data && evQ.data.map === map && !evQ.data.complete ? <p className="datanote">Too many kills and loot to draw · pick fewer journeys</p> : null}
+        </div>
       </div>
     </main>
   );

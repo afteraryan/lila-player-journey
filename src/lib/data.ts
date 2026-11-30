@@ -309,6 +309,13 @@ export function mmss(s: number): string {
   return `${Math.floor(s / 60)}:${two(s % 60)}`;
 }
 export const fmtN = (n: number) => n.toLocaleString("en-US");
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** a local day as YYYY-MM-DD to "10 Feb", or "Tue 10 Feb" with the weekday; works for any date in the data */
+export function isoDay(iso: string, weekday = false): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${weekday ? `${WD[d.getUTCDay()]} ` : ""}${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
+}
 export const shortId = (id: string) => id.slice(0, 8);
 /** Match Data Score as a whole percent, "48%" */
 export const scorePct = (score: number) => `${Math.round(score * 100)}%`;

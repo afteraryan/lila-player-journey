@@ -50,7 +50,9 @@ export const FIELDS: { id: FieldId; name: string; kind: Kind }[] = [
   { id: "map", name: "Map", kind: "map" },
   { id: "user", name: "User", kind: "text" },
 ];
-export const kindOf = (f: FieldId): Kind => FIELDS.find((x) => x.id === f)!.kind;
+/** the kind of a field; an unknown field (a query saved by an older page) reads as a number field that does nothing */
+export const kindOf = (f: FieldId): Kind => FIELDS.find((x) => x.id === f)?.kind ?? "num";
+const known = (f: unknown): f is FieldId => FIELDS.some((x) => x.id === f);
 
 export const OPS: Record<Kind, { op: Op; name: string }[]> = {
   num: [
@@ -78,13 +80,13 @@ export const OPS: Record<Kind, { op: Op; name: string }[]> = {
   ],
 };
 
-/** "4:30" or "4.5" (minutes) to seconds */
+/** "4:30" or "4.5" (minutes) to seconds; anything else ("1:30:00", "4:75") is not a time and does nothing */
 function seconds(t: string): number {
   const s = t.trim();
   if (!s) return NaN;
   if (s.includes(":")) {
-    const [m, x] = s.split(":");
-    return Number(m || 0) * 60 + Number(x || 0);
+    const m = /^(\d+):([0-5]?\d)$/.exec(s);
+    return m ? Number(m[1]) * 60 + Number(m[2]) : NaN;
   }
   return Number(s) * 60;
 }
@@ -110,6 +112,7 @@ export function valueOf(u: User, f: FieldId): number | string {
 
 /** does the condition do anything (an empty value does nothing) */
 export function condWorks(c: Cond): boolean {
+  if (!known(c.field)) return false;
   const k = kindOf(c.field);
   if (k === "map") return (MAP_IDS as readonly string[]).includes(c.a);
   if (k === "text") return c.a.trim() !== "";
@@ -175,3 +178,34 @@ export function passesQuery(q: Query, u: User): boolean {
 }
 /** how many conditions do something, groups counted by their conditions */
 export const workingCount = (q: Query) => q.items.reduce((n, x) => n + (isGroup(x) ? x.items.filter(condWorks).length : condWorks(x) ? 1 : 0), 0);
+
+/**
+ * A query read back from saved state, made safe: known fields only, an operator that fits the field,
+ * string values, one level of groups, and fresh ids. Anything else is dropped, so an old or damaged
+ * saved query can never break the page.
+ */
+export function sanitizeQuery(x: unknown): Query {
+  const q = x as { join?: unknown; items?: unknown } | null;
+  if (!q || typeof q !== "object" || !Array.isArray(q.items)) return emptyQuery();
+  let id = 0;
+  const join = (j: unknown): Join => (j === "or" ? "or" : "and");
+  const str = (v: unknown) => (typeof v === "string" ? v.slice(0, 64) : typeof v === "number" ? String(v) : "");
+  const cond = (c: unknown): Cond | null => {
+    const o = c as Partial<Cond> | null;
+    if (!o || typeof o !== "object" || !known(o.field)) return null;
+    const ops = OPS[kindOf(o.field)];
+    return { id: ++id, field: o.field, op: ops.some((p) => p.op === o.op) ? (o.op as Op) : ops[0].op, a: str(o.a), b: str(o.b) };
+  };
+  const items: Item[] = [];
+  for (const it of q.items) {
+    if (it && typeof it === "object" && Array.isArray((it as Group).items)) {
+      const gid = ++id;
+      const conds = (it as Group).items.map(cond).filter((c): c is Cond => !!c);
+      if (conds.length) items.push({ id: gid, join: join((it as Group).join), items: conds });
+    } else {
+      const c = cond(it);
+      if (c) items.push(c);
+    }
+  }
+  return { join: join(q.join), items };
+}

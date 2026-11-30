@@ -16,7 +16,7 @@ Written 29 Nov 2026 for the branch `viewer-on-database`. Data version at the tim
 | Cut short | Every list that can be cut short has `total` (how many exist), `cap` (the most this answer will give) and `complete` (true when nothing was left out). |
 | Errors | `400 {"error": "..."}` for bad input (every parameter is checked), `404 {"error": "..."}` for an unknown map or match, `500 {"error": "Something went wrong on the server."}`. |
 | Caching | Depends on `v=`, see "Caching" below. In short: a GET under the current `v` is kept a day by the browser, `/api/meta` a minute (then used up to 4 more minutes while it is checked in the background), anything else a minute; POST answers and errors are never stored. |
-| Canonical query | Every filtered answer sends back `X-Canonical-Query`, the canonical form of the question (see below). |
+| Canonical query | Every filtered GET answer sends back `X-Canonical-Query`, the canonical form of the question (see below). A POST answer does not: its lists are too long for a header. |
 | Unknown parameters | Ignored. |
 
 ## The shared filter
@@ -499,10 +499,10 @@ A GET may carry at most 500 picked journeys (about 6 KB of URL); up to 5000 go i
 
 | What | From | Field |
 |---|---|---|
-| route | `/api/paths?map=..&limit=2000&pick=..` | `segs`, `times` (journeys with 2 or more samples) |
+| route | `/api/paths?map=..&pick=..` (pages of 500, as the Users page asks) | `segs`, `times` (journeys with 2 or more samples) |
 | spawn | `/api/journeys?map=..&pick=..` | `firstU`, `firstV` (the first movement sample) |
 | end | the same answer | `endU`, `endV`, `endT`, `died` |
-| kills, deaths, loot | `/api/events?map=..&groups=kill,death,loot&pick=..` | the event rows (add `storm` for storm deaths) |
+| kills, deaths, loot | `/api/events?map=..&groups=kill,death,loot&pick=..&cap=100000` | the event rows (add `storm` for storm deaths). The Users page asks the largest cap so picked journeys come as single events, and asks only the groups whose markers are on; over the cap the answer is cells and the page says the markers are not drawn. |
 
 Example, the first 300 human journeys of Ambrose Valley (3.3 KB of `pick`): routes 290 KB unpacked, 106 KB compressed, 0.07 s; spawns and ends 40 KB, 16 KB, 0.02 s; kills, deaths and loot 190 KB, 54 KB, 0.05 s (local Postgres 16 behind the Neon HTTP protocol, so without the round trips to Singapore). In the database the pick costs a sort or hash of the picked ids against the map's matches (about 1 ms for 554 picks), then index lookups per journey: 7 ms for the events of 554 journeys, 21 ms for their routes.
 

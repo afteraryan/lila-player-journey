@@ -227,9 +227,13 @@ export function pickedJourneys(map: MapId, pick: string, version: string): Promi
   return askRoute<ApiJourneys>("journeys", emptyFilter(map), { pick }, version);
 }
 
-/** the routes of the picked journeys: /api/paths?pick=... (every page), read each with routesOf (src/lib/mapdata.ts) */
+/**
+ * The routes of the picked journeys: /api/paths?pick=... (every page), read each with routesOf
+ * (src/lib/mapdata.ts). Pages of 500, the route's default, so a page of long journeys stays well under
+ * Vercel's 4.5 MB answer limit.
+ */
 export async function pickedPaths(map: MapId, pick: string, version: string): Promise<ApiPaths[]> {
-  const page = (offset: number) => askRoute<ApiPaths>("paths", emptyFilter(map), { pick, limit: 2000, offset: offset || null }, version);
+  const page = (offset: number) => askRoute<ApiPaths>("paths", emptyFilter(map), { pick, offset: offset || null }, version);
   const pages = [await page(0)];
   while (pages[pages.length - 1].next != null) pages.push(await page(pages[pages.length - 1].next!));
   return pages;
@@ -238,8 +242,11 @@ export async function pickedPaths(map: MapId, pick: string, version: string): Pr
 /**
  * The events of the picked journeys: /api/events?pick=..., read with eventsOf (src/lib/mapdata.ts).
  * `groups` as /api/events takes it, by default kills, deaths and loot ("kill,death,loot"; add storm for
- * storm deaths, which are also the journey's end).
+ * storm deaths, which are also the journey's end). Asked with the route's largest cap (100,000), so
+ * picked journeys come as single events; over it the answer is grouped cells (`complete` false), which
+ * eventsOf does not read: the page says so.
  */
+export const PICKED_EVENTS_CAP = 100_000;
 export function pickedEvents(map: MapId, pick: string, version: string, groups = "kill,death,loot"): Promise<ApiEvents> {
-  return askRoute<ApiEvents>("events", emptyFilter(map), { groups, pick }, version);
+  return askRoute<ApiEvents>("events", emptyFilter(map), { groups, pick, cap: PICKED_EVENTS_CAP }, version);
 }

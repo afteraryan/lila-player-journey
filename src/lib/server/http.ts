@@ -142,12 +142,14 @@ const NO_STORE = "no-store";
  * CACHE_VERSIONED when the URL's v= is the current version. POST answers (the
  * variant for filters too long for a URL) are never stored. `meta` marks the
  * answer of /api/meta. `canonical` is the canonical query of the question,
- * sent back in a header so a client can check it builds the same URL.
+ * sent back in a header so a client can check it builds the same URL. Only
+ * for a GET: a POST carries lists too long for a URL (5,000 picked journeys
+ * are about 55 KB), and some HTTP clients refuse a header line over 64 KB.
  */
 export function json(data: unknown, opts: { post?: boolean; canonical?: string; meta?: boolean } = {}): Response {
   const headers: Record<string, string> = { "Cache-Control": opts.post ? NO_STORE : opts.meta ? CACHE_META : CACHE_SHORT };
   if (opts.meta && !opts.post) headers["Vercel-CDN-Cache-Control"] = CDN_META;
-  if (opts.canonical) headers["X-Canonical-Query"] = opts.canonical;
+  if (opts.canonical && !opts.post) headers["X-Canonical-Query"] = opts.canonical;
   return Response.json(data, { headers });
 }
 
