@@ -17,8 +17,36 @@ This document reads the 5 days of LILA BLACK telemetry (10 to 14 Feb 2026) for o
 | Day 5 | 14 Feb | 16 | 8 | 8 | 2 of 72 (2.8%) |
 | Total | | | 245 | | |
 
+### Each day's new players, followed day by day
+
+Each row is the group of players first seen on that day. Each cell is how many of that group played on that day.
+
+| New on | Group size | Day 1 (10 Feb) | Day 2 (11 Feb) | Day 3 (12 Feb) | Day 4 (13 Feb) | Day 5 (14 Feb) |
+|---|---|---|---|---|---|---|
+| Day 1 | 72 | 72 | 14 (19.4%) | 8 (11.1%) | 4 (5.6%) | 2 (2.8%) |
+| Day 2 | 84 | | 84 | 11 (13.1%) | 7 (8.3%) | 2 (2.4%) |
+| Day 3 | 40 | | | 40 | 9 (22.5%) | 1 (2.5%) |
+| Day 4 | 41 | | | | 41 | 3 (7.3%) |
+| Day 5 | 8 | | | | | 8 |
+| Players that day | | 72 | 98 | 59 | 61 | 16 |
+
+How many of each group were lost:
+
+| New on | Group size | Missing the very next day | Never seen again in the data | Days left to come back |
+|---|---|---|---|---|
+| Day 1 | 72 | 58 (80.6%) | 54 (75.0%) | 4 |
+| Day 2 | 84 | 73 (86.9%) | 66 (78.6%) | 3 |
+| Day 3 | 40 | 31 (77.5%) | 31 (77.5%) | 2 |
+| Day 4 | 41 | 38 (92.7%) | 38 (92.7%) | 1 |
+| Day 1 to Day 4 together | 237 | 200 (84.4%) | 189 (79.7%) | |
+
+- About four of every five new players are gone the next day, in every group.
+- A few come back after skipping a day: 11 of the 237 missed the next day and were seen later.
+- "Never seen again" is fairer to the early groups, which had more days to come back. The Day 4 group had one day, and that day is the partial Day 5.
+- The Day 5 group cannot be followed.
+
 - **New players** are players seen for the first time in these five days. They add up to the 245 players of this document.
-- **Day 1 players still playing** follows the 72 players of 10 Feb and counts how many of them played on each later day.
+- **Day 1 players still playing** follows the 72 players of 10 Feb and counts how many of them played on each later day. The second table does the same for every day's new players.
 - **Three player counts are used below, for this reason.** Totals and shares use all 245. "Did they come back?" uses the 237 first seen on Day 1 to Day 4, because the 8 new players of Day 5 have no later day to come back on. Part 2 uses the 196 first seen on Day 1 to Day 3, so every player had at least three days to show up.
 - Day 5 is a partial day in LILA's delivery, so its numbers are low for that reason too.
 
