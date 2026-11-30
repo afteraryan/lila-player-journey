@@ -50,8 +50,12 @@ export const whoOf = (bot: boolean): Who => (bot ? "b" : "h");
 /** map markers: each glyph is painted once to a small canvas, then stamped (32 units wide: 24 plus a 4 unit edge) */
 const SPR: Record<string, HTMLCanvasElement> = {};
 export function sprite(k: GlyphKey | Group, who?: Who): HTMLCanvasElement {
+  return edgeSprite(k, who ? LCOL[who] : undefined);
+}
+/** a marker with an outer edge of any colour (the Users page edges a user's markers in their group's colour) */
+export function edgeSprite(k: GlyphKey | Group, edge?: string): HTMLCanvasElement {
   const key = k as GlyphKey;
-  const id = key + (who || "");
+  const id = key + (edge || "");
   const hit = SPR[id];
   if (hit) return hit;
   const S = 96,
@@ -61,8 +65,8 @@ export function sprite(k: GlyphKey | Group, who?: Who): HTMLCanvasElement {
   x.setTransform(S / 32, 0, 0, S / 32, S / 8, S / 8);
   const P = new Path2D(LG[key]);
   x.lineJoin = "round";
-  if (who) {
-    x.strokeStyle = LCOL[who];
+  if (edge) {
+    x.strokeStyle = edge;
     x.lineWidth = 4.4;
     x.stroke(P);
   }

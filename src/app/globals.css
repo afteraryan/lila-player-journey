@@ -4337,3 +4337,228 @@ td.errcell {
     border-color: var(--sel-tx);
   }
 }
+/* ---------- Users page ---------- */
+.panel.upanel {
+  width: clamp(500px, 36vw, 540px);
+  gap: 12px;
+}
+.uhead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.uhead b {
+  color: var(--txt);
+}
+.upanel .cal {
+  right: auto;
+  left: 0;
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+/* the group switch, "Only ticked" and "Clear" */
+.ubar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--w7);
+}
+.seg button {
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px 0 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: var(--txt2);
+  transition: background 0.15s ease-out;
+}
+.seg button:hover {
+  background: var(--w7);
+}
+.seg button.on {
+  background: var(--g2);
+  box-shadow: var(--ring);
+  color: var(--txt);
+}
+.seg button i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+.seg button small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--txt3);
+  font-variant-numeric: tabular-nums;
+}
+.seg button.on small {
+  color: var(--txt2);
+}
+.minibtn.on,
+.minibtn.fill.on,
+.minibtn.fill.on:hover:not(:disabled) {
+  background: var(--sel-bg);
+  color: var(--sel-tx);
+}
+/* the users table: the site's table, a little tighter so it fits the panel */
+.utable {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 12px;
+  border: 0.8px solid var(--w13);
+  background: var(--g2);
+  scrollbar-width: thin;
+  scrollbar-color: var(--w13) transparent;
+}
+.utable table {
+  table-layout: fixed;
+}
+.utable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 34px;
+  padding: 0 8px;
+  background: linear-gradient(var(--w3), var(--w3)), var(--g2);
+  box-shadow: inset 0 -0.8px 0 var(--w13);
+  font-size: 13px;
+  line-height: 16px;
+}
+.utable thead th .thsort {
+  font-weight: 600;
+  gap: 4px;
+}
+.utable thead th.r .thsort {
+  flex-direction: row;
+}
+.utable thead tr {
+  border-bottom: 0;
+}
+.utable tbody td {
+  height: 32px;
+  padding: 0 8px;
+  font-size: 13px;
+  line-height: 16px;
+  overflow: hidden;
+}
+.utable tbody tr {
+  border-bottom-color: var(--w7);
+}
+.utable tbody tr.hot {
+  background: var(--w7);
+}
+.utable .ck {
+  padding: 0 0 0 10px;
+}
+.utable thead th.r,
+.utable tbody td.r {
+  padding-left: 4px;
+}
+.utable thead th:last-child,
+.utable tbody td:last-child {
+  padding-right: 12px;
+}
+.utable input[type="checkbox"] {
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: oklch(55% 0.21 262.73);
+  cursor: pointer;
+}
+.utable td.mono {
+  font-size: 12.5px;
+}
+.utable td.empty {
+  color: var(--txt3);
+}
+/* one block per match; a wider gap between days */
+.ustrip {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+.ustrip.dense {
+  gap: 1px;
+}
+.ustrip i {
+  flex: 0 1 6px;
+  min-width: 1.5px;
+  height: 14px;
+  border-radius: 1.5px;
+  transition: opacity 0.15s ease-out;
+}
+.ustrip i.alive,
+.ukey i.alive {
+  box-shadow: inset 0 0 0 1.2px var(--gray9);
+}
+.ustrip b {
+  flex: 0 0 4px;
+}
+.ustrip.dense b {
+  flex-basis: 3px;
+}
+.ustrip i.faded {
+  opacity: 0.25;
+}
+.ustrip i:hover,
+.ustrip i.hot,
+.ustrip i.focus {
+  opacity: 1;
+  outline: 1.5px solid #fff;
+  outline-offset: 1px;
+}
+.ukey {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ukey i {
+  width: 6px;
+  height: 14px;
+  border-radius: 1.5px;
+}
+/* nothing ticked: one hint where the map switch will be */
+.hint.uhint {
+  bottom: 16px;
+  color: var(--txt2);
+  font-weight: 400;
+}
+/* the map switch and All, First, Last */
+.toolbar.umaps button.umap,
+.toolbar.umaps button.umode {
+  width: auto;
+  gap: 6px;
+  padding: 0 10px 0 6px;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.toolbar.umaps button.umode {
+  padding: 0 12px;
+}
+.toolbar.umaps img {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: block;
+}
+.toolbar.umaps button:disabled {
+  opacity: 0.35;
+}
+.toolbar.umaps button:disabled:hover {
+  background: none;
+}

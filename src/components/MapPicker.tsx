@@ -361,7 +361,7 @@ export function DateField({ days, counts, onChange }: { days: boolean[]; counts:
 
 /* ---------- a range filter: two numbers, a small histogram and a slider with two handles ---------- */
 
-function RangeRow({
+export function RangeRow({
   label,
   min,
   max,
@@ -377,7 +377,7 @@ function RangeRow({
   min: number;
   max: number;
   step: number;
-  /** a continuous scale (duration); otherwise one slot per whole number */
+  /** a continuous scale (duration); otherwise one slot per whole number from `min` (bins[0] is `min`) */
   cont?: boolean;
   sqrt?: boolean;
   bins: number[];
@@ -390,10 +390,10 @@ function RangeRow({
   const n = bins.length;
   const [lo, hi] = value;
   const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
-  const pLo = (v: number) => (cont ? (v - min) / (max - min) : v / n);
-  const pHi = (v: number) => (cont ? (v - min) / (max - min) : (v + 1) / n);
-  const vLo = (p: number) => (cont ? Math.round((p * (max - min)) / step) * step : Math.floor(p * n));
-  const vHi = (p: number) => (cont ? Math.round((p * (max - min)) / step) * step : Math.ceil(p * n) - 1);
+  const pLo = (v: number) => (cont ? (v - min) / (max - min) : (v - min) / n);
+  const pHi = (v: number) => (cont ? (v - min) / (max - min) : (v - min + 1) / n);
+  const vLo = (p: number) => (cont ? Math.round((p * (max - min)) / step) * step : Math.floor(p * n) + min);
+  const vHi = (p: number) => (cont ? Math.round((p * (max - min)) / step) * step : Math.ceil(p * n) - 1 + min);
   const setLo = (v: number) => onChange([clamp(v, min, hi - (cont ? step : 0)), hi]);
   const setHi = (v: number) => onChange([lo, clamp(v, lo + (cont ? step : 0), max)]);
   const at = (e: React.PointerEvent) => {
@@ -443,7 +443,7 @@ function RangeRow({
       >
         <div className="ehist">
           {bins.map((v, i) => (
-            <i key={i} className={(cont ? i * step >= lo && (i + 1) * step <= hi : i >= lo && i <= hi) ? "in" : ""} style={{ height: v ? `${Math.max(8, (val(v) / mx) * 100)}%` : 0 }} />
+            <i key={i} className={(cont ? i * step >= lo && (i + 1) * step <= hi : i + min >= lo && i + min <= hi) ? "in" : ""} style={{ height: v ? `${Math.max(8, (val(v) / mx) * 100)}%` : 0 }} />
           ))}
         </div>
         <div className="etrack">

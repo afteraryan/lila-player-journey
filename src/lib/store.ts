@@ -92,16 +92,45 @@ export function layerOf(e: Ev): LayerId {
   return e.bot ? "lootB" : "lootH";
 }
 
+/* ---------- the Users page ---------- */
+
+/** the top of the Users page's matches slider: 20 means "20 or more" */
+export const UMAX = 20;
+export type Grp = "A" | "B";
+/** every journey of the ticked users, or only each user's first or last match */
+export type UMode = "all" | "first" | "last";
+export type USort = "user" | "first" | "matches" | "days" | "kills" | "time";
+export interface UsersView {
+  /** the ticked users and their group; a user is in one group at most */
+  groups: Record<string, Grp>;
+  /** the group a tick puts a user in */
+  active: Grp;
+  matches: Range;
+  days: Range;
+  /** the day a user was first seen, one flag per date */
+  first: boolean[];
+  /** show only the ticked users in the table */
+  only: boolean;
+  sort: { k: USort; dir: number };
+  /** the map shown; null follows the map with the most journeys */
+  map: MapId | null;
+  mode: UMode;
+}
+export const defaultUserFilters = () => ({ matches: [1, UMAX] as Range, days: [1, DAY_COUNT] as Range, first: ALL_DAYS() });
+const DEFAULT_USERS: UsersView = { groups: {}, active: "A", ...defaultUserFilters(), only: false, sort: { k: "matches", dir: -1 }, map: null, mode: "all" };
+
 interface State {
   scope: Scope;
   on: Record<LayerId, boolean>;
   rail: boolean;
+  users: UsersView;
 }
 
 const DEFAULT: State = {
   scope: defaultScope("AmbroseValley"),
   on: { spawnH: true, spawnB: true, areaH: true, areaB: true, lastH: false, lastB: false, routeH: false, routeB: false, killH: true, killB: false, deathH: true, deathB: false, storm: true, lootH: false, lootB: false },
   rail: true,
+  users: DEFAULT_USERS,
 };
 let state: State = DEFAULT;
 let loaded = false;
@@ -123,7 +152,10 @@ export function loadSaved() {
     if (!raw) return;
     const s = JSON.parse(raw) as State;
     if (!MAP_IDS.includes(s.scope.map) || !Array.isArray(s.scope.days)) return;
-    state = { scope: { ...defaultScope(s.scope.map), ...s.scope }, on: { ...DEFAULT.on, ...s.on }, rail: s.rail !== false };
+    const u = s.users && typeof s.users === "object" ? s.users : null;
+    const users: UsersView = { ...DEFAULT_USERS, ...u, map: u?.map && MAP_IDS.includes(u.map) ? u.map : null };
+    if (!Array.isArray(users.first) || users.first.length !== DAY_COUNT) users.first = ALL_DAYS();
+    state = { scope: { ...defaultScope(s.scope.map), ...s.scope }, on: { ...DEFAULT.on, ...s.on }, rail: s.rail !== false, users };
     subs.forEach((f) => f());
   } catch {}
 }
@@ -155,6 +187,12 @@ export function setLayers(ids: readonly LayerId[], v: boolean) {
   const on = { ...state.on };
   for (const id of ids) on[id] = v;
   state = { ...state, on };
+  emit();
+}
+/** change the Users page's view: groups, filters, sort, map, mode */
+export function setUsers(patch: Partial<UsersView> | ((u: UsersView) => Partial<UsersView>)) {
+  const p = typeof patch === "function" ? patch(state.users) : patch;
+  state = { ...state, users: { ...state.users, ...p } };
   emit();
 }
 export function toggleRail() {

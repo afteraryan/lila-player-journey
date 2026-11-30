@@ -18,7 +18,7 @@ parquet files  ->  ingest script  ->  Postgres  ->  API routes  ->  website
 1. **Ingest script** (`pipeline/`). Reads the raw files, fixes the quirks in the data, checks the result and loads it into the database. It runs once per delivery of data, not on every visit.
 2. **Database** (Postgres on Neon). Holds matches, player journeys, movement samples, events, heatmaps that are already counted (per day and per match), spawn areas and the inferred layer.
 3. **API** (`src/app/api/`). The browser never downloads the dataset. It asks small questions (one map, one date range, one match) and gets small answers.
-4. **Website** (`src/app/`, `src/components/`). Draws the minimap, paths, markers, heatmaps and playback. It asks for the slice a view needs: the Map page asks for each layer only while that layer is on, a heatmap is one grid of counts, a match page asks for its one match. When an answer for a whole map is complete, filters are applied in the browser with no further request; when an answer was cut short by a cap, the server is asked again with the filter (see `DECISIONS.md` and `docs/API.md`).
+4. **Website** (`src/app/`, `src/components/`). Draws the minimap, paths, markers, heatmaps and playback. It asks for the slice a view needs: the Map page asks for each layer only while that layer is on, a heatmap is one grid of counts, a match page asks for its one match, the Users page asks for the users table and every human journey once, then only the ticked users' journeys on the map shown. When an answer for a whole map is complete, filters are applied in the browser with no further request; when an answer was cut short by a cap, the server is asked again with the filter (see `DECISIONS.md` and `docs/API.md`).
 
 ## Tech stack
 
