@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A new push to the same pull request or branch cancels the run still going.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# No secrets and no database. The build does not connect to Postgres: every
+# API route reads the request first, so Next.js leaves it to request time.
+# scripts/check_api.py is not run here because it needs a live site and database.
+
+jobs:
+  website:
+    name: Website (lint, type check, tests, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # --if-present: the Vitest "test" script arrives in a separate pull request.
+      - run: npm test --if-present
+      - run: npm run build
+
+  pipeline:
+    name: Pipeline (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: pipeline/requirements.txt
+      - run: pip install -r pipeline/requirements.txt
+      # -ra lists any skipped test with its reason. Three test files skip
+      # themselves without data/raw/player_data.zip, which is committed.
+      - run: python -m pytest pipeline -ra

@@ -77,6 +77,25 @@ On Vercel both are set automatically by the Neon integration. `vercel env pull` 
 | `python -m pipeline.infer --source <zip> [--out <folder>]` | Works out the inferred layer and prints a summary; with `--out`, also writes `inferred_<Map>.json` files there. The database load (`pipeline.ingest`) runs it by itself. |
 | `python -m scripts.check_api <base url>` | Compares every API answer with what the pipeline produced. |
 | `npm run dev`, `npm run build`, `npm run lint` | The usual Next.js commands. |
+| `npm run typecheck` | Type check the website. It first runs `next typegen`, which writes the route types the code uses. |
+
+## Checks that run on every pull request
+
+GitHub Actions (`.github/workflows/ci.yml`) runs two jobs on every pull request and on every push to `main`. Neither needs a secret or a database.
+
+| Job | What it runs |
+|---|---|
+| Website | `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` (when the script exists), `npm run build` |
+| Pipeline | `pip install -r pipeline/requirements.txt`, then `python -m pytest pipeline -ra` on the committed `data/raw/player_data.zip` |
+
+To run the same checks on your machine:
+
+```bash
+npm ci && npm run lint && npm run typecheck && npm test --if-present && npm run build
+.venv/Scripts/python -m pytest pipeline -ra      # .venv/bin/python on macOS and Linux
+```
+
+`python -m scripts.check_api <base url>` is not part of CI: it needs a running site and a loaded database.
 
 ## Match Data Score
 
