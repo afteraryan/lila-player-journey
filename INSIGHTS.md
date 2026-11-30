@@ -24,7 +24,7 @@ First match of the 237 players first seen on 10 to 13 Feb ([both groups on the U
 
 All 554 Ambrose Valley matches, by spawn point:
 
-| Spawn | Minimap pixel | Players who started there | Of them, picked up an item in their first 60 seconds | Nearest busy loot spot |
+| Spawn | Minimap pixel | Players | Players who picked up an item in their first 60 seconds | Nearest busy loot spot |
 |---|---|---|---|---|
 | 3 | 60, 485 | 79 | 65 (82.3%) | 64 units |
 | 4 | 301, 902 | 77 | 62 (80.5%) | 52 units |
@@ -35,10 +35,10 @@ All 554 Ambrose Valley matches, by spawn point:
 | 6 | 258, 704 | 71 | 41 (57.7%) | 9 units |
 | 1 | 725, 540 | 86 | 49 (57.0%) | 86 units |
 
+*A busy loot spot is a 15 by 15 unit square where players picked up 20 or more items.*
+
 - At spawn 1, fewer players reach loot in their first 60 seconds because the loot is far away: its nearest busy loot spot is the furthest of any spawn.
 - At spawn 6, fewer players reach loot in their first 60 seconds because many die before they get to it: loot is 9 units away, but 27 of its 71 players are dead within 3 minutes.
-
-A busy loot spot is a 15 by 15 unit square where humans picked up 20 or more items.
 
 ### Recommended actions
 
