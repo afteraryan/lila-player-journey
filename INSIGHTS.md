@@ -6,7 +6,7 @@ Three things learned about LILA BLACK by using the tool.
 
 **Spawn points are our assumption.** The data has no spawn event. We take a player's first recorded position as their spawn, and treat first positions within 25 world units of each other as one spawn point. Below, a spawn point is named by a number and its pixel on the 1024 by 1024 minimap. The tool draws them as "Human spawn areas" (`Spawn 6` is `H6` there).
 
-## Insight 1: Players who find their first item within 60 seconds play a second match, and on `Ambrose Valley` that depends on where they spawn
+## Insight 1: Players who pick up an item in their first 60 seconds are more likely to play a second match, and on `Ambrose Valley` that depends on where they spawn
 
 ### Observation
 
@@ -24,7 +24,7 @@ First match of the 237 players first seen on 10 to 13 Feb ([both groups on the U
 
 All 554 `Ambrose Valley` matches, by spawn point:
 
-| Spawn | Minimap pixel | Players | Players who picked up an item in their first 60 seconds | Nearest busy loot spot |
+| Spawn | Minimap pixel | Matches started there | Matches with an item picked up in the first 60 seconds | Nearest busy loot spot |
 |---|---|---|---|---|
 | 3 | 60, 485 | 79 | 65 (82.3%) | 64 units |
 | 4 | 301, 902 | 77 | 62 (80.5%) | 52 units |
@@ -38,7 +38,7 @@ All 554 `Ambrose Valley` matches, by spawn point:
 *A busy loot spot is a 15 by 15 unit square where players picked up 20 or more items.*
 
 - At `Spawn 1`, fewer players reach loot in their first 60 seconds because the loot is far away: its nearest busy loot spot is the furthest of any spawn.
-- At `Spawn 6`, fewer players reach loot in their first 60 seconds because many die before they get to it: loot is 9 units away, but 27 of its 71 players are dead within 3 minutes.
+- At `Spawn 6`, fewer players reach loot in their first 60 seconds because many die before they get to it: loot is 9 units away, but in 27 of the 71 matches started there the player is dead within 3 minutes.
 
 ### Recommended actions
 
@@ -51,9 +51,9 @@ All 554 `Ambrose Valley` matches, by spawn point:
 
 ### Why it matters for level design
 
-43.3% of players never play a second match. Getting loot closer to `Spawn 1` and `Spawn 6` could bring that number down.
+43.3% of players never play a second match. Putting loot nearer `Spawn 1`, and making the start at `Spawn 6` safer, could bring that number down.
 
-## Insight 2: `Lockdown` gives players the least loot
+## Insight 2: `Lockdown` gives players less loot than `Ambrose Valley`
 
 ### Observation
 
@@ -105,7 +105,7 @@ Players dead within 3 minutes of starting, by spawn point.
 
 `Ambrose Valley`:
 
-| Spawn | Minimap pixel | Players | Dead within 3 minutes |
+| Spawn | Minimap pixel | Matches started there | Player dead within 3 minutes |
 |---|---|---|---|
 | 6 | 258, 704 | 71 | 27 (38.0%) |
 | 2 | 688, 237 | 84 | 15 (17.9%) |
@@ -118,7 +118,7 @@ Players dead within 3 minutes of starting, by spawn point.
 
 `Lockdown`:
 
-| Spawn | Minimap pixel | Players | Dead within 3 minutes |
+| Spawn | Minimap pixel | Matches started there | Player dead within 3 minutes |
 |---|---|---|---|
 | 6 | 387, 424 | 17 | 10 (58.8%) |
 | 8 | 274, 318 | 13 | 6 (46.2%) |
@@ -130,8 +130,8 @@ Players dead within 3 minutes of starting, by spawn point.
 | 5 | 653, 189 | 19 | 1 (5.3%) |
 | 2 | 149, 640 | 25 | 1 (4.0%) |
 
-- At `Spawn 6` on `Ambrose Valley`, and at `Spawn 6` and `Spawn 8` on `Lockdown`, a player is three to four times as likely to be dead within 3 minutes as at any other spawn point on the same map.
-- The `Ambrose Valley` result is reliable: 57 different players started at `Spawn 6`, and it shows on every full day (8 of 20, 7 of 22, 6 of 15, 6 of 12). The `Lockdown` result rests on fewer players (12 and 13), so it is less certain.
+- At `Spawn 6` on `Ambrose Valley`, and at `Spawn 6` and `Spawn 8` on `Lockdown`, a player is three to five times as likely to be dead within 3 minutes as at the map's other spawn points taken together (38.0% against 12.6% on `Ambrose Valley`; 58.8% and 46.2% against 12.1% on `Lockdown`).
+- The `Ambrose Valley` result is reliable: the 71 starts at `Spawn 6` came from 57 different players, and it shows on every full day (8 of 20, 7 of 22, 6 of 15, 6 of 12). The `Lockdown` result rests on fewer starts (17 and 13, from 12 and 13 different players), so it is less certain.
 - An early death costs the match: a median of 2 items looted, against 13 for players who die later.
 - The `Lockdown` compound: after minute 3, one square of 50 by 50 units holds 12 of the map's 47 combat deaths, by 9 different players. The time players spend there predicts 3.2, and 12 is too many to be luck.
 - Limit: dying early does not make players leave. 67 of 129 played again within 30 minutes, against 333 of 650 after any other match. This is about fairness, not retention.
@@ -149,7 +149,7 @@ Players dead within 3 minutes of starting, by spawn point.
 
 ### Why it matters for level design
 
-A map should be hard where the designer chose, not by accident of where a player starts. A player placed at one of these three spawns is three to four times as likely to be dead inside 3 minutes as a player placed anywhere else on the same map.
+A map should be hard where the designer chose, not by accident of where a player starts. A player placed at one of these three spawns is three to five times as likely to be dead inside 3 minutes as a player placed at the map's other spawn points.
 
 <!-- Links into the tool. A Users link carries its filter or its list of players after "#view=". -->
 [one-match]: https://afterlilablack.afteraryan.com/users#view=eyJxIjp7ImpvaW4iOiJhbmQiLCJpdGVtcyI6W3siZmllbGQiOiJtYXRjaGVzIiwib3AiOiJlcSIsImEiOiIxIiwiYiI6IiJ9XX0sImEiOltdLCJiIjpbXSwicCI6W10sIm8iOjAsInMiOlsibWF0Y2hlcyIsLTFdLCJtIjpudWxsLCJkIjoiYWxsIiwiayI6IjExMCIsImYiOnt9fQ
