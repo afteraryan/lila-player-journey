@@ -24,22 +24,22 @@ First match of the 237 players first seen on 10 to 13 Feb ([both groups on the U
 
 All 554 Ambrose Valley matches, by spawn point:
 
-| Spawn | Minimap pixel | Players | First item within 60 seconds | Nearest busy loot spot |
+| Spawn | Minimap pixel | Players who started there | Of them, picked up an item in their first 60 seconds | Nearest busy loot spot |
 |---|---|---|---|---|
 | 3 | 60, 485 | 79 | 65 (82.3%) | 64 units |
 | 4 | 301, 902 | 77 | 62 (80.5%) | 52 units |
-| 7 and 8 | 83, 882 and 104, 897 | 82 | 62 (75.6%) | 58 and 46 units |
+| 8 | 104, 897 | 15 | 12 (80.0%) | 46 units |
+| 7 | 83, 882 | 67 | 50 (74.6%) | 58 units |
 | 5 | 225, 104 | 75 | 54 (72.0%) | 23 units |
 | 2 | 688, 237 | 84 | 56 (66.7%) | 45 units |
 | 6 | 258, 704 | 71 | 41 (57.7%) | 9 units |
 | 1 | 725, 540 | 86 | 49 (57.0%) | 86 units |
 
-- The spread across spawns is too large to be luck.
-- Spawn 1 is slow because loot is far: its nearest busy loot spot is the furthest of any spawn.
-- Spawn 6 is slow because players die first: loot is 9 units away, but 27 of its 71 players are dead within 3 minutes.
-- Limit: this is about a second match. For coming back on another day the gap is small enough to be luck (29 of 132 against 19 of 105).
+- At spawn 1, fewer players reach loot in their first 60 seconds because the loot is far away: its nearest busy loot spot is the furthest of any spawn.
+- At spawn 6, fewer players reach loot in their first 60 seconds because many die before they get to it: loot is 9 units away, but 27 of its 71 players are dead within 3 minutes.
+- Limit: fast loot goes with playing a second match. It does not tell us who comes back on another day: 29 of the 132 fast looters did, and 19 of the 105 others, which is about the same.
 
-A busy loot spot is a 15 by 15 unit square where humans picked up 20 or more items. Spawns 7 and 8 are 20 units apart and counted together.
+A busy loot spot is a 15 by 15 unit square where humans picked up 20 or more items.
 
 ### Recommended actions
 

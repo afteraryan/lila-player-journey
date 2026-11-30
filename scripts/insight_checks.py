@@ -18,7 +18,7 @@ import pandas as pd
 from pipeline import config as C
 from pipeline.config import REPO_DIR, load_config
 from pipeline.extract import read_source
-from pipeline.spawns import build_spawn_areas
+from pipeline.spawns import SPAWN_MIN_STARTS, _greedy, build_spawn_areas
 from pipeline.transform import transform
 
 try:
@@ -30,7 +30,6 @@ FAST_LOOT_SECONDS = 60
 SQUARE = 50  # world units, for the deaths-against-time-spent check
 LOOT_SPOT_UNITS = 15
 LOOT_SPOT_ITEMS = 20
-SPAWN_MATCH_UNITS = 40  # a journey belongs to the nearest human spawn area within this distance
 MAPS = {"AmbroseValley": "Ambrose Valley", "Lockdown": "Lockdown", "GrandRift": "Grand Rift"}
 
 
@@ -43,6 +42,34 @@ def p_two(a: int, b: int, c: int, d: int) -> str:
     if fisher_exact is None:
         return "p = (install scipy)"
     return f"p = {fisher_exact([[a, b - a], [c, d - c]])[1]:.4g}"
+
+
+def spawn_of_each_journey(clean, areas: pd.DataFrame, h: pd.DataFrame) -> pd.Series:
+    """The spawn area of every human journey, grouped exactly as pipeline/spawns.py
+    groups them (same points, same walking order), so the counts match the tool."""
+    key = ["match_id", "j"]
+    j = clean.journeys.merge(clean.matches[["match_id", "started_at"]], on="match_id")
+    j["t0_abs"] = j["started_at"].map(lambda d: int(d.timestamp())).astype("int64") + j["first_t"].astype("int64")
+    j["fname"] = j["user_id"] + "_" + j["match_id"] + C.MATCH_ID_SUFFIX
+    j = j.sort_values("fname", kind="stable").reset_index(drop=True)
+    p = clean.positions.sort_values(key + ["t", "seq"], kind="stable")
+    j = j.join(p.groupby(key, sort=False).head(1).set_index(key)[["x", "z"]], on=key)
+    j = j[j["x"].notna() & ~j["is_bot"]].reset_index(drop=True)
+    j = j.iloc[np.argsort(j["t0_abs"].to_numpy())]
+    found = {}
+    for map_id, g in j.groupby("map_id"):
+        g = g.reset_index(drop=True)
+        g["label"] = _greedy(g[["x", "z"]].to_numpy(), np.arange(len(g)))
+        a = areas[areas["map_id"] == map_id]
+        for _, members in g.groupby("label"):
+            if len(members) < SPAWN_MIN_STARTS:
+                continue
+            d = np.hypot(a["world_x"] - members["x"].mean(), a["world_z"] - members["z"].mean())
+            area = a["area_id"].iloc[int(d.argmin())]
+            assert d.min() < 0.1 and len(members) == int(a["starts"].iloc[int(d.argmin())]), (map_id, area)
+            for m, jj in zip(members["match_id"], members["j"]):
+                found[(m, jj)] = area
+    return pd.Series([found.get(k) for k in zip(h["match_id"], h["j"])], index=h.index)
 
 
 def load():
@@ -79,12 +106,7 @@ def load():
     areas = build_spawn_areas(clean, cfg)
     areas = areas[areas["actor"] == "human"]
 
-    def area_of(row) -> str | None:
-        a = areas[areas["map_id"] == row["map_id"]]
-        d = np.hypot(a["world_x"] - row["x"], a["world_z"] - row["z"])
-        return a["area_id"].iloc[int(d.argmin())] if len(d) and d.min() <= SPAWN_MATCH_UNITS else None
-
-    h["spawn"] = h.apply(area_of, axis=1)
+    h["spawn"] = spawn_of_each_journey(clean, areas, h)
 
     # distance from each human spawn area to the nearest busy loot spot: a
     # LOOT_SPOT_UNITS square where humans picked up LOOT_SPOT_ITEMS or more items
@@ -96,8 +118,6 @@ def load():
         s = spots[spots["map_id"] == a["map_id"]]
         near[(a["map_id"], a["area_id"])] = float(np.hypot(s["x"] - a["world_x"], s["z"] - a["world_z"]).min())
     h.attrs["loot_spot_distance"] = near
-    # H7 and H8 on Ambrose Valley are 20 units apart: counted as one start
-    h.loc[(h["map_id"] == "AmbroseValley") & h["spawn"].isin(["H7", "H8"]), "spawn"] = "H7+H8"
     return h, clean, cfg
 
 
