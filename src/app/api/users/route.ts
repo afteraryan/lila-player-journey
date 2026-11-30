@@ -11,14 +11,17 @@ import { capParam, intParam, json, requestParams, route, type Row } from "@/lib/
  * A journey is one user in one match. Per user: matches played, days active (distinct local days the
  * matches started on), the first and last of those days, kills and loot, how the journeys ended
  * (outcome as /api/matches/<id> and the ingest code it: killed by a player, by a bot, by the storm,
- * or alive at the last sample), seconds in the match summed over the journeys (last row minus first
- * row of each journey, see docs/API.md), and matches per map in the order of `maps`.
+ * or alive at the last sample), how the journeys alive at the last sample were inferred to end
+ * (extracted, dropped off, fell: the inferred layer's `extracted`, `disappeared` and
+ * `likely_fall_death`, pipeline/infer.py; the three add up to `alive`), seconds in the match summed
+ * over the journeys (last row minus first row of each journey, see docs/API.md), and matches per map
+ * in the order of `maps`.
  *
  * Ordered by user id. Pages like /api/matches: `complete` and `next` say whether there is more.
  */
 const LIMIT = 5000;
 const LIMIT_MAX = 20_000; // about 130 bytes a row unpacked: 2.6 MB, under the 4.5 MB a Vercel function may answer
-const COLUMNS = ["user", "matches", "days", "firstDay", "lastDay", "kills", "loot", "byPlayer", "byBot", "byStorm", "alive", "seconds", "perMap"] as const;
+const COLUMNS = ["user", "matches", "days", "firstDay", "lastDay", "kills", "loot", "byPlayer", "byBot", "byStorm", "alive", "extracted", "droppedOff", "fell", "seconds", "perMap"] as const;
 
 async function handler(request: Request) {
   const { q, post } = await requestParams(request);
@@ -38,9 +41,13 @@ async function handler(request: Request) {
                count(*) filter (where j.outcome = 'killed_by_bot')::int as by_bot,
                count(*) filter (where j.outcome = 'killed_by_storm')::int as by_storm,
                count(*) filter (where j.outcome = 'alive_at_last_sample')::int as alive,
+               count(*) filter (where i.type = 'extracted')::int as extracted,
+               count(*) filter (where i.type = 'disappeared')::int as dropped_off,
+               count(*) filter (where i.type = 'likely_fall_death')::int as fell,
                sum(j.last_t - j.first_t)::int as seconds,
                array_agg(m.map_id) as maps
         from journeys j join matches m using (match_id)
+        left join inferences i on i.match_id = j.match_id and i.j = j.j and i.type in ('extracted', 'disappeared', 'likely_fall_death')
         where not j.is_bot
         group by j.user_id
         order by j.user_id
@@ -72,6 +79,9 @@ async function handler(request: Request) {
         r.by_bot,
         r.by_storm,
         r.alive,
+        r.extracted,
+        r.dropped_off,
+        r.fell,
         r.seconds,
         mapIds.map((id) => (r.maps as string[]).filter((x) => x === id).length),
       ]),

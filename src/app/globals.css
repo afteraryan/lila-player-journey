@@ -4698,21 +4698,86 @@ main.split {
 .utable table {
   table-layout: fixed;
 }
+/* one padding and one alignment for a column's heading and its cells, so their edges meet exactly */
+.utable thead th,
+.utable tbody td {
+  padding: 0 8px;
+}
+.utable .l {
+  text-align: left;
+}
+.utable .r {
+  text-align: right;
+}
 .utable thead th {
   position: sticky;
   top: 0;
   z-index: 2;
   height: 36px;
-  padding: 0 8px;
   background: linear-gradient(var(--w3), var(--w3)), var(--g2);
   box-shadow: inset 0 -0.8px 0 var(--w13);
   font-size: 13px;
   line-height: 16px;
   font-weight: 600;
 }
+/* the heading's button fills its cell: a right-aligned label ends at the cell's edge, its arrow on the left */
 .utable thead th .thsort {
+  display: flex;
+  align-items: center;
+  width: 100%;
   font-weight: 600;
   gap: 4px;
+  touch-action: none;
+}
+.utable thead th.r .thsort {
+  justify-content: flex-end;
+}
+.utable .hv,
+.utable .hpair {
+  display: inline-flex;
+  align-items: center;
+}
+.utable .hpair {
+  gap: 1px;
+}
+.utable thead th.moving {
+  opacity: 0.5;
+}
+/* the edge between two headings: drag to resize, double-click to reset */
+.utable .rz {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 7px;
+  z-index: 4;
+  cursor: col-resize;
+  touch-action: none;
+}
+.utable .rz::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  right: 0;
+  width: 1px;
+  background: transparent;
+  transition: background 0.15s ease-out;
+}
+.utable th:hover .rz::after,
+.utable .rz:hover::after {
+  background: var(--w23);
+}
+/* where a moved column would land */
+.udrop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--blue10);
+  z-index: 5;
+  pointer-events: none;
 }
 .utable thead tr {
   border-bottom: 0;
@@ -4735,7 +4800,6 @@ main.split {
   left: 34px;
 }
 .utable .s3 {
-  left: 112px;
   box-shadow: inset -0.8px 0 0 var(--w13);
 }
 .utable thead .s3 {
@@ -4757,21 +4821,30 @@ main.split {
 .utable tbody tr.hot {
   --hov: var(--w7);
 }
+/* the row of the open card: a little stronger, with a bar at its start */
+.utable tbody tr.cur {
+  --hov: var(--w10);
+}
+.utable tbody tr.cur td.s1 {
+  box-shadow: inset 3px 0 0 var(--sel-tx);
+}
+/* the user id opens the card */
+.utable .uid {
+  cursor: pointer;
+  border-radius: 4px;
+}
+.utable .uid:hover {
+  color: var(--sel-tx);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 /* every cell paints the row's tint and hover over the card colour, so the cells that stay are opaque */
 .utable tbody td {
   height: 32px;
-  padding: 0 8px;
   font-size: 13px;
   line-height: 16px;
   overflow: hidden;
   background: linear-gradient(var(--hov), var(--hov)), linear-gradient(var(--tint, transparent), var(--tint, transparent)), var(--g2);
-}
-.utable td.r,
-.utable th.r {
-  padding-left: 4px;
-}
-.utable tr > :last-child {
-  padding-right: 12px;
 }
 .utable .ck {
   padding: 0 0 0 10px;
@@ -4792,9 +4865,6 @@ main.split {
 }
 .utable .zero {
   color: var(--txt3);
-}
-.utable .okey {
-  display: block;
 }
 .utable .mthumb {
   width: 20px;
@@ -4818,9 +4888,6 @@ main.split {
   height: 14px;
   border-radius: 1.5px;
   transition: opacity 0.15s ease-out;
-}
-.ustrip i.alive {
-  box-shadow: inset 0 0 0 1.2px var(--gray11);
 }
 .ustrip b {
   flex: 0 0 4px;
@@ -4851,10 +4918,17 @@ main.split {
   left: calc((100% - 56px) / 2);
   gap: 2px;
 }
-/* the card stops above the map bar */
+/* the card stops above the map bar; it is wider here for its two steppers (users, then journeys) */
 .ustage .jcard {
   top: calc(50% - 30px);
   max-height: calc(100% - 120px);
+  width: 440px;
+}
+.jc-step > svg:first-child {
+  width: 14px;
+  height: 14px;
+  margin-right: 2px;
+  color: var(--txt3);
 }
 .toolbar.umaps button.umap,
 .toolbar.umaps button.umode {

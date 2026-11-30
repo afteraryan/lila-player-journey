@@ -11,7 +11,7 @@ import { MAP_IDS, type MapId } from "./data";
 import type { User } from "./users";
 
 export type Join = "and" | "or";
-export type FieldId = "user" | "matches" | "days" | "kills" | "time" | "loot" | "first" | "last" | "byBot" | "byPlayer" | "byStorm" | "alive" | "map";
+export type FieldId = "user" | "matches" | "days" | "kills" | "time" | "avgLoot" | "loot" | "first" | "last" | "byBot" | "byPlayer" | "byStorm" | "extracted" | "droppedOff" | "fell" | "map";
 export type Kind = "text" | "num" | "date" | "map";
 export type Op = "contains" | "is" | "eq" | "ne" | "gt" | "ge" | "lt" | "le" | "between" | "before" | "after" | "played" | "notPlayed";
 
@@ -40,13 +40,16 @@ export const FIELDS: { id: FieldId; name: string; kind: Kind }[] = [
   { id: "days", name: "Days", kind: "num" },
   { id: "kills", name: "Kills", kind: "num" },
   { id: "time", name: "Avg time", kind: "num" },
+  { id: "avgLoot", name: "Avg loot", kind: "num" },
   { id: "loot", name: "Loot", kind: "num" },
   { id: "first", name: "First seen", kind: "date" },
   { id: "last", name: "Last seen", kind: "date" },
   { id: "byBot", name: "Killed by a bot", kind: "num" },
   { id: "byPlayer", name: "Killed by a player", kind: "num" },
   { id: "byStorm", name: "Died in the storm", kind: "num" },
-  { id: "alive", name: "No death logged", kind: "num" },
+  { id: "extracted", name: "Extracted", kind: "num" },
+  { id: "droppedOff", name: "Dropped off", kind: "num" },
+  { id: "fell", name: "Fell", kind: "num" },
   { id: "map", name: "Map", kind: "map" },
   { id: "user", name: "User", kind: "text" },
 ];
@@ -99,6 +102,8 @@ export function valueOf(u: User, f: FieldId): number | string {
       return u.id;
     case "time":
       return u.seconds / Math.max(1, u.matches);
+    case "avgLoot":
+      return u.loot / Math.max(1, u.matches);
     case "first":
       return u.firstDay;
     case "last":
@@ -142,8 +147,8 @@ function testCond(c: Cond, u: User): boolean {
   }
   const v = valueOf(u, c.field) as number;
   const a = num(c.field, c.a);
-  // whole numbers are compared as whole numbers; an average time to the second
-  const x = c.field === "time" ? Math.round(v) : v;
+  // whole numbers are compared as whole numbers; an average time to the second, average loot to one decimal (as shown)
+  const x = c.field === "time" ? Math.round(v) : c.field === "avgLoot" ? Math.round(v * 10) / 10 : v;
   switch (c.op) {
     case "eq":
       return x === a;

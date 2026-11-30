@@ -132,6 +132,25 @@ def check_users(matches, journeys, cfg) -> None:
         }
     bad = [r["user"] for r in rows if {k: r[k] for k in want.get(r["user"], {})} != want.get(r["user"])]
     check("users: every value equals the clean tables", not bad and [r["user"] for r in rows] == sorted(want), f"{len(bad)} users differ, e.g. {bad[:2]}")
+    # how the journeys alive at the last sample were inferred to end, against the inferred layer of every map
+    inferred: dict[tuple[str, int], str] = {}
+    for map_id in maps:
+        _, a, _, _ = get(f"/api/inferences?map={map_id}&types=extracted,disappeared,likely_fall_death")
+        ac = {n: i for i, n in enumerate(a["columns"])}
+        for r in a["rows"]:
+            inferred[(a["matchIds"][r[ac["m"]]], r[ac["j"]])] = {"extracted": "extracted", "disappeared": "dropped_off", "likely_fall_death": "fell"}[r[ac["type"]]]
+    per_user: dict[str, dict[str, int]] = {}
+    for x in h.itertuples():
+        k = inferred.get((x.match_id, int(x.j)))
+        if k:
+            per_user.setdefault(x.user_id, {}).setdefault(k, 0)
+            per_user[x.user_id][k] += 1
+    check("users: extracted, dropped off and fell add up to alive at the last sample, for every user", all(r["extracted"] + r["droppedOff"] + r["fell"] == r["alive"] for r in rows))
+    check(
+        "users: extracted, dropped off and fell equal the inferred layer",
+        all((r["extracted"], r["droppedOff"], r["fell"]) == tuple(per_user.get(r["user"], {}).get(k, 0) for k in ("extracted", "dropped_off", "fell")) for r in rows),
+        f"{sum(r['extracted'] for r in rows)} extracted, {sum(r['droppedOff'] for r in rows)} dropped off, {sum(r['fell'] for r in rows)} fell, {sum(r['alive'] for r in rows)} alive",
+    )
     _, d2, note, headers = get("/api/users?limit=100&offset=200")
     check("users: pages", d2["rows"] == d["rows"][200:300] and d2["complete"] == (d["total"] <= 300) and headers.get("x-canonical-query") == "limit=100&offset=200", note)
 
@@ -150,6 +169,12 @@ def check_users(matches, journeys, cfg) -> None:
         for x in hs.itertuples()
     ]
     check("user journeys: every human journey, oldest match first, equal to the clean tables", d["complete"] and d["total"] == len(h) and got == expect, f"{d['total']} journeys, {note}")
+    inf = [d["inferred"][r[c["inferred"]]] for r in d["rows"]]
+    check(
+        "user journeys: the inferred end of every journey alive at its last sample, and none for the others",
+        all((g[6] == "alive_at_last_sample") == (i != "none") and (i == "none" or inferred.get((g[1], g[2])) == i) for g, i in zip(got, inf)),
+        f"{inf.count('extracted')} extracted, {inf.count('dropped_off')} dropped off, {inf.count('fell')} fell",
+    )
     by_user: dict[str, int] = {}
     for g in got:
         by_user[g[0]] = by_user.get(g[0], 0) + 1

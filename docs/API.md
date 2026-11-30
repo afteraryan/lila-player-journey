@@ -446,14 +446,15 @@ The users table for the Users page (added 30 Nov 2026): one row per human user, 
 {
   "total": 245, "offset": 0, "limit": 5000, "complete": true, "next": null,
   "maps": ["AmbroseValley", "GrandRift", "Lockdown"],
-  "columns": ["user", "matches", "days", "firstDay", "lastDay", "kills", "loot", "byPlayer", "byBot", "byStorm", "alive", "seconds", "perMap"],
-  "rows": [["0019c582-574d-4a53-9f77-554519b75b4c", 3, 1, "2026-02-11", "2026-02-11", 0, 17, 0, 2, 1, 0, 1264, [2, 1, 0]]]
+  "columns": ["user", "matches", "days", "firstDay", "lastDay", "kills", "loot", "byPlayer", "byBot", "byStorm", "alive", "extracted", "droppedOff", "fell", "seconds", "perMap"],
+  "rows": [["0019c582-574d-4a53-9f77-554519b75b4c", 3, 1, "2026-02-11", "2026-02-11", 0, 17, 0, 2, 1, 0, 0, 0, 0, 1264, [2, 1, 0]]]
 }
 ```
 
 - `matches` matches played (each is one journey: no user has two files in one match). `days` distinct local days (`matches.local_day`, UTC+8) of those matches; `firstDay` and `lastDay` the first and last of them.
 - `kills`, `loot`: summed over the user's journeys (the journey's own counts, as `/api/matches/<id>` gives them).
 - `byPlayer`, `byBot`, `byStorm`, `alive`: how the journeys ended, the `outcome` of `/api/matches/<id>` (`killed_by_player`, `killed_by_bot`, `killed_by_storm`, `alive_at_last_sample`). The four add up to `matches`.
+- `extracted`, `droppedOff`, `fell` (added 30 Nov 2026): how the journeys alive at the last sample were inferred to end, from the inferred layer (`/api/inferences` types `extracted`, `disappeared` and `likely_fall_death`, `pipeline/infer.py`). Inferred, not logged. The three add up to `alive`; `alive` stays as logged. Today 277, 57 and 5 of 339.
 - `seconds`: seconds in the match summed over the journeys. A journey's seconds are its last row minus its first row, movement or event (`journeys.last_t - first_t`). `seconds / matches` is the average. This is not exactly `endT - firstT` of `/api/journeys`: for 9 human journeys a loot or kill row comes 1 to 6 seconds after the last movement sample, and those seconds count here (26 seconds over all 781 journeys).
 - `perMap`: matches on each map, in the order of `maps`.
 - Order: user id. `complete` and `next` page as in `/api/matches`; `getAllUsers` (`src/lib/users.ts`) follows the pages.
@@ -475,14 +476,16 @@ Every human journey, oldest match first, for the Users page: each user's list of
   "total": 781, "offset": 0, "limit": 5000, "complete": true, "next": null,
   "maps": ["AmbroseValley", "GrandRift", "Lockdown"],
   "outcomes": ["alive_at_last_sample", "killed_by_player", "killed_by_bot", "killed_by_storm"],
-  "columns": ["u", "m", "j", "map", "start", "day", "outcome", "died", "seconds", "kills", "loot", "samples"],
-  "rows": [[0, 0, 0, 0, 1770681535, "2026-02-10", 0, 0, 744, 5, 31, 125]],
+  "inferred": ["none", "extracted", "dropped_off", "fell"],
+  "columns": ["u", "m", "j", "map", "start", "day", "outcome", "died", "seconds", "kills", "loot", "samples", "inferred"],
+  "rows": [[0, 0, 0, 0, 1770681535, "2026-02-10", 0, 0, 744, 5, 31, 125, 1]],
   "userIds": ["2c551757-8e8e-4278-b979-d90f4b995285"],
   "matchIds": ["e325a53a-2e3c-46ba-9288-777fe508e8b7"]
 }
 ```
 
 - `u` indexes `userIds`, `m` indexes `matchIds`, `map` indexes `maps`, `outcome` indexes the fixed `outcomes` list. `died` is coded as in `/api/journeys` (0 no death row, 1 killed, 2 storm).
+- `inferred` indexes the fixed `inferred` list: how a journey alive at its last sample was inferred to end (`extracted`, `dropped_off` for the inferred layer's `disappeared`, `fell` for `likely_fall_death`), `none` for a journey that died. Inferred, not logged; `outcome` stays as logged.
 - `start` the match start (Unix seconds), `day` its local day. `seconds` as in `/api/users` (they add up to it). `samples` the movement samples: a journey with fewer than 2 has no route (3 today).
 - Order: match start, match id, `j`, as every map-wide answer.
 - The same journey (match id and `j`) on its map has the same `user` and `died` in `/api/journeys` (checked by `scripts/check_api.py`).

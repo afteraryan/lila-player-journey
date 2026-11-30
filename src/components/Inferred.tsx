@@ -211,14 +211,15 @@ function Pair({ k, v }: { k: string; v: string }) {
 
 /* ---------- the side panel ---------- */
 
-export function InfIcon({ id, size = 24 }: { id: InfLayerId; size?: number }) {
+/** a layer's icon; `color` draws the same sign in another colour (the Users page's Extracted and Dropped off) */
+export function InfIcon({ id, size = 24, color }: { id: InfLayerId; size?: number; color?: string }) {
   if (id === "zones")
     return (
       <svg viewBox="0 0 24 24" width={size} height={size} className="mk" aria-hidden="true">
         <circle cx="12" cy="12" r="8.5" fill={INF_COLOR.exit} fillOpacity={0.16} stroke={INF_COLOR.exit} strokeWidth={1.8} strokeDasharray="3.6 2.2" />
       </svg>
     );
-  const col = MARKER_COLOR[id];
+  const col = color ?? MARKER_COLOR[id];
   return (
     <svg viewBox="-2 -2 28 28" width={size} height={size} className="mk" aria-hidden="true">
       <circle cx="12" cy="12" r={RING_R} fill="none" stroke={col} strokeWidth={2} strokeDasharray={RING_DASH.join(" ")} />

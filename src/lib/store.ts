@@ -122,6 +122,10 @@ export interface UsersView {
   marks: { kill: boolean; death: boolean; loot: boolean };
   /** the panel: hidden (the map takes the width), split, or the whole table over the map */
   panel: "hidden" | "split" | "full";
+  /** columns the person resized: width in pixels by column key */
+  widths: Record<string, number>;
+  /** the order of the columns after User (the strip and every field), when the person moved one */
+  order: string[];
 }
 const DEFAULT_USERS: UsersView = {
   groups: {},
@@ -134,6 +138,8 @@ const DEFAULT_USERS: UsersView = {
   mode: "all",
   marks: { kill: true, death: true, loot: false },
   panel: "split",
+  widths: {},
+  order: [],
 };
 /** the pages whose side panel can be hidden on its own (the Users page keeps its own, with three states) */
 export type PanelPage = "map" | "heat";
@@ -255,6 +261,11 @@ function usersFrom(x: unknown): UsersView {
     mode: u.mode === "first" || u.mode === "last" ? u.mode : "all",
     marks: { kill: bool(m.kill, d.marks.kill), death: bool(m.death, d.marks.death), loot: bool(m.loot, d.marks.loot) },
     panel: u.panel === "hidden" || u.panel === "full" ? u.panel : "split",
+    // checked against the page's columns where they are used; here only their shape
+    widths: Object.fromEntries(
+      Object.entries(u.widths && typeof u.widths === "object" ? u.widths : {}).filter(([k, w]) => typeof k === "string" && k.length < 40 && typeof w === "number" && Number.isFinite(w) && w >= 20 && w <= 800),
+    ),
+    order: Array.isArray(u.order) ? u.order.filter((k): k is string => typeof k === "string" && k.length < 40).slice(0, 60) : [],
   };
 }
 /** show or hide the Map or Heatmaps side panel */

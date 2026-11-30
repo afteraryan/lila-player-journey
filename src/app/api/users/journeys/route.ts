@@ -11,7 +11,9 @@ import { BadRequest, capParam, intParam, json, requestParams, route, type Row } 
  *
  * `u` indexes the answer's `userIds`, `m` its `matchIds`, `map` its `maps`, `outcome` its fixed
  * `outcomes` list. `died` is coded as in /api/journeys. `seconds` is the journey's last row minus its
- * first row (movement or event), the same number /api/users sums.
+ * first row (movement or event), the same number /api/users sums. `inferred` indexes the fixed
+ * `inferred` list: how a journey alive at its last sample was inferred to end (the inferred layer's
+ * extracted, disappeared and likely_fall_death), "none" for a journey that died.
  *
  * user (optional) keeps only those users' journeys: at most USER_GET_MAX ids in a GET, more in a POST.
  * Pages like /api/matches: `complete` and `next` say whether there is more.
@@ -22,7 +24,9 @@ const USER_GET_MAX = 200; // about 7.4 KB of URL
 const USER_MAX = 5000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const OUTCOMES = ["alive_at_last_sample", "killed_by_player", "killed_by_bot", "killed_by_storm"] as const;
-const COLUMNS = ["u", "m", "j", "map", "start", "day", "outcome", "died", "seconds", "kills", "loot", "samples"] as const;
+const INFERRED = ["none", "extracted", "dropped_off", "fell"] as const;
+const INFERRED_OF: Record<string, number> = { extracted: 1, disappeared: 2, likely_fall_death: 3 };
+const COLUMNS = ["u", "m", "j", "map", "start", "day", "outcome", "died", "seconds", "kills", "loot", "samples", "inferred"] as const;
 
 async function handler(request: Request) {
   const { q, post } = await requestParams(request);
@@ -37,8 +41,9 @@ async function handler(request: Request) {
   const [maps, rows, count] = (await Promise.all([
     sql`select map_id from maps order by map_id`,
     sql`select j.user_id, j.match_id, j.j, m.map_id, extract(epoch from m.started_at)::bigint as start, m.local_day::text as day,
-               j.outcome, j.last_t - j.first_t as seconds, j.kills, j.loot, j.n_positions
+               j.outcome, j.last_t - j.first_t as seconds, j.kills, j.loot, j.n_positions, i.type as inferred
         from journeys j join matches m using (match_id)
+        left join inferences i on i.match_id = j.match_id and i.j = j.j and i.type in ('extracted', 'disappeared', 'likely_fall_death')
         where not j.is_bot and (${users}::text[] is null or j.user_id = any(${users}::text[]))
         order by m.started_at, j.match_id, j.j
         limit ${limit} offset ${offset}`,
@@ -62,6 +67,7 @@ async function handler(request: Request) {
     r.kills,
     r.loot,
     r.n_positions,
+    INFERRED_OF[r.inferred as string] ?? 0,
   ]);
   const total: number = count[0].total;
   const next = offset + rows.length < total ? offset + rows.length : null;
@@ -74,6 +80,7 @@ async function handler(request: Request) {
       next,
       maps: mapIds,
       outcomes: OUTCOMES,
+      inferred: INFERRED,
       columns: COLUMNS,
       rows: out,
       userIds: userIdx.ids,

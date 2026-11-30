@@ -32,13 +32,14 @@ interface Paged {
   maps: string[];
   columns: string[];
 }
-/** GET /api/users: columns user, matches, days, firstDay, lastDay, kills, loot, byPlayer, byBot, byStorm, alive, seconds, perMap */
+/** GET /api/users: columns user, matches, days, firstDay, lastDay, kills, loot, byPlayer, byBot, byStorm, alive, extracted, droppedOff, fell, seconds, perMap */
 export interface ApiUsers extends Paged {
   rows: (string | number | number[])[][];
 }
-/** GET /api/users/journeys: columns u, m, j, map, start, day, outcome, died, seconds, kills, loot, samples */
+/** GET /api/users/journeys: columns u, m, j, map, start, day, outcome, died, seconds, kills, loot, samples, inferred */
 export interface ApiUserJourneys extends Paged {
   outcomes: Outcome[];
+  inferred?: Inferred[];
   rows: (string | number)[][];
   userIds: string[];
   matchIds: string[];
@@ -46,6 +47,11 @@ export interface ApiUserJourneys extends Paged {
 
 /** how a journey ended, as the ingest codes it (pipeline/transform.py, outcome_of) */
 export type Outcome = "alive_at_last_sample" | "killed_by_player" | "killed_by_bot" | "killed_by_storm";
+/**
+ * How a journey alive at its last sample was inferred to end (the inferred layer's extracted,
+ * disappeared and likely_fall_death); "none" for a journey that died. Inferred, not logged.
+ */
+export type Inferred = "none" | "extracted" | "dropped_off" | "fell";
 
 /** one row of the users table */
 export interface User {
@@ -64,6 +70,10 @@ export interface User {
   byBot: number;
   byStorm: number;
   alive: number;
+  /** of `alive`: inferred to have extracted, dropped off, or fallen to death; the three add up to `alive` */
+  extracted: number;
+  droppedOff: number;
+  fell: number;
   /** seconds in the match summed over the journeys (last row minus first row of each): seconds / matches is the average */
   seconds: number;
   /** matches per map */
@@ -81,6 +91,8 @@ export interface UserJourney {
   /** local day (UTC+8) the match started, YYYY-MM-DD */
   day: string;
   outcome: Outcome;
+  /** for a journey alive at its last sample, how it was inferred to end */
+  inferred: Inferred;
   /** as /api/journeys and End.died: 0 no death recorded, 1 killed, 2 killed by the storm */
   died: 0 | 1 | 2;
   /** seconds from the journey's first row to its last row (movement or event) */
@@ -131,6 +143,9 @@ export function usersOf(a: ApiUsers): User[] {
       byBot: r[c.byBot] as number,
       byStorm: r[c.byStorm] as number,
       alive: r[c.alive] as number,
+      extracted: (r[c.extracted] as number) ?? 0,
+      droppedOff: (r[c.droppedOff] as number) ?? 0,
+      fell: (r[c.fell] as number) ?? 0,
       seconds: r[c.seconds] as number,
       perMap,
     };
@@ -199,6 +214,7 @@ export function userJourneysOf(a: ApiUserJourneys): UserJourney[] {
     start: (r[c.start] as number) * 1000,
     day: r[c.day] as string,
     outcome: a.outcomes[r[c.outcome] as number],
+    inferred: (a.inferred && c.inferred != null ? a.inferred[r[c.inferred] as number] : undefined) ?? "none",
     died: r[c.died] as 0 | 1 | 2,
     seconds: r[c.seconds] as number,
     kills: r[c.kills] as number,
