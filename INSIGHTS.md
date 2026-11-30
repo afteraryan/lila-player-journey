@@ -53,7 +53,7 @@ All 554 Ambrose Valley matches, by spawn point:
 
 43.3% of players never play a second match. Getting loot closer to spawns 1 and 6 could bring that number down.
 
-## Insight 2: Lockdown gives players the least loot, and it is the map, not the players
+## Insight 2: Lockdown gives players the least loot
 
 ### Observation
 
