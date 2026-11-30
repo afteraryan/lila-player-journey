@@ -211,30 +211,99 @@
   gap: 4px;
   padding: 0 8px 0 6px;
 }
-/* the selection, the groups (each with its count and an x that empties it), "No group" and "Only selected and grouped" */
+/* the selection's actions (only while users are selected), the groups' legend (each with its count and an x
+   that empties it) and "Only selected and grouped" */
 .ubar {
+  container-type: inline-size;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
+  gap: 8px;
   flex-shrink: 0;
+  /* the selection bar's height, so the row does not grow when it appears */
+  height: 32px;
 }
-/* "3 selected" with an x that clears it, or the plain hint when nothing is selected */
-.usel {
+/* the row is one line of one height in every state, so the table below never moves */
+.uslot {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.uslot:empty {
+  display: none;
+}
+/* a narrow panel: while users are selected the bar takes the whole line, in place of the legend and "Only
+   selected and grouped" (the Add buttons carry the counts meanwhile); a wide table keeps them beside it */
+@container (max-width: 759.98px) {
+  .ubar.picking > .seg,
+  .ubar.picking > .uonly,
+  .ubar.picking > .uspace {
+    display: none;
+  }
+}
+/* "3 selected", Add to A, Add to B, No group and an x that clears the selection: one unit on the selected surface */
+.usbar {
+  height: 32px;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
+  gap: 0;
+  padding: 0 2px 0 8px;
+  border-radius: 10px;
+  background: var(--sel-bg);
+  min-width: 0;
+  max-width: 100%;
+}
+.usbar > button {
+  flex-shrink: 0;
+}
+/* the count of selected users; in the rare case the bar is wider than a narrow panel (three-digit counts in
+   both groups), this text gives way with an ellipsis before anything wraps or overflows */
+.usn {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-right: 4px;
   font-size: 12px;
   line-height: 16px;
-  font-weight: 500;
+  font-weight: 600;
+  color: var(--sel-tx);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.usbar .uact {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
   color: var(--txt);
+  white-space: nowrap;
+  transition: background 0.15s ease-out;
+}
+.usbar .uact:has(> i) {
+  padding-left: 6px;
+}
+/* the group's count, muted, so it stays in sight while the legend is hidden */
+.usbar .uact small {
+  margin-left: -1px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--txt2);
   font-variant-numeric: tabular-nums;
 }
-.usel.none {
-  color: var(--txt3);
-  font-weight: 400;
+.usbar .uact:hover {
+  background: var(--w10);
 }
-/* the group chips: a click puts the selected users in that group */
+.usbar .uact i,
+.seg .gchip i {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+}
+/* the groups' legend: what is in A and B; only the x is a button */
 .seg {
   display: flex;
   gap: 4px;
@@ -242,20 +311,8 @@
 .seg .gchip {
   display: inline-flex;
   align-items: center;
-  border-radius: 8px;
-  transition: background 0.15s ease-out;
 }
-.seg .gchip:hover {
-  background: var(--w7);
-}
-/* nothing selected: the chip does nothing, but keeps its full look (its title says why) */
-.seg .gchip:has(> button[aria-disabled="true"]:first-child):hover {
-  background: none;
-}
-.seg .gchip > button[aria-disabled="true"]:first-child {
-  cursor: default;
-}
-.seg .gchip > button:first-child {
+.seg .glab {
   height: 28px;
   display: inline-flex;
   align-items: center;
@@ -265,14 +322,10 @@
   line-height: 16px;
   font-weight: 600;
   color: var(--txt2);
+  cursor: default;
 }
-.seg .gchip:has(.cx) > button:first-child {
+.seg .gchip:has(.cx) > .glab {
   padding-right: 2px;
-}
-.seg .gchip i {
-  width: 8px;
-  height: 8px;
-  border-radius: 999px;
 }
 .seg .gchip small {
   font-size: 12px;
@@ -281,7 +334,7 @@
   font-variant-numeric: tabular-nums;
 }
 .seg .cx,
-.usel .cx {
+.usbar .cx {
   width: 22px;
   height: 28px;
   display: flex;
@@ -290,12 +343,21 @@
   border-radius: 6px;
   color: var(--txt3);
 }
-.seg .cx:hover,
-.usel .cx:hover {
+.usbar .cx {
+  width: 26px;
+  border-radius: 8px;
+  color: var(--sel-tx);
+  transition: background 0.15s ease-out;
+}
+.seg .cx:hover {
+  color: var(--txt);
+}
+.usbar .cx:hover {
+  background: var(--w10);
   color: var(--txt);
 }
 .seg .cx svg,
-.usel .cx svg {
+.usbar .cx svg {
   width: 12px;
   height: 12px;
 }
