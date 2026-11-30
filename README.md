@@ -57,6 +57,15 @@ The data LILA provided is in this repo at `data/raw/player_data.zip`, exactly as
 npm run dev
 ```
 
+## Running the website's tests
+
+```bash
+npm test             # run once
+npm run test:watch   # run again on every change
+```
+
+The tests use [Vitest](https://vitest.dev) in Node, need no database and no browser, and live in `__tests__` folders next to the code they check. They cover the plain TypeScript in `src/lib`: the shared filter and its canonical query (and that the server reads back the same query the website builds), the tab's memory of API answers, the caching headers of API answers, heat grid and tile sums, playback positions, the shaping of API answers, and map marker grouping and label placement. React components are not tested.
+
 ## Environment variables
 
 | Name | Used by | What it is |
